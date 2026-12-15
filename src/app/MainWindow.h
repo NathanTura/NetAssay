@@ -20,6 +20,7 @@ class NetworkPage;
 class Rail;
 class QStackedWidget;
 class QTimer;
+class QSystemTrayIcon;
 struct EnvironmentInfo;
 struct ScriptResult;
 
@@ -86,5 +87,6 @@ private:
     BackendContext *m_backend = nullptr;
     bool m_firstValuesRequested = false;
     QTimer *m_live = nullptr;
+    QSystemTrayIcon *m_tray = nullptr;
     static constexpr int kLiveMs = 2000;
 };

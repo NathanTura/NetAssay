@@ -12,6 +12,7 @@
 #include <QTimer>
 
 #include "app/MainWindow.h"
+#include "app/Tour.h"
 #include "pages/DiagnosticsPage.h"
 #include "pages/DashboardPage.h"
 #include "pages/SpeedTestPage.h"
@@ -90,14 +91,16 @@ int main(int argc, char *argv[])
                                                         "PC2. The saved workspace is not used."),
                                          QStringLiteral("n"));
     const QCommandLineOption recordOpt(QStringLiteral("record"), QStringLiteral("Developer: open the Dashboard on its Measurements view."));
-    parser.addOptions({screenshotOpt, pageOpt, sizeOpt, distroOpt, pingOpt, monitorOpt, monitorSecondsOpt, speedOpt, openOpt, filterOpt, captureOpt, topologyOpt, recordOpt});
+    const QCommandLineOption tourOpt(QStringLiteral("tour"), QStringLiteral("Developer: visit every page with real results and save "
+                                                                           "pictures into <folder>. Runs no speed test."), QStringLiteral("folder"));
+    parser.addOptions({screenshotOpt, pageOpt, sizeOpt, distroOpt, pingOpt, monitorOpt, monitorSecondsOpt, speedOpt, openOpt, filterOpt, captureOpt, topologyOpt, recordOpt, tourOpt});
     parser.process(app);
 
     Theme::apply(app);
 
     // These developer options use Qt's separate test settings folder, so they never
     // touch the user's own host list or speed test history.
-    if (parser.isSet(monitorOpt) || parser.isSet(speedOpt))
+    if (parser.isSet(monitorOpt) || parser.isSet(speedOpt) || parser.isSet(pingOpt) || parser.isSet(tourOpt))
         QStandardPaths::setTestModeEnabled(true);
 
     BackendConfig config = BackendConfig::defaults();
@@ -169,12 +172,12 @@ int main(int argc, char *argv[])
         page->sendPing();
         if (const Topo::Device *d = page->network().deviceByName(QStringLiteral("PC2")))
             page->view()->selectDevice(d->id);
-    } else if (!parser.isSet(screenshotOpt)) {
+    } else if (!parser.isSet(screenshotOpt) && !parser.isSet(tourOpt)) {
         window.topologyPage()->setStorage(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
                                           + QStringLiteral("/topology.assay.json"));
     }
 
-    if (parser.isSet(openOpt)) {
+    if (parser.isSet(openOpt) && !parser.isSet(tourOpt)) {
         window.packetPage()->displayFilter()->setText(parser.value(filterOpt));
         backend.packets()->openFile(QFileInfo(parser.value(openOpt)).absoluteFilePath(), parser.value(filterOpt));
     }
@@ -245,6 +248,14 @@ int main(int argc, char *argv[])
 
     // First environment check once the window is on screen.
     QTimer::singleShot(0, &window, &MainWindow::checkEnvironment);
+
+    if (parser.isSet(tourOpt)) {
+        QTimer::singleShot(500, &window, [&] {
+            const QString capture = parser.isSet(openOpt) ? QFileInfo(parser.value(openOpt)).absoluteFilePath() : QString();
+            runTour(window, backend, parser.value(tourOpt), capture);
+            QApplication::quit();
+        });
+    }
 
     return app.exec();
 }

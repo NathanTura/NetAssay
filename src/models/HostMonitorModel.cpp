@@ -3,6 +3,8 @@
 #include "services/MonitorService.h"
 #include "ui/Theme.h"
 
+#include <QPainter>
+
 namespace {
 
 QString timeText(const QDateTime &t)
@@ -71,6 +73,8 @@ QVariant HostMonitorModel::data(const QModelIndex &index, int role) const
 
     if (role == StateRole)
         return int(s->state);
+    if (role == HistoryRole)
+        return QVariant::fromValue(s->history);
 
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
@@ -149,7 +153,28 @@ QVariant HostMonitorModel::headerData(int section, Qt::Orientation orientation, 
 {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
         return {};
-    static const char *names[] = {"Host", "Status", "Latency", "Availability", "Answered", "Last check",
+    static const char *names[] = {"Host", "Status", "Latency", "Last checks", "Availability", "Answered", "Last check",
                                   "Last success", "Min / avg / max ms"};
     return section >= 0 && section < ColumnCount ? QString::fromLatin1(names[section]) : QVariant();
+}
+
+void TrendDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    paintGround(painter, option, index);
+    const auto history = index.data(HostMonitorModel::HistoryRole).value<QList<HostCheck>>();
+    if (history.isEmpty())
+        return;
+    const Theme::Palette &c = Theme::colors();
+    const QRectF area = QRectF(option.rect).adjusted(TableStyle::kPadding, 7, -TableStyle::kPadding, -8);
+    constexpr double kStep = 5;
+    const int n = qMin<int>(int(history.size()), int(area.width() / kStep));
+    double most = 1;
+    for (int i = int(history.size()) - n; i < history.size(); ++i)
+        most = qMax(most, history.at(i).rttMs.value_or(0));
+    for (int k = 0; k < n; ++k) {
+        const HostCheck &check = history.at(history.size() - n + k);
+        const double x = area.left() + k * kStep;
+        const double h = check.rttMs ? qMax(2.0, area.height() * *check.rttMs / most) : 4;
+        painter->fillRect(QRectF(x, area.bottom() - h, 3, h), check.rttMs ? c.accent : c.failed);
+    }
 }

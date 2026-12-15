@@ -1,5 +1,8 @@
 #pragma once
 
+#include "services/MonitorService.h"
+#include "widgets/TableStyle.h"
+
 #include <QAbstractTableModel>
 
 class MonitorService;
@@ -11,8 +14,8 @@ class HostMonitorModel : public QAbstractTableModel
     Q_OBJECT
 
 public:
-    enum Column { Host, Status, Latency, Availability, Checks, LastCheck, LastSuccess, Range, ColumnCount };
-    enum Role { StateRole = Qt::UserRole + 1 };
+    enum Column { Host, Status, Latency, Trend, Availability, Checks, LastCheck, LastSuccess, Range, ColumnCount };
+    enum Role { StateRole = Qt::UserRole + 1, HistoryRole }; // HistoryRole: QList<HostCheck>
 
     explicit HostMonitorModel(MonitorService *service, QObject *parent = nullptr);
 
@@ -27,4 +30,16 @@ public:
 private:
     MonitorService *m_service;
     QStringList m_hosts;
+};
+
+// Draws the last checks of a host in its row: height is latency, a short red
+// mark is a check without an answer.
+class TrendDelegate : public RowDelegate
+{
+    Q_OBJECT
+
+public:
+    using RowDelegate::RowDelegate;
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override { return {190, 30}; }
 };

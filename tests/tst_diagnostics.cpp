@@ -16,6 +16,7 @@
 #include "models/MeasurementRecordModel.h"
 #include "pages/DashboardPage.h"
 #include "pages/DiagnosticsPage.h"
+#include "widgets/TracePath.h"
 #include "services/DiagnosticsService.h"
 #include "widgets/StatePanel.h"
 
@@ -103,6 +104,22 @@ private slots:
         QCOMPARE(r->lossPercent, 100.0);
         QVERIFY(!r->avgMs.has_value()); // no invented round-trip time
         QVERIFY(r->replies.isEmpty());
+    }
+
+    void tracePathDrawsEveryHop()
+    {
+        const auto r = TraceResult::fromEnvelope(fixture("traceroute_recorded.json"), nullptr);
+        TracePath path;
+        path.setResult(*r);
+        QCOMPARE(path.hopCount(), int(r->hops.size()));
+        for (int i = 0; i < path.hopCount(); ++i) {
+            QVERIFY(path.description(i).startsWith(QStringLiteral("Hop %1:").arg(r->hops.at(i).hop)));
+            QCOMPARE(path.description(i).contains(QStringLiteral("no reply")), r->hops.at(i).timeout);
+        }
+        path.resize(700, path.sizeHint().height());
+        path.grab();
+        path.resize(320, path.sizeHint().height());
+        path.grab();
     }
 
     void parsesARealTraceroute()

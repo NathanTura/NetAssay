@@ -13,6 +13,8 @@ class QSpinBox;
 class QTableWidget;
 class QTabWidget;
 class StatePanel;
+class TracePath;
+class QStringListModel;
 class StatusStamp;
 
 // Shared frame of one diagnostics tool: input row, command preview, inline
@@ -54,6 +56,8 @@ protected:
     QLineEdit *m_input = nullptr;
     StatusStamp *m_stamp = nullptr;
     QLabel *m_summary = nullptr;
+    void rememberTarget(); // after a run that gave a result
+    QStringListModel *m_recent = nullptr; // offered while typing
 
 private:
     void stop();
@@ -102,7 +106,7 @@ class TracerouteTab : public DiagnosticTab
 public:
     explicit TracerouteTab(DiagnosticsService *service, QWidget *parent = nullptr);
     QSpinBox *hopsBox() const { return m_hops; }
-    QTableWidget *hopsTable() const { return m_table; }
+    TracePath *path() const { return m_path; }
     QString summaryText() const;
 
 protected:
@@ -114,7 +118,7 @@ protected:
 
 private:
     QSpinBox *m_hops = nullptr;
-    QTableWidget *m_table = nullptr;
+    TracePath *m_path = nullptr;
 };
 
 class DnsTab : public DiagnosticTab

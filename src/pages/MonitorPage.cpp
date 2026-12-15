@@ -9,6 +9,7 @@
 #include "widgets/TableStyle.h"
 #include "widgets/StatePanel.h"
 
+#include <QCheckBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -113,9 +114,14 @@ MonitorPage::MonitorPage(MonitorService *service, QWidget *parent)
     m_validation->setObjectName(QStringLiteral("validationText"));
     m_validation->hide();
     body->addWidget(m_validation);
+    auto *statusRow = new QHBoxLayout;
     m_status = new QLabel(contents);
     m_status->setObjectName(QStringLiteral("sectionNote"));
-    body->addWidget(m_status);
+    m_notify = new QCheckBox(QStringLiteral("Notify me when a host goes offline"), contents);
+    m_notify->setToolTip(QStringLiteral("Shows a Windows notification after two checks in a row without an answer, and when the host is back"));
+    statusRow->addWidget(m_status, 1);
+    statusRow->addWidget(m_notify);
+    body->addLayout(statusRow);
     body->addSpacing(18);
 
     m_state = new StatePanel(StatePanel::Kind::Empty, contents);
@@ -144,6 +150,7 @@ MonitorPage::MonitorPage(MonitorService *service, QWidget *parent)
     h->setHighlightSections(false);
     h->setSectionResizeMode(QHeaderView::ResizeToContents);
     h->setSectionResizeMode(HostMonitorModel::Host, QHeaderView::Stretch);
+    m_table->setItemDelegateForColumn(HostMonitorModel::Trend, new TrendDelegate(m_table));
     b->addWidget(m_table);
     b->addSpacing(20);
 
@@ -170,7 +177,7 @@ MonitorPage::MonitorPage(MonitorService *service, QWidget *parent)
     if (!m_service) {
         for (QWidget *w : {static_cast<QWidget *>(m_input), static_cast<QWidget *>(m_add),
                            static_cast<QWidget *>(m_remove), static_cast<QWidget *>(m_interval),
-                           static_cast<QWidget *>(m_startStop)})
+                           static_cast<QWidget *>(m_startStop), static_cast<QWidget *>(m_notify)})
             w->setEnabled(false);
         m_state->setKind(StatePanel::Kind::Unavailable);
         m_state->setTitle(QStringLiteral("No backend in this window"));
@@ -206,7 +213,9 @@ MonitorPage::MonitorPage(MonitorService *service, QWidget *parent)
     });
     connect(m_service, &MonitorService::runningChanged, this, &MonitorPage::updateControls);
     connect(m_service, &MonitorService::statusChanged, this, &MonitorPage::updateControls);
+    connect(m_notify, &QCheckBox::toggled, this, &MonitorPage::save);
     connect(m_service, &MonitorService::hostUpdated, this, [this](const QString &host) {
+        watchForChange(host);
         const QModelIndex cur = m_table->currentIndex();
         if (cur.isValid() && m_model->hostAt(cur.row()) == host)
             showDetails();
@@ -301,12 +310,40 @@ void MonitorPage::showDetails()
     m_facts->setColumnStretch(3, 1);
 }
 
+void MonitorPage::watchForChange(const QString &host)
+{
+    const HostStats *s = m_service->stats(host);
+    if (!s || s->history.isEmpty())
+        return;
+    // Two misses in a row: a single lost packet is no news.
+    const auto &h = s->history;
+    const bool down = h.size() > 1 && !h.last().online && !h.at(h.size() - 2).online;
+    if (down && !m_down.contains(host)) {
+        m_down.insert(host);
+        if (m_notify->isChecked())
+            emit notify(QStringLiteral("%1 does not answer").arg(host), s->lastError.isEmpty() ? QStringLiteral("Two checks in a row got no reply.") : s->lastError);
+    } else if (h.last().online && m_down.remove(host) && m_notify->isChecked()) {
+        emit notify(QStringLiteral("%1 answers again").arg(host), QStringLiteral("Reply after %1 ms.").arg(h.last().rttMs.value_or(0), 0, 'f', 1));
+    }
+}
+
+void MonitorPage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    // Narrow page: the graph stays, the figures that can be read from it go.
+    m_table->setColumnHidden(HostMonitorModel::LastSuccess, width() < 1000);
+    m_table->setColumnHidden(HostMonitorModel::Range, width() < 1000);
+    m_table->setColumnHidden(HostMonitorModel::Checks, width() < 800);
+    m_table->setColumnHidden(HostMonitorModel::LastCheck, width() < 800);
+}
+
 void MonitorPage::save() const
 {
     QSettings settings(settingsPath(), QSettings::IniFormat);
     settings.setValue(QStringLiteral("monitor/hosts"), m_service->hosts());
     settings.setValue(QStringLiteral("monitor/interval"), m_service->intervalSeconds());
     settings.setValue(QStringLiteral("monitor/running"), m_service->isRunning());
+    settings.setValue(QStringLiteral("monitor/notify"), m_notify->isChecked());
 }
 
 void MonitorPage::load()
@@ -315,6 +352,7 @@ void MonitorPage::load()
     const int interval = settings.value(QStringLiteral("monitor/interval"), 5).toInt();
     m_interval->setValue(qBound(2, interval, 300));
     m_service->setIntervalSeconds(m_interval->value());
+    m_notify->setChecked(settings.value(QStringLiteral("monitor/notify"), false).toBool());
     m_service->setHosts(settings.value(QStringLiteral("monitor/hosts")).toStringList());
     if (settings.value(QStringLiteral("monitor/running"), false).toBool() && !m_service->hosts().isEmpty())
         m_service->start(); // it was running when the app was closed

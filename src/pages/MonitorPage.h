@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QSet>
 #include <QWidget>
 
 class HostMonitorModel;
@@ -11,6 +12,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QSpinBox;
+class QCheckBox;
 class QTableView;
 class StatePanel;
 
@@ -40,9 +42,17 @@ public:
 
     // Remembered settings (also used by tests).
     static QString settingsPath();
+    QCheckBox *notifyBox() const { return m_notify; }
+
+signals:
+    void notify(const QString &title, const QString &text);
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     void removeSelected();
+    void watchForChange(const QString &host);
     void updateControls();
     void showDetails();
     void save() const;
@@ -58,6 +68,8 @@ private:
     QPushButton *m_add = nullptr;
     QPushButton *m_remove = nullptr;
     QSpinBox *m_interval = nullptr;
+    QCheckBox *m_notify = nullptr;
+    QSet<QString> m_down; // hosts reported as not answering
     QLabel *m_validation = nullptr;
     QLabel *m_status = nullptr;
     StatePanel *m_state = nullptr;

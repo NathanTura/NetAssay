@@ -62,6 +62,8 @@ qt_add_library(netman_core STATIC
     widgets/Rail.h
     widgets/Rail.cpp
     widgets/LatencyChart.h
+    widgets/TracePath.h
+    widgets/TracePath.cpp
     widgets/TrafficGraph.h
     widgets/TrafficGraph.cpp
     widgets/PacketTimeline.h
@@ -169,5 +171,5 @@ target_compile_definitions(netman_core PRIVATE NETMAN_BACKEND_SOURCE_DIR="${PROJ
 
 # The executable itself is only main.cpp.
 # WIN32 = Windows GUI subsystem (no extra console window opens with the app).
-qt_add_executable(netman WIN32 main.cpp)
+qt_add_executable(netman WIN32 main.cpp app/Tour.h app/Tour.cpp)
 target_link_libraries(netman PRIVATE netman_core)

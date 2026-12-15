@@ -2,6 +2,8 @@
 
 #include "ui/Theme.h"
 
+#include <QHash>
+
 namespace {
 
 QString addressText(const QString &address, const QString &zone)
@@ -14,6 +16,26 @@ QString addressText(const QString &address, const QString &zone)
 QString portText(const std::optional<int> &port)
 {
     return port ? QString::number(*port) : QStringLiteral("*");
+}
+
+// Services usually found at these ports. "Usually": the port alone proves nothing.
+QString serviceOf(const std::optional<int> &port)
+{
+    static const QHash<int, QString> names{
+        {20, QStringLiteral("FTP data")}, {21, QStringLiteral("FTP")}, {22, QStringLiteral("SSH")}, {23, QStringLiteral("Telnet")},
+        {25, QStringLiteral("SMTP")}, {53, QStringLiteral("DNS")}, {67, QStringLiteral("DHCP")}, {68, QStringLiteral("DHCP")},
+        {80, QStringLiteral("HTTP")}, {110, QStringLiteral("POP3")}, {123, QStringLiteral("NTP")}, {143, QStringLiteral("IMAP")},
+        {323, QStringLiteral("chrony")}, {443, QStringLiteral("HTTPS")}, {445, QStringLiteral("SMB")}, {546, QStringLiteral("DHCPv6")},
+        {631, QStringLiteral("printing")}, {853, QStringLiteral("DNS over TLS")}, {3306, QStringLiteral("MySQL")}, {3389, QStringLiteral("remote desktop")},
+        {4460, QStringLiteral("NTP security")}, {5353, QStringLiteral("mDNS")}, {5432, QStringLiteral("PostgreSQL")}, {6379, QStringLiteral("Redis")},
+        {8080, QStringLiteral("HTTP, alternative")}};
+    return port ? names.value(*port) : QString();
+}
+
+QString portWithService(const std::optional<int> &port)
+{
+    const QString name = serviceOf(port);
+    return name.isEmpty() ? portText(port) : QStringLiteral("%1  %2").arg(portText(port), name);
 }
 
 } // namespace
@@ -56,9 +78,9 @@ QVariant SocketModel::data(const QModelIndex &index, int role) const
         case Protocol:     return e.protocol.toUpper() + (e.family == QLatin1String("ipv6") ? QStringLiteral(" v6") : QString());
         case State:        return e.state;
         case LocalAddress: return addressText(e.localAddress, e.localZone);
-        case LocalPort:    return portText(e.localPort);
+        case LocalPort:    return portWithService(e.localPort);
         case PeerAddress:  return e.listening ? QStringLiteral("—") : addressText(e.peerAddress, QString());
-        case PeerPort:     return e.listening ? QStringLiteral("—") : portText(e.peerPort);
+        case PeerPort:     return e.listening ? QStringLiteral("—") : portWithService(e.peerPort);
         case Process:
             if (!names.isEmpty())
                 return names.join(QStringLiteral(", "));
@@ -85,10 +107,13 @@ QVariant SocketModel::data(const QModelIndex &index, int role) const
         return e.state;
     case SearchRole:
         return QStringList{e.protocol, e.state, e.localAddress, portText(e.localPort), e.peerAddress,
-                           portText(e.peerPort), names.join(QLatin1Char(' ')), pids.join(QLatin1Char(' '))}
+                           portText(e.peerPort), names.join(QLatin1Char(' ')), pids.join(QLatin1Char(' ')),
+                           serviceOf(e.localPort), serviceOf(e.peerPort)}
             .join(QLatin1Char(' '));
 
     case Qt::ToolTipRole:
+        if ((index.column() == LocalPort && !serviceOf(e.localPort).isEmpty()) || (index.column() == PeerPort && !serviceOf(e.peerPort).isEmpty()))
+            return QStringLiteral("The service usually found at this port. Any program may use it.");
         if (index.column() == Process && !e.hasOwner)
             return QStringLiteral("The program has already closed this connection; only the kernel still keeps it, "
                                   "so it has no process.");

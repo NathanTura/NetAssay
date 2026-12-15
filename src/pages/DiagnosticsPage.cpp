@@ -4,7 +4,9 @@
 #include "core/InputValidator.h"
 #include "ui/Theme.h"
 #include "widgets/MonoLabel.h"
+#include "pages/MonitorPage.h"
 #include "widgets/PageHeader.h"
+#include "widgets/TracePath.h"
 #include "widgets/TableStyle.h"
 #include "widgets/StatePanel.h"
 #include "widgets/StatusStamp.h"
@@ -19,6 +21,9 @@
 #include <QRadioButton>
 #include <QScrollArea>
 #include <QSpinBox>
+#include <QCompleter>
+#include <QSettings>
+#include <QStringListModel>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -123,6 +128,12 @@ DiagnosticTab::DiagnosticTab(DiagnosticsService *service, QWidget *parent)
     m_input->setMinimumWidth(260);
     m_input->setMaxLength(253);
     m_input->setClearButtonEnabled(true);
+    m_recent = new QStringListModel(QSettings(MonitorPage::settingsPath(), QSettings::IniFormat)
+                                        .value(QStringLiteral("diagnostics/recent")).toStringList(), this);
+    auto *completer = new QCompleter(m_recent, this);
+    completer->setFilterMode(Qt::MatchContains);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    m_input->setCompleter(completer);
     row->addWidget(m_input, 1);
     m_optionHost = new QWidget(contents);
     auto *opts = new QHBoxLayout(m_optionHost);
@@ -200,6 +211,18 @@ DiagnosticTab::DiagnosticTab(DiagnosticsService *service, QWidget *parent)
         m_state->setTitle(QStringLiteral("No backend in this window"));
         m_state->setBody(QStringLiteral("This window has no connection to WSL, so nothing can run."));
     }
+}
+
+void DiagnosticTab::rememberTarget()
+{
+    const QString target = m_input->text().trimmed();
+    QSettings settings(MonitorPage::settingsPath(), QSettings::IniFormat);
+    const QString key = QStringLiteral("diagnostics/recent");
+    QStringList recent = settings.value(key).toStringList();
+    recent.removeAll(target);
+    recent.prepend(target);
+    settings.setValue(key, recent.mid(0, 12));
+    m_recent->setStringList(recent.mid(0, 12));
 }
 
 void DiagnosticTab::addOption(QWidget *widget)
@@ -295,6 +318,7 @@ void DiagnosticTab::onFinished(const ScriptResult &result)
     if (result.ok() && showResult(result, &error)) {
         m_state->hide();
         m_resultsHost->show();
+        rememberTarget();
         return;
     }
     // Failure: the real reason, verbatim.
@@ -457,11 +481,9 @@ TracerouteTab::TracerouteTab(DiagnosticsService *service, QWidget *parent)
     auto *v = new QVBoxLayout(results);
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(10);
-    v->addWidget(caption(QStringLiteral("Hops"), results));
-    m_table = makeTable({QStringLiteral("Hop"), QStringLiteral("Address"), QStringLiteral("Round trip"),
-                         QStringLiteral("Note")}, results);
-    v->addWidget(m_table);
-    auto *note = new QLabel(QStringLiteral("A hop shown as * sent no reply within 2 s. Many routers are configured "
+    m_path = new TracePath(results);
+    v->addWidget(m_path);
+    auto *note = new QLabel(QStringLiteral("A hop without a reply sent none within 2 s. Many routers are configured "
                                            "not to answer; the path still continues through them."), results);
     note->setObjectName(QStringLiteral("methodText"));
     note->setWordWrap(true);
@@ -506,22 +528,7 @@ bool TracerouteTab::showResult(const ScriptResult &result, QString *error)
                                  .arg(r->destination).arg(r->hops.size()).arg(r->answeredHops).arg(r->silentHops)
                            : QStringLiteral("%1 not reached within %2 hops (%3 answered, %4 silent)")
                                  .arg(r->target).arg(r->maxHops).arg(r->answeredHops).arg(r->silentHops));
-    const Theme::Palette &c = Theme::colors();
-    m_table->setRowCount(0);
-    for (const TraceHop &h : r->hops) {
-        const int row = m_table->rowCount();
-        m_table->insertRow(row);
-        m_table->setItem(row, 0, cell(QString::number(h.hop), true));
-        if (h.timeout) {
-            m_table->setItem(row, 1, cell(QStringLiteral("*"), true, c.muted));
-            m_table->setItem(row, 2, cell(QStringLiteral("no reply (timeout)"), false, c.muted));
-        } else {
-            m_table->setItem(row, 1, cell(h.address, true));
-            m_table->setItem(row, 2, cell(h.rttMs ? ms(*h.rttMs) : QStringLiteral("Unavailable"), true));
-        }
-        m_table->setItem(row, 3, cell(h.note, false, c.ink2));
-    }
-    fitTable(m_table);
+    m_path->setResult(*r);
     finishWithProvenance({r->command}, r->collectedAt, result.elapsedMs);
     return true;
 }

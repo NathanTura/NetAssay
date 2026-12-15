@@ -32,6 +32,7 @@
 #include <QStatusBar>
 #include <QLineEdit>
 #include <QShortcut>
+#include <QSystemTrayIcon>
 #include <QTimer>
 #include <QSpinBox>
 #include <QVBoxLayout>
@@ -172,6 +173,23 @@ void MainWindow::connectBackend()
     m_rail->setCheckAvailable(true, true);
 
     m_dashboard->setRecord(m_backend->record());
+    // The icon beside the clock exists only while there is something to say.
+    connect(m_monitor, &MonitorPage::notify, this, [this](const QString &title, const QString &text) {
+        if (!QSystemTrayIcon::isSystemTrayAvailable())
+            return;
+        if (!m_tray) {
+            m_tray = new QSystemTrayIcon(Theme::appIcon(), this);
+            m_tray->setToolTip(AppInfo::displayName());
+            connect(m_tray, &QSystemTrayIcon::messageClicked, this, [this] {
+                showNormal();
+                activateWindow();
+                showPage(PageRegistry::indexOf(QStringLiteral("monitor")));
+            });
+        }
+        m_tray->show();
+        m_tray->showMessage(title, text, Theme::appIcon(), 8000);
+        QTimer::singleShot(15000, m_tray, &QSystemTrayIcon::hide);
+    });
     // Every check of a monitored host updates its marks on the overview.
     connect(m_backend->monitor(), &MonitorService::hostUpdated, m_backend->record(), &SessionRecord::changed);
     connect(m_backend->monitor(), &MonitorService::hostsChanged, m_backend->record(), &SessionRecord::changed);

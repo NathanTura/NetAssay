@@ -9,6 +9,7 @@
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QTableView>
+#include <QCheckBox>
 #include <QtTest>
 
 #include "models/HostMonitorModel.h"
@@ -158,6 +159,35 @@ private slots:
         QCOMPARE(model.index(dead, HostMonitorModel::Availability).data().toString(), QStringLiteral("0 %"));
         QCOMPARE(model.index(dead, HostMonitorModel::LastSuccess).data().toString(), QStringLiteral("Never"));
         QCOMPARE(model.index(0, HostMonitorModel::Availability).data().toString(), QStringLiteral("100 %"));
+    }
+
+    void twoMissesInARowAreReportedOnce()
+    {
+        WslRunner runner(BackendConfig::defaults());
+        MonitorService service(&runner);
+        MonitorPage page(&service);
+        service.setHosts({QStringLiteral("192.0.2.1")});
+        page.notifyBox()->setChecked(true);
+        QSignalSpy told(&page, &MonitorPage::notify);
+        const auto check = [&service](bool online) {
+            QJsonObject line{{QStringLiteral("type"), QStringLiteral("check")}, {QStringLiteral("host"), QStringLiteral("192.0.2.1")},
+                             {QStringLiteral("time"), QStringLiteral("2026-12-15T10:00:00Z")}, {QStringLiteral("online"), online},
+                             {QStringLiteral("resolved"), true}, {QStringLiteral("address"), QStringLiteral("192.0.2.1")}};
+            line.insert(QStringLiteral("rtt_ms"), online ? QJsonValue(12.5) : QJsonValue());
+            service.handleLine(line);
+        };
+        check(true);
+        check(false);
+        QCOMPARE(told.count(), 0); // one lost packet is no news
+        check(false);
+        check(false);
+        QCOMPARE(told.count(), 1);
+        QVERIFY(told.last().first().toString().contains(QStringLiteral("does not answer")));
+        check(true);
+        QCOMPARE(told.count(), 2);
+        QVERIFY(told.last().first().toString().contains(QStringLiteral("answers again")));
+        page.resize(1100, 600);
+        page.grab(); // draws the small graphs
     }
 
     void chartShowsOnlyRealChecks()
