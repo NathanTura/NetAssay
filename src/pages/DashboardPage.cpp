@@ -119,7 +119,7 @@ DashboardPage::DashboardPage(QWidget *parent)
     sheetLayout->setContentsMargins(32, 12, 32, 20);
     sheetLayout->setSpacing(0);
 
-    m_model = new MeasurementRecordModel(dashboardQuantities(), this);
+    m_model = new MeasurementRecordModel(dashboardQuantities(pingTarget()), this);
     m_table = new QTableView(sheet);
     m_table->setModel(m_model);
     m_table->setAccessibleName(QStringLiteral("Measurement record"));
@@ -199,6 +199,7 @@ DashboardPage::DashboardPage(QWidget *parent)
     applyInspector(false);
 
     connect(m_overview, &Overview::pageRequested, this, &DashboardPage::pageRequested);
+    connect(Theme::notifier(), &Theme::Notifier::changed, this, &DashboardPage::updateSummary);
     // Several results often arrive together: draw once for all of them.
     m_overviewTimer = new QTimer(this);
     m_overviewTimer->setSingleShot(true);
@@ -230,6 +231,14 @@ void DashboardPage::setRecord(const SessionRecord *record)
     m_record = record;
     connect(record, &SessionRecord::changed, m_overviewTimer, qOverload<>(&QTimer::start));
     updateOverview();
+}
+
+void DashboardPage::pingTargetChanged()
+{
+    m_model->setSpecs(dashboardQuantities(pingTarget()));
+    for (const int row : {kReachRow, kLatencyRow, kLossRow})
+        m_model->setMeasurement(row, {}); // the old figures belong to the old target
+    updateInspector();
 }
 
 bool DashboardPage::wantsLiveTraffic() const

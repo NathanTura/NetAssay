@@ -170,11 +170,19 @@ void MeasurementRecordModel::setUnitInValue(bool on)
         emit dataChanged(index(0, Value), index(rowCount() - 1, Value), {Qt::DisplayRole});
 }
 
-QList<QuantitySpec> dashboardQuantities()
+void MeasurementRecordModel::setSpecs(const QList<QuantitySpec> &specs)
+{
+    if (specs.size() != m_specs.size())
+        return;
+    m_specs = specs;
+    emit dataChanged(index(0, 0), index(rowCount() - 1, ColumnCount - 1));
+}
+
+QList<QuantitySpec> dashboardQuantities(const QString &pingTarget)
 {
     const QString noSudo = QStringLiteral("No");
     const QString pingSudo = QStringLiteral("No (ping has the cap_net_raw capability)");
-    const QString ping = QStringLiteral("ping -c 4 -W 2 1.1.1.1");
+    const QString ping = QStringLiteral("ping -c 4 -W 2 ") + pingTarget;
     const QString dash = QStringLiteral("—");
     return {
         {QStringLiteral("01"), QStringLiteral("eth0 IPv4 address"), QStringLiteral("CIDR"),
@@ -200,8 +208,8 @@ QList<QuantitySpec> dashboardQuantities()
          QStringLiteral("ping (iputils)"), pingSudo,
          QStringLiteral("the \"packets transmitted, received\" line"),
          QStringLiteral("Reachable when at least one of four echo requests gets a reply. "
-                        "1.1.1.1 is a public DNS service used here only as a test target; "
-                        "the target will be configurable."),
+                        "The target is 1.1.1.1, a public DNS service, unless you choose "
+                        "another one in the settings."),
          QStringLiteral("Phase 6 (diagnostics/ping.sh)")},
         {QStringLiteral("05"), QStringLiteral("Average latency"), QStringLiteral("ms"), ping,
          QStringLiteral("ping (iputils)"), pingSudo,

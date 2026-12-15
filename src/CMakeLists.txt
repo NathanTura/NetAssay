@@ -11,6 +11,8 @@ qt_add_library(netman_core STATIC
     core/WslRunner.cpp
     core/Logger.h
     core/Logger.cpp
+    core/AppSettings.h
+    core/AppSettings.cpp
     core/InputValidator.h
     core/InputValidator.cpp
 
@@ -116,6 +118,10 @@ qt_add_library(netman_core STATIC
 
     app/PageRegistry.h
     app/PageRegistry.cpp
+    app/SettingsDialog.h
+    app/SettingsDialog.cpp
+    app/QuickJump.h
+    app/QuickJump.cpp
     app/MainWindow.h
     app/MainWindow.cpp
     app/MainWindow.ui
@@ -137,16 +143,24 @@ qt_add_resources(netman_core "assay_resources"
         "${PROJECT_SOURCE_DIR}/resources/icons/left.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/right.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/qss-clear.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/dark-clear.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/monitor.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/settings.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/network.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/packets.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/panel.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/qss-branch-closed.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/dark-branch-closed.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/qss-branch-open.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/dark-branch-open.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/qss-check.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/dark-check.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/qss-down.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/dark-down.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/qss-radio.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/dark-radio.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/qss-up.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/dark-up.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/refresh.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/reports.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/speedtest.svg"

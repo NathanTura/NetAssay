@@ -54,6 +54,9 @@ netman_add_test(tst_utilities)    # unit + widgets, recorded real output, no WSL
 # Reports (Phase 13)
 netman_add_test(tst_reports)      # recorded real results, no WSL needed
 
+# Settings, appearance, quick jump
+netman_add_test(tst_settings)
+
 # The whole application (Phase 14)
 netman_add_test(tst_integration)  # real window and real Ubuntu (skips that part if WSL is unavailable)
 set_tests_properties(tst_integration PROPERTIES TIMEOUT 300)

@@ -348,7 +348,7 @@ protected:
             p.fillRect(QRectF(r.left(), y + 22, r.width(), 5), c.neutralTint);
             if (has) // an earlier result stays visible, but paler
                 p.fillRect(QRectF(r.left(), y + 22, r.width() * qMin(1.0, m->value.toDouble() / top), 5),
-                           m->state == MeasurementState::Stale ? QColor(0x8F, 0xB5, 0xAD) : c.accent);
+                           m->state == MeasurementState::Stale ? c.accentPale : c.accent);
         }
         text(p, {r.left(), r.top() + 78, 60, 16}, QStringLiteral("0"), Theme::uiFont(11), c.muted);
         text(p, {r.right() - 90, r.top() + 78, 90, 16}, QStringLiteral("%1 Mbps").arg(top), Theme::uiFont(11), c.muted,
@@ -440,7 +440,7 @@ protected:
                 p.fillRect(box, c.accent);
                 break;
             case MeasurementState::Stale:
-                p.fillRect(box, QColor(0x8F, 0xB5, 0xAD));
+                p.fillRect(box, c.accentPale);
                 break;
             case MeasurementState::Failed:
             case MeasurementState::Unavailable:

@@ -1,6 +1,7 @@
 #include "pages/ReportsPage.h"
 
 #include "app/PageRegistry.h"
+#include "core/AppSettings.h"
 #include "services/BackendContext.h"
 #include "services/ConnectionsService.h"
 #include "services/DiagnosticsService.h"
@@ -52,7 +53,7 @@ ReportsPage::ReportsPage(BackendContext *backend, QWidget *parent)
         return b;
     };
     m_collect = button(QStringLiteral("Measure again"),
-                       QStringLiteral("Reads system, network and ports, and pings 1.1.1.1 once. It does not run a speed test"));
+                       QStringLiteral("Reads system, network and ports, and pings the target of the Dashboard once. It does not run a speed test"));
     for (const auto &[name, format] : {std::pair{"Save TXT…", Format::Text}, std::pair{"Save JSON…", Format::Json},
                                        std::pair{"Save HTML…", Format::Html}}) {
         QPushButton *b = button(QString::fromUtf8(name), QStringLiteral("Save the report shown below"));
@@ -142,7 +143,7 @@ void ReportsPage::collect()
     m_backend->connections()->refresh();
     m_collect->setEnabled(false);
     // The ping ends last; its result reaches the report through the session record.
-    m_backend->diagnostics()->ping(QStringLiteral("1.1.1.1"), 4, [this](const ScriptResult &) {
+    m_backend->diagnostics()->ping(AppSettings::pingTarget(), 4, [this](const ScriptResult &) {
         m_collect->setEnabled(true);
         rebuild();
     });

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/AppSettings.h"
 #include "core/Measurement.h"
 #include "services/NetworkService.h"
 
@@ -88,7 +89,8 @@ public:
     static constexpr int kReachRow = 3;
     static constexpr int kLatencyRow = 4;
     static constexpr int kLossRow = 5;
-    static QString pingTarget() { return QStringLiteral("1.1.1.1"); }
+    static QString pingTarget() { return AppSettings::pingTarget(); }
+    void pingTargetChanged(); // rows 04-06 describe and wait for the new target
     static constexpr int kPingCount = 4;
 
     // Connections (Phase 8): row 09 from backend/connections/sockets.sh.

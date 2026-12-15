@@ -57,6 +57,8 @@ public:
     void setUnitInValue(bool on);
     bool unitInValue() const { return m_unitInValue; }
 
+    void setSpecs(const QList<QuantitySpec> &specs); // same rows, new descriptions
+
 signals:
     void summaryChanged();
 
@@ -67,4 +69,4 @@ private:
 };
 
 // The quantities listed on the Dashboard, in order.
-QList<QuantitySpec> dashboardQuantities();
+QList<QuantitySpec> dashboardQuantities(const QString &pingTarget = QStringLiteral("1.1.1.1"));

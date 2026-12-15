@@ -29,7 +29,7 @@ void paintSymbol(QPainter *p, const QPointF &centre, MeasurementState state)
     p->translate(centre);
     const QRectF disc(-5.25, -5.25, 10.5, 10.5);
     const QPen line(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-    const QPen onDisc(Qt::white, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    const QPen onDisc(Theme::isDark() ? Theme::colors().sheet : QColor(Qt::white), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
 
     switch (state) {
     case MeasurementState::Ok:

@@ -93,11 +93,15 @@ public:
 signals:
     void pageRequested(int pageIndex);
     void checkRequested();
+    void settingsRequested();
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
+    void paintDot();
+
+    MeasurementState m_state = MeasurementState::NotTested;
     NavList *m_nav = nullptr;
     NavDelegate *m_delegate = nullptr;
     QLabel *m_dot = nullptr;

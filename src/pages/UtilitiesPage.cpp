@@ -132,17 +132,27 @@ QWidget *UtilitiesPage::buildCalendarTab()
     m_calendar->setFirstDayOfWeek(QLocale::system().firstDayOfWeek());
     m_calendar->setVerticalHeaderFormat(QCalendarWidget::ISOWeekNumbers);
     m_calendar->setMaximumSize(560, 360);
-    QTextCharFormat quiet; // column of week numbers and row of weekdays
-    quiet.setForeground(Theme::colors().muted);
-    quiet.setFontPointSize(9);
-    m_calendar->setHeaderTextFormat(quiet);
-    QTextCharFormat weekend;
-    weekend.setForeground(Theme::colors().muted);
-    m_calendar->setWeekdayTextFormat(Qt::Saturday, weekend);
-    m_calendar->setWeekdayTextFormat(Qt::Sunday, weekend);
+    const auto colour = [this] {
+        QTextCharFormat quiet; // column of week numbers and row of weekdays
+        quiet.setForeground(Theme::colors().muted);
+        quiet.setBackground(Theme::colors().sheet);
+        quiet.setFontPointSize(9);
+        m_calendar->setHeaderTextFormat(quiet);
+        QTextCharFormat weekend;
+        weekend.setForeground(Theme::colors().muted);
+        m_calendar->setWeekdayTextFormat(Qt::Saturday, weekend);
+        m_calendar->setWeekdayTextFormat(Qt::Sunday, weekend);
+    };
+    colour();
+    connect(Theme::notifier(), &Theme::Notifier::changed, this, [this, colour] {
+        colour();
+        m_calendar->setDateTextFormat(m_today, {});
+        m_today = {}; // today's mark is made anew
+        showTime(QDateTime::currentDateTime());
+    });
     for (const auto &[button, name] : {std::pair{"qt_calendar_prevmonth", "left"}, std::pair{"qt_calendar_nextmonth", "right"}}) {
         if (auto *b = m_calendar->findChild<QToolButton *>(QLatin1String(button)))
-            b->setIcon(Theme::icon(QLatin1String(name), Theme::colors().ink2));
+            b->setIcon(Theme::icon(QLatin1String(name), &Theme::Palette::ink2));
     }
     l->addWidget(m_calendar, 1);
     l->addStretch(0);
@@ -170,7 +180,7 @@ void UtilitiesPage::showTime(const QDateTime &now)
     QTextCharFormat f;
     f.setFontWeight(QFont::Bold);
     f.setBackground(Theme::colors().accent);
-    f.setForeground(Qt::white);
+    f.setForeground(Theme::colors().onAccent);
     f.setToolTip(QStringLiteral("Today"));
     m_calendar->setDateTextFormat(m_today, f);
 }

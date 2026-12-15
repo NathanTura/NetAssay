@@ -32,7 +32,7 @@ QPushButton *iconButton(const QString &icon, const QString &tip, QWidget *parent
 {
     auto *b = new QPushButton(parent);
     b->setObjectName(QStringLiteral("iconButton"));
-    b->setIcon(Theme::icon(icon, Theme::colors().muted));
+    b->setIcon(Theme::icon(icon, &Theme::Palette::muted));
     b->setToolTip(tip);
     b->setAccessibleName(tip);
     return b;

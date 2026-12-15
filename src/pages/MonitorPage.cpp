@@ -1,6 +1,7 @@
 #include "pages/MonitorPage.h"
 
 #include "app/PageRegistry.h"
+#include "core/AppSettings.h"
 #include "models/HostMonitorModel.h"
 #include "services/MonitorService.h"
 #include "ui/Theme.h"
@@ -51,7 +52,7 @@ void addFact(QGridLayout *grid, int row, int col, const QString &key, const QStr
 
 QString MonitorPage::settingsPath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QStringLiteral("/assay.ini");
+    return AppSettings::path();
 }
 
 MonitorPage::MonitorPage(MonitorService *service, QWidget *parent)

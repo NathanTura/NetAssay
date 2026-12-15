@@ -1,4 +1,12 @@
 #include "app/MainWindow.h"
+
+#include "core/InputValidator.h"
+
+#include "core/AppSettings.h"
+
+#include "app/SettingsDialog.h"
+
+#include "app/QuickJump.h"
 #include "ui_MainWindow.h"
 
 #include "app/PageRegistry.h"
@@ -70,6 +78,7 @@ MainWindow::MainWindow(BackendContext *backend, QWidget *parent)
     statusBar()->addPermanentWidget(versionLabel);
 
     showPage(0);
+    m_rail->navList()->setFocus(); // otherwise the first button would look chosen
     connectBackend();
 }
 
@@ -135,9 +144,81 @@ void MainWindow::buildNavigationAndPages()
             text->setTextMargins(7, 0, 0, 0);
     }
 
+    connect(m_rail, &Rail::settingsRequested, this, &MainWindow::openSettings);
+    connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma), this), &QShortcut::activated, this, &MainWindow::openSettings);
+    connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), this), &QShortcut::activated, this, &MainWindow::openQuickJump);
     connect(m_rail, &Rail::pageRequested, this, [this](int index) {
         ui->pageStack->setCurrentIndex(index);
     });
+}
+
+void MainWindow::restoreWindow()
+{
+    m_remember = true;
+    if (const QByteArray geometry = AppSettings::windowGeometry(); !geometry.isEmpty())
+        restoreGeometry(geometry); // Qt moves it back onto a screen if that one is gone
+    if (const QByteArray splitter = AppSettings::splitterState(); !splitter.isEmpty())
+        ui->mainSplitter->restoreState(splitter);
+    if (const int page = PageRegistry::indexOf(AppSettings::lastPage()); page >= 0)
+        showPage(page);
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    if (m_remember)
+        AppSettings::setWindow(saveGeometry(), ui->mainSplitter->saveState(), PageRegistry::pages().at(ui->pageStack->currentIndex()).id);
+    QMainWindow::closeEvent(event);
+}
+
+void MainWindow::openSettings()
+{
+    SettingsDialog dialog(this);
+    connect(&dialog, &SettingsDialog::pingTargetChanged, this, [this] {
+        m_dashboard->pingTargetChanged();
+        if (m_backend)
+            runDashboardPing();
+    });
+    Theme::tintTitleBar(&dialog);
+    dialog.exec();
+}
+
+void MainWindow::openQuickJump()
+{
+    QList<QuickJump::Entry> entries;
+    const QList<PageInfo> &pages = PageRegistry::pages();
+    for (int i = 0; i < pages.size(); ++i)
+        entries << QuickJump::Entry{pages.at(i).title, i < 9 ? QStringLiteral("Ctrl+%1").arg(i + 1) : QStringLiteral("Ctrl+0"), [this, i] { showPage(i); }};
+    entries << QuickJump::Entry{QStringLiteral("Measure again"), QStringLiteral("Dashboard"), [this] {
+                                    showPage(0);
+                                    refreshDashboard();
+                                }};
+    entries << QuickJump::Entry{QStringLiteral("Settings"), QStringLiteral("Ctrl+,"), [this] { openSettings(); }};
+    entries << QuickJump::Entry{Theme::isDark() ? QStringLiteral("Light appearance") : QStringLiteral("Dark appearance"), {}, [] {
+                                    const auto wanted = Theme::isDark() ? AppSettings::Appearance::Light : AppSettings::Appearance::Dark;
+                                    AppSettings::setAppearance(wanted);
+                                    Theme::setAppearance(wanted);
+                                }};
+    const auto forHost = [this](const QString &host) {
+        QList<QuickJump::Entry> list;
+        // A single word may be a page name typed wrongly: only clear hosts are offered.
+        if (!InputValidator::isTarget(host) || (!host.contains(QLatin1Char('.')) && !host.contains(QLatin1Char(':')) && host != QLatin1String("localhost")))
+            return list;
+        const auto start = [this, host](DiagnosticTab *tab, int index) {
+            showPage(PageRegistry::indexOf(QStringLiteral("diagnostics")));
+            m_diagnostics->tabs()->setCurrentIndex(index);
+            tab->input()->setText(host);
+            tab->run();
+        };
+        list << QuickJump::Entry{QStringLiteral("Ping %1").arg(host), {}, [start, this] { start(m_diagnostics->pingTab(), 0); }};
+        list << QuickJump::Entry{QStringLiteral("Trace the path to %1").arg(host), {}, [start, this] { start(m_diagnostics->tracerouteTab(), 1); }};
+        if (InputValidator::isHostname(host))
+            list << QuickJump::Entry{QStringLiteral("Look up %1").arg(host), {}, [start, this] { start(m_diagnostics->dnsTab(), 2); }};
+        return list;
+    };
+    auto *jump = new QuickJump(entries, forHost, this);
+    jump->setAttribute(Qt::WA_DeleteOnClose);
+    jump->move(mapToGlobal(QPoint((width() - jump->width()) / 2, 90)));
+    jump->show();
 }
 
 void MainWindow::showEvent(QShowEvent *event)

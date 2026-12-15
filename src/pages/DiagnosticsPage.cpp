@@ -607,7 +607,7 @@ bool DnsTab::showResult(const ScriptResult &result, QString *error)
     if (r->found) {
         m_stamp->setState(MeasurementState::Ok);
         m_summary->setText(reverse ? QStringLiteral("%1 is named %2").arg(r->query, r->names.join(QStringLiteral(", ")))
-                                   : QStringLiteral("%1 has %2 address(es)").arg(r->query).arg(r->addresses.size()));
+                                   : (r->addresses.size() == 1 ? QStringLiteral("%1 has 1 address").arg(r->query) : QStringLiteral("%1 has %2 addresses").arg(r->query).arg(r->addresses.size())));
     } else {
         m_stamp->setState(MeasurementState::Failed);
         m_summary->setText(r->nxdomain ? QStringLiteral("%1 does not exist (NXDOMAIN)").arg(r->query)

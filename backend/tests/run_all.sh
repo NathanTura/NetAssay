@@ -407,6 +407,17 @@ bash "$U/compare.sh" "$f/a" relative >/dev/null; rc=$?
 check "compare: relative paths are refused" test "$rc" -eq 2
 rm -rf "$f"
 
+# ------------------------------------------------------------- DNS: nothing recorded may be lost
+out=$(bash "$BACKEND/diagnostics/dns_lookup.sh" forward localhost)
+check "DNS lookup names every command it ran" \
+    "$JQ" -e '(.sources | map(select(startswith("dig "))) | length) == 2 and (.sources | any(startswith("getent ")))' <<<"$out"
+fakedig=$(mktemp -d)
+printf '#!/bin/bash\necho ";; connection timed out; no servers could be reached"\nexit 9\n' >"$fakedig/dig"; chmod +x "$fakedig/dig"
+out=$(PATH="$fakedig:$PATH" bash "$BACKEND/diagnostics/dns_lookup.sh" forward localhost)
+check "DNS lookup reports an unreachable server" \
+    "$JQ" -e '.status == "partial" and any(.errors[]; .code == "DNS_UNREACHABLE")' <<<"$out"
+rm -rf "$fakedig"
+
 # ------------------------------------------------------------- every script without its tool
 # A folder with links to all programs; one is taken away at a time.
 tools=$(mktemp -d)

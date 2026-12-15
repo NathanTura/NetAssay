@@ -63,6 +63,11 @@ std::optional<double> HostStats::avgRttMs() const
     return rttSum / successes;
 }
 
+static QString hostCount(const QStringList &hosts)
+{
+    return hosts.size() == 1 ? QStringLiteral("1 host") : QStringLiteral("%1 hosts").arg(hosts.size());
+}
+
 QString HostStats::stateName(State state)
 {
     switch (state) {
@@ -241,7 +246,7 @@ void MonitorService::handleLine(const QJsonObject &line)
     const QString type = line.value(QStringLiteral("type")).toString();
     if (type == QLatin1String("started")) {
         m_sessionStarted = QDateTime::fromString(line.value(QStringLiteral("time")).toString(), Qt::ISODateWithMs);
-        setStatus(QStringLiteral("Monitoring %1 host(s) every %2 s").arg(m_hosts.size()).arg(m_interval));
+        setStatus(QStringLiteral("Monitoring %1 every %2 s").arg(hostCount(m_hosts)).arg(m_interval));
         return;
     }
     if (type == QLatin1String("check")) {
@@ -255,8 +260,8 @@ void MonitorService::handleLine(const QJsonObject &line)
         return;
     }
     if (type == QLatin1String("round")) {
-        setStatus(QStringLiteral("Monitoring %1 host(s) every %2 s · round %3")
-                      .arg(m_hosts.size()).arg(m_interval).arg(line.value(QStringLiteral("round")).toInt()));
+        setStatus(QStringLiteral("Monitoring %1 every %2 s · round %3")
+                      .arg(hostCount(m_hosts)).arg(m_interval).arg(line.value(QStringLiteral("round")).toInt()));
     }
 }
 

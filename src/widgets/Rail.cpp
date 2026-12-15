@@ -148,8 +148,19 @@ Rail::Rail(QWidget *parent)
     auto *name = new QLabel(AppInfo::displayName(), this);
     name->setObjectName(QStringLiteral("brandName"));
     name->setToolTip(AppInfo::descriptiveName());
+    auto *settings = new QPushButton(this);
+    settings->setObjectName(QStringLiteral("iconButton"));
+    settings->setIcon(Theme::icon(QStringLiteral("settings"), &Theme::Palette::railMuted));
+    settings->setAccessibleName(QStringLiteral("Settings"));
+    settings->setToolTip(QStringLiteral("Settings (Ctrl+,)"));
+    connect(settings, &QPushButton::clicked, this, &Rail::settingsRequested);
     brand->addWidget(mark);
     brand->addWidget(name, 1);
+    brand->addWidget(settings);
+    connect(Theme::notifier(), &Theme::Notifier::changed, this, [this, mark] {
+        mark->setPixmap(Theme::brandMark(24, devicePixelRatioF()));
+        paintDot();
+    });
     layout->addLayout(brand);
 
     // Navigation.
@@ -185,7 +196,7 @@ Rail::Rail(QWidget *parent)
     m_footer->setTextFormat(Qt::PlainText);
     m_checkButton = new QPushButton(this);
     m_checkButton->setObjectName(QStringLiteral("iconButton"));
-    m_checkButton->setIcon(Theme::icon(QStringLiteral("refresh"), Theme::colors().railMuted));
+    m_checkButton->setIcon(Theme::icon(QStringLiteral("refresh"), &Theme::Palette::railMuted));
     m_checkButton->setAccessibleName(QStringLiteral("Check the connection to Ubuntu again"));
     m_checkButton->setToolTip(QStringLiteral("Check the connection to Ubuntu again"));
     m_checkButton->hide();
@@ -243,13 +254,19 @@ void Rail::setBackendStatus(const QString &command, const QString &status, Measu
     const QString tip = QStringLiteral("%1\n%2").arg(status, command);
     m_footer->setToolTip(tip);
     m_dot->setToolTip(tip);
+    m_state = state;
+    paintDot();
+}
+
+void Rail::paintDot()
+{
     const qreal ratio = devicePixelRatioF();
     QPixmap dot(QSize(14, 18) * ratio);
     dot.setDevicePixelRatio(ratio);
     dot.fill(Qt::transparent);
     {
         QPainter p(&dot);
-        Stamp::paintSymbol(&p, {7, 9}, state);
+        Stamp::paintSymbol(&p, {7, 9}, m_state);
     }
     m_dot->setPixmap(dot);
 }

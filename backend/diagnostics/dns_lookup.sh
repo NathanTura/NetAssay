@@ -27,7 +27,9 @@ esac
 
 status="ok"
 
-# dig_query <TYPE|-x> <name> -> one JSON object
+# dig_query <TYPE|-x> <name>: puts one JSON object into $answer.
+# Not called as $(dig_query ...): in a subshell the recorded commands, errors and
+# the status would be lost.
 dig_query() {
     local type="$1" name="$2" out rc
     if [[ "$type" == "-x" ]]; then
@@ -54,21 +56,21 @@ dig_query() {
         nm_add_error "DNS_UNREACHABLE" "$type query for $name: $(grep -m1 -v '^$' <<<"$out" | sed 's/^;; //')"
         status="partial"
     fi
-    jq -cn --arg type "$type" --arg st "$rstatus" --arg server "$server" --arg q "$qtime" \
+    answer=$(jq -cn --arg type "$type" --arg st "$rstatus" --arg server "$server" --arg q "$qtime" \
            --argjson answers "$answers" --argjson rc "$rc" \
         '{type: $type, status: $st, server: (if $server == "" then null else $server end),
           query_time_ms: (if $q == "" then null else ($q | tonumber) end),
-          answers: $answers, exit_code: $rc}'
+          answers: $answers, exit_code: $rc}')
 }
 
 queries='[]'
 if nm_has_tool dig; then
     if [[ "$mode" == "forward" ]]; then
-        a=$(dig_query A "$query")
-        aaaa=$(dig_query AAAA "$query")
+        dig_query A "$query"; a="$answer"
+        dig_query AAAA "$query"; aaaa="$answer"
         queries=$(jq -cn --argjson a "$a" --argjson b "$aaaa" '[$a, $b]')
     else
-        ptr=$(dig_query -x "$query")
+        dig_query -x "$query"; ptr="$answer"
         queries=$(jq -cn --argjson a "$ptr" '[$a]')
     fi
 else

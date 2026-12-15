@@ -21,6 +21,7 @@
 #include "pages/TopologyPage.h"
 #include "topology/TopologyView.h"
 #include "core/AppInfo.h"
+#include "core/AppSettings.h"
 #include "core/BackendConfig.h"
 #include "core/Logger.h"
 #include "core/WslRunner.h"
@@ -93,18 +94,21 @@ int main(int argc, char *argv[])
     const QCommandLineOption recordOpt(QStringLiteral("record"), QStringLiteral("Developer: open the Dashboard on its Measurements view."));
     const QCommandLineOption tourOpt(QStringLiteral("tour"), QStringLiteral("Developer: visit every page with real results and save "
                                                                            "pictures into <folder>. Runs no speed test."), QStringLiteral("folder"));
-    parser.addOptions({screenshotOpt, pageOpt, sizeOpt, distroOpt, pingOpt, monitorOpt, monitorSecondsOpt, speedOpt, openOpt, filterOpt, captureOpt, topologyOpt, recordOpt, tourOpt});
+    const QCommandLineOption darkOpt(QStringLiteral("dark"), QStringLiteral("Use the dark appearance for this run."));
+    parser.addOptions({screenshotOpt, pageOpt, sizeOpt, distroOpt, pingOpt, monitorOpt, monitorSecondsOpt, speedOpt, openOpt, filterOpt, captureOpt, topologyOpt, recordOpt, tourOpt, darkOpt});
     parser.process(app);
 
-    Theme::apply(app);
 
     // These developer options use Qt's separate test settings folder, so they never
     // touch the user's own host list or speed test history.
     if (parser.isSet(monitorOpt) || parser.isSet(speedOpt) || parser.isSet(pingOpt) || parser.isSet(tourOpt))
         QStandardPaths::setTestModeEnabled(true);
 
+    const bool developer = parser.isSet(screenshotOpt) || parser.isSet(tourOpt); // same look on every PC
+    Theme::apply(app, parser.isSet(darkOpt) ? AppSettings::Appearance::Dark : developer ? AppSettings::Appearance::Light : AppSettings::appearance());
+
     BackendConfig config = BackendConfig::defaults();
-    config.distro = parser.value(distroOpt);
+    config.distro = parser.isSet(distroOpt) ? parser.value(distroOpt) : AppSettings::distro();
     qCInfo(lcApp).noquote() << AppInfo::windowTitle() << AppInfo::version() << "starting; log" << logFile
                             << "; backend" << (config.backendDir.isEmpty() ? QStringLiteral("(not found)") : config.backendDir)
                             << "; distro" << config.distro;
@@ -116,7 +120,10 @@ int main(int argc, char *argv[])
         if (wh.size() == 2)
             window.resize(wh.at(0).toInt(), wh.at(1).toInt());
     }
-    window.showPage(parser.value(pageOpt).toInt() - 1);
+    if (!developer)
+        window.restoreWindow();
+    if (parser.isSet(pageOpt) || developer)
+        window.showPage(parser.value(pageOpt).toInt() - 1);
     window.show();
 
     if (parser.isSet(screenshotOpt)) {

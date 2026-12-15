@@ -210,14 +210,14 @@ QHeaderView::section:hover {
     color: {{ink}};
 }
 QHeaderView::down-arrow {
-    image: url(:/icons/qss-down.svg);
+    image: url({{icons}}-down.svg);
     width: 11px;
     height: 11px;
     subcontrol-position: center right;
     right: 4px;
 }
 QHeaderView::up-arrow {
-    image: url(:/icons/qss-up.svg);
+    image: url({{icons}}-up.svg);
     width: 11px;
     height: 11px;
     subcontrol-position: center right;
@@ -231,7 +231,7 @@ QTableCornerButton::section {
 /* ---------- Buttons ---------- */
 QPushButton {
     background: {{accent}};
-    color: #ffffff;
+    color: {{onAccent}};
     border: 1px solid {{accent}};
     border-radius: 6px;
     padding: 6px 15px;
@@ -283,7 +283,7 @@ QPushButton[density="compact"] {
     padding: 5px 11px;
 }
 QPushButton::menu-indicator {
-    image: url(:/icons/qss-down.svg);
+    image: url({{icons}}-down.svg);
     width: 11px;
     height: 11px;
     subcontrol-origin: padding;
@@ -322,11 +322,11 @@ QLineEdit, QSpinBox, QComboBox {
     padding: 5px 9px;
     min-height: 19px;
     selection-background-color: {{accent}};
-    selection-color: #ffffff;
+    selection-color: {{onAccent}};
     font-size: 13px;
 }
 QLineEdit {
-    lineedit-clear-button-icon: url(:/icons/qss-clear.svg);
+    lineedit-clear-button-icon: url({{icons}}-clear.svg);
 }
 QLineEdit:hover, QSpinBox:hover, QComboBox:hover {
     border-color: {{railMuted}};
@@ -355,7 +355,7 @@ QComboBox::drop-down {
     width: 24px;
 }
 QComboBox::down-arrow {
-    image: url(:/icons/qss-down.svg);
+    image: url({{icons}}-down.svg);
     width: 12px;
     height: 12px;
 }
@@ -390,12 +390,12 @@ QSpinBox::up-button:hover, QSpinBox::down-button:hover {
     border-radius: 3px;
 }
 QSpinBox::up-arrow {
-    image: url(:/icons/qss-up.svg);
+    image: url({{icons}}-up.svg);
     width: 10px;
     height: 10px;
 }
 QSpinBox::down-arrow {
-    image: url(:/icons/qss-down.svg);
+    image: url({{icons}}-down.svg);
     width: 10px;
     height: 10px;
 }
@@ -421,12 +421,12 @@ QCheckBox:focus::indicator, QRadioButton:focus::indicator {
 QCheckBox::indicator:checked {
     background: {{accent}};
     border-color: {{accent}};
-    image: url(:/icons/qss-check.svg);
+    image: url({{icons}}-check.svg);
 }
 QRadioButton::indicator:checked {
     background: {{accent}};
     border-color: {{accent}};
-    image: url(:/icons/qss-radio.svg);
+    image: url({{icons}}-radio.svg);
 }
 QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {
     background: {{neutralTint}};
@@ -494,11 +494,11 @@ QTreeWidget::item:selected {
 }
 QTreeWidget::branch:has-children:!has-siblings:closed,
 QTreeWidget::branch:closed:has-children:has-siblings {
-    image: url(:/icons/qss-branch-closed.svg);
+    image: url({{icons}}-branch-closed.svg);
 }
 QTreeWidget::branch:open:has-children:!has-siblings,
 QTreeWidget::branch:open:has-children:has-siblings {
-    image: url(:/icons/qss-branch-open.svg);
+    image: url({{icons}}-branch-open.svg);
 }
 QListWidget#simList::item {
     padding: 5px 8px;
@@ -527,6 +527,34 @@ QLabel#simResult {
 QLabel#simResult[problem="true"] {
     color: {{failed}};
     font-weight: 400;
+}
+
+/* ---------- Dialogs ---------- */
+QDialog#appDialog, QMessageBox {
+    background: {{sheet}};
+    border: 1px solid {{rule}};
+}
+QLabel#formLabel {
+    color: {{ink}};
+    font-size: 13px;
+}
+QListWidget#jumpList {
+    background: {{sheet}};
+    border: none;
+    color: {{ink}};
+    font-size: 13px;
+    outline: 0;
+}
+QListWidget#jumpList::item {
+    padding: 7px 10px;
+    border-radius: 5px;
+}
+QListWidget#jumpList::item:hover {
+    background: {{hover}};
+}
+QListWidget#jumpList::item:selected {
+    background: {{selection}};
+    color: {{ink}};
 }
 
 /* ---------- Menus ---------- */

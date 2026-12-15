@@ -6,7 +6,12 @@
 //  - the state panel behaves for every kind.
 
 #include <QtMath>
+#include <QFile>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QTableWidget>
 #include <QtTest>
+#include <tuple>
 
 #include "core/Measurement.h"
 #include "ui/Theme.h"
@@ -53,6 +58,34 @@ private slots:
         QVERIFY(qss.contains(Theme::colors().rail.name()));
     }
 
+    void theAppearanceChangesEverywhereAndBack()
+    {
+        Theme::apply(*qApp);
+        QTableWidget table(1, 1);
+        auto *cell = new QTableWidgetItem(QStringLiteral("Failed"));
+        cell->setForeground(Theme::colors().failed);
+        table.setItem(0, 0, cell);
+        QPushButton button;
+        button.setIcon(Theme::icon(QStringLiteral("refresh"), &Theme::Palette::ink));
+        const QImage light = button.icon().pixmap(18, 18).toImage();
+        QSignalSpy changed(Theme::notifier(), &Theme::Notifier::changed);
+
+        Theme::setAppearance(AppSettings::Appearance::Dark);
+        QVERIFY(Theme::isDark());
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(cell->foreground().color(), Theme::darkPalette().failed);
+        QVERIFY(button.icon().pixmap(18, 18).toImage() != light); // icons follow by themselves
+        QVERIFY(!Theme::styleSheet().contains(QStringLiteral("{{")));
+        QVERIFY(Theme::styleSheet().contains(QStringLiteral(":/icons/dark-down.svg")));
+        for (const char *name : {"down", "up", "check", "radio", "clear", "branch-open", "branch-closed"}) {
+            QVERIFY2(QFile::exists(QStringLiteral(":/icons/dark-%1.svg").arg(QLatin1String(name))), name);
+            QVERIFY2(QFile::exists(QStringLiteral(":/icons/qss-%1.svg").arg(QLatin1String(name))), name);
+        }
+        Theme::setAppearance(AppSettings::Appearance::Light);
+        QCOMPARE(cell->foreground().color(), Theme::lightPalette().failed);
+        QCOMPARE(changed.count(), 2);
+    }
+
     void brandArtworkRenders()
     {
         const QPixmap mark = Theme::brandMark(30, 1.0);
@@ -71,20 +104,30 @@ private slots:
     {
         QTest::addColumn<QColor>("fg");
         QTest::addColumn<QColor>("bg");
-        const Theme::Palette &c = Theme::colors();
-        QTest::newRow("ink on sheet") << c.ink << c.sheet;
-        QTest::newRow("ink2 on sheet") << c.ink2 << c.sheet;
-        QTest::newRow("muted on sheet") << c.muted << c.sheet;
-        QTest::newRow("muted on surface") << c.muted << c.surface;
-        QTest::newRow("ink on selection") << c.ink << c.selection;
-        QTest::newRow("railText on rail") << c.railText << c.rail;
-        QTest::newRow("railMuted on rail") << c.railMuted << c.rail;
-        QTest::newRow("railText on railHover") << c.railText << c.railHover;
-        QTest::newRow("codeText on codeBg") << c.codeText << c.codeBg;
-        QTest::newRow("white on stamp (button)") << QColor(Qt::white) << c.accent;
-        for (MeasurementState s : kAllStates) {
-            const QByteArray name = "stamp " + MeasurementText::stateLabel(s).toLatin1() + " on surface";
-            QTest::newRow(name.constData()) << Theme::stateColor(s) << c.surface;
+        for (const bool dark : {false, true}) {
+            const Theme::Palette &c = dark ? Theme::darkPalette() : Theme::lightPalette();
+            const auto row = [dark](const char *name) -> QTestData & { return QTest::newRow((QByteArray(dark ? "dark: " : "light: ") + name).constData()); };
+            row("ink on sheet") << c.ink << c.sheet;
+            row("ink2 on sheet") << c.ink2 << c.sheet;
+            row("muted on sheet") << c.muted << c.sheet;
+            row("muted on surface") << c.muted << c.surface;
+            row("muted on selection") << c.muted << c.selection;
+            row("ink on selection") << c.ink << c.selection;
+            row("ink on hover") << c.ink << c.hover;
+            row("railText on rail") << c.railText << c.rail;
+            row("railMuted on rail") << c.railMuted << c.rail;
+            row("railText on railHover") << c.railText << c.railHover;
+            row("ink on railSelected") << c.ink << c.railSelected;
+            row("codeText on codeBg") << c.codeText << c.codeBg;
+            row("onAccent on accent") << c.onAccent << c.accent;
+            row("onAccent on accentHover") << c.onAccent << c.accentHover;
+            row("accent on sheet") << c.accent << c.sheet;
+            row("accent on selection") << c.accent << c.selection;
+            for (const auto &[fg, tint, name] : {std::tuple{c.ok, c.okTint, "ok"}, std::tuple{c.stale, c.staleTint, "stale"}, std::tuple{c.failed, c.failedTint, "failed"}}) {
+                row((QByteArray(name) + " on sheet").constData()) << fg << c.sheet;
+                row((QByteArray(name) + " on its tint").constData()) << fg << tint;
+            }
+            row("muted on neutralTint") << c.muted << c.neutralTint;
         }
     }
 

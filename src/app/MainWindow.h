@@ -59,6 +59,11 @@ public:
     TopologyPage *topologyPage() const { return m_topology; }
     UtilitiesPage *utilitiesPage() const { return m_utilities; }
 
+    // Size, sidebar width and page of the last time (not used by tests and developer options).
+    void restoreWindow();
+    void openSettings();
+    void openQuickJump();
+
     // Runs backend/system/env_check.sh (no-op without a backend).
     void checkEnvironment();
     // Environment check + network refresh (the Dashboard's Refresh button).
@@ -67,6 +72,7 @@ public:
 private:
     void buildNavigationAndPages();
     void showEvent(QShowEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
     void installShortcuts();
     void connectBackend();
     void onEnvironmentChecked(const EnvironmentInfo &info, const ScriptResult &result);
@@ -86,6 +92,7 @@ private:
     void runDashboardPing();
     BackendContext *m_backend = nullptr;
     bool m_firstValuesRequested = false;
+    bool m_remember = false;
     QTimer *m_live = nullptr;
     QSystemTrayIcon *m_tray = nullptr;
     static constexpr int kLiveMs = 2000;

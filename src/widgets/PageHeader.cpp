@@ -89,7 +89,7 @@ QPushButton *PageHeader::addToggle(const QString &text, const QString &iconName,
     QPushButton *button = addAction(text, toolTip);
     button->setProperty("variant", QStringLiteral("secondary"));
     button->setCheckable(true);
-    button->setIcon(Theme::icon(iconName, Theme::colors().ink2));
+    button->setIcon(Theme::icon(iconName, &Theme::Palette::ink2));
     button->setIconSize({16, 16});
     button->setCursor(Qt::ArrowCursor);
     return button;

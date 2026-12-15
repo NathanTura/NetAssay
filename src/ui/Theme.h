@@ -1,10 +1,12 @@
 #pragma once
 
+#include "core/AppSettings.h"
 #include "core/Measurement.h"
 
 #include <QColor>
 #include <QFont>
 #include <QIcon>
+#include <QObject>
 #include <QPixmap>
 #include <QString>
 
@@ -42,6 +44,7 @@ struct Palette
     QColor accentHover;
     QColor accentPressed;
     QColor onAccent; // text and symbols on the accent
+    QColor accentPale; // an older value on the same scale
     QColor selection;
 
     // Status, used only for status; each has a quiet background.
@@ -51,14 +54,31 @@ struct Palette
     QColor neutralTint;
 };
 
+// The palette in use. Painted parts read it every time they draw; everything
+// else listens to notifier().
 const Palette &colors();
+const Palette &lightPalette();
+const Palette &darkPalette();
+bool isDark();
+
+// Light, dark, or whatever Windows uses; takes effect at once.
+void setAppearance(AppSettings::Appearance appearance);
+
+class Notifier : public QObject
+{
+    Q_OBJECT
+signals:
+    void changed();
+};
+Notifier *notifier();
 
 // Text and symbol colour of a status, and its quiet background.
 QColor stateColor(MeasurementState state);
 QColor stateTint(MeasurementState state);
 
-// An icon of the app's own set (resources/icons), drawn in the given colour.
-QIcon icon(const QString &name, const QColor &color);
+// An icon of the app's own set (resources/icons). It is drawn in a colour of the
+// palette, so it follows when the appearance changes.
+QIcon icon(const QString &name, QColor Palette::*colour);
 QPixmap iconPixmap(const QString &name, const QColor &color, int logicalSize, qreal devicePixelRatio);
 
 // False when Windows is set to show no animations.
@@ -79,7 +99,7 @@ QFont monoFont(int pixelSize, int weight = QFont::Normal);
 QString styleSheet();
 
 // Fusion style + palette + font + stylesheet + window icon.
-void apply(QApplication &app);
+void apply(QApplication &app, AppSettings::Appearance appearance = AppSettings::Appearance::Light);
 
 // Brand assets rendered from SVG.
 QPixmap brandMark(int logicalSize, qreal devicePixelRatio);
