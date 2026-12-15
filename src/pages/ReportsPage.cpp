@@ -11,6 +11,7 @@
 #include "ui/Theme.h"
 #include "widgets/PageHeader.h"
 
+#include <QCheckBox>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
@@ -55,7 +56,7 @@ ReportsPage::ReportsPage(BackendContext *backend, QWidget *parent)
     m_collect = button(QStringLiteral("Measure again"),
                        QStringLiteral("Reads system, network and ports, and pings the target of the Dashboard once. It does not run a speed test"));
     for (const auto &[name, format] : {std::pair{"Save TXT…", Format::Text}, std::pair{"Save JSON…", Format::Json},
-                                       std::pair{"Save HTML…", Format::Html}}) {
+                                       std::pair{"Save HTML…", Format::Html}, std::pair{"Save PDF…", Format::Pdf}}) {
         QPushButton *b = button(QString::fromUtf8(name), QStringLiteral("Save the report shown below"));
         connect(b, &QPushButton::clicked, this, [this, format] { save(format); });
         m_saveButtons << b;
@@ -73,7 +74,11 @@ ReportsPage::ReportsPage(BackendContext *backend, QWidget *parent)
                                               "before you share it."), this);
     privacy->setObjectName(QStringLiteral("sectionNote"));
     privacy->setWordWrap(true);
-    body->addWidget(privacy);
+    auto *privacyRow = new QHBoxLayout;
+    privacyRow->addWidget(privacy, 1);
+    m_hide = new QCheckBox(QStringLiteral("Leave out MAC addresses and hostname"), this);
+    privacyRow->addWidget(m_hide);
+    body->addLayout(privacyRow);
     m_preview = new QPlainTextEdit(this);
     m_preview->setReadOnly(true);
     m_preview->setLineWrapMode(QPlainTextEdit::NoWrap);
@@ -87,12 +92,14 @@ ReportsPage::ReportsPage(BackendContext *backend, QWidget *parent)
     });
     if (!m_backend) {
         m_collect->setEnabled(false);
+        m_hide->setEnabled(false);
         for (QPushButton *b : std::as_const(m_saveButtons))
             b->setEnabled(false);
         m_status->setText(QStringLiteral("This window has no connection to WSL, so there is nothing to report."));
         return;
     }
     connect(m_collect, &QPushButton::clicked, this, &ReportsPage::collect);
+    connect(m_hide, &QCheckBox::toggled, this, &ReportsPage::rebuild);
     // Several results often arrive together: update the preview once for all of them.
     m_update->setSingleShot(true);
     m_update->setInterval(150);
@@ -112,7 +119,8 @@ void ReportsPage::showEvent(QShowEvent *event)
 
 void ReportsPage::rebuild()
 {
-    showReport(Report::build(*m_backend->record(), QDateTime::currentDateTimeUtc()));
+    const Report report = Report::build(*m_backend->record(), QDateTime::currentDateTimeUtc());
+    showReport(m_hide->isChecked() ? report.withoutIdentity() : report);
 }
 
 void ReportsPage::showReport(const Report &report)
@@ -153,6 +161,7 @@ QString ReportsPage::saveTo(const QString &file, Format format) const
 {
     const QByteArray bytes = format == Format::Text   ? m_report.toText().toUtf8()
                              : format == Format::Json ? m_report.toJson()
+                             : format == Format::Pdf  ? m_report.toPdf()
                                                       : m_report.toHtml().toUtf8();
     QSaveFile out(file); // replaces an existing file only when everything was written
     if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit())
@@ -162,7 +171,8 @@ QString ReportsPage::saveTo(const QString &file, Format format) const
 
 void ReportsPage::save(Format format)
 {
-    const QString extension = format == Format::Text ? QStringLiteral("txt") : format == Format::Json ? QStringLiteral("json") : QStringLiteral("html");
+    const QString extension = format == Format::Text ? QStringLiteral("txt") : format == Format::Json ? QStringLiteral("json")
+                              : format == Format::Pdf ? QStringLiteral("pdf") : QStringLiteral("html");
     const QString name = QStringLiteral("network-report-%1.%2").arg(m_report.createdAt.toLocalTime().toString(QStringLiteral("yyyyMMdd-HHmm")), extension);
     const QString folder = m_savedFile.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
                                                  : QFileInfo(m_savedFile).absolutePath();

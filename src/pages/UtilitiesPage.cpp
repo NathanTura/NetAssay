@@ -5,6 +5,7 @@
 #include "ui/Theme.h"
 #include "widgets/MonoLabel.h"
 #include "widgets/PageHeader.h"
+#include "widgets/SubnetPanel.h"
 #include "widgets/TableStyle.h"
 
 #include <QCalendarWidget>
@@ -17,6 +18,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFileInfo>
+#include <QMimeData>
+#include <QProgressBar>
+#include <QUrl>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStyle>
@@ -68,6 +75,16 @@ QString duration(qint64 s)
 
 } // namespace
 
+static QStringList droppedFiles(const QMimeData *data)
+{
+    QStringList files;
+    for (const QUrl &url : data->urls()) {
+        if (url.isLocalFile() && QFileInfo(url.toLocalFile()).isFile())
+            files << QDir::toNativeSeparators(url.toLocalFile());
+    }
+    return files;
+}
+
 UtilitiesPage::UtilitiesPage(UtilitiesService *service, QWidget *parent)
     : QWidget(parent)
     , m_service(service)
@@ -86,8 +103,11 @@ UtilitiesPage::UtilitiesPage(UtilitiesService *service, QWidget *parent)
     m_tabs->addTab(buildCalendarTab(), QStringLiteral("Calendar and clock"));
     m_tabs->addTab(buildSystemTab(), QStringLiteral("System information"));
     m_tabs->addTab(buildCompareTab(), QStringLiteral("Compare files"));
+    m_subnet = new SubnetPanel;
+    m_tabs->addTab(m_subnet, QStringLiteral("Subnet calculator"));
     layout->addWidget(m_tabs, 1);
 
+    setAcceptDrops(true);
     m_clock->setSingleShot(true);
     m_clock->setTimerType(Qt::PreciseTimer);
     connect(m_clock, &QTimer::timeout, this, &UtilitiesPage::tick);
@@ -107,6 +127,28 @@ UtilitiesPage::UtilitiesPage(UtilitiesService *service, QWidget *parent)
     connect(m_service, &UtilitiesService::systemInfoFailed, this, &UtilitiesPage::showSystemInfoFailure);
     connect(m_service, &UtilitiesService::compared, this, &UtilitiesPage::showComparison);
     connect(m_service, &UtilitiesService::compareFailed, this, &UtilitiesPage::showCompareFailure);
+}
+
+void UtilitiesPage::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (m_tabs->currentIndex() == 2 && !droppedFiles(event->mimeData()).isEmpty())
+        event->acceptProposedAction();
+}
+
+void UtilitiesPage::dropEvent(QDropEvent *event)
+{
+    const QStringList files = droppedFiles(event->mimeData());
+    if (m_tabs->currentIndex() != 2 || files.isEmpty())
+        return;
+    event->acceptProposedAction();
+    if (files.size() >= 2) {
+        m_fileA->setText(files.at(0));
+        m_fileB->setText(files.at(1));
+    } else { // one file: the first empty field, otherwise file B
+        (m_fileA->text().isEmpty() ? m_fileA : m_fileB)->setText(files.first());
+    }
+    if (m_compare->isEnabled() && !m_fileA->text().isEmpty() && !m_fileB->text().isEmpty())
+        compare();
 }
 
 // ---- Calendar and clock ------------------------------------------------------------------
@@ -267,6 +309,20 @@ void UtilitiesPage::showSystemInfo(const SystemInfo &s)
         m_systemGrid->addWidget(k, row, 0, Qt::AlignTop);
         m_systemGrid->addWidget(v, row, 1);
     };
+    // How full something is, drawn under its figures.
+    const auto bar = [this](std::optional<qint64> used, std::optional<qint64> total) {
+        if (!used || !total || *total <= 0)
+            return;
+        auto *b = new QProgressBar;
+        b->setObjectName(QStringLiteral("usageBar"));
+        b->setTextVisible(false);
+        b->setRange(0, 1000);
+        b->setValue(int(1000.0 * *used / *total));
+        b->setFixedWidth(420);
+        b->setAccessibleName(QStringLiteral("%1 % used").arg(100.0 * *used / *total, 0, 'f', 0));
+        b->setToolTip(b->accessibleName());
+        m_systemGrid->addWidget(b, m_systemGrid->rowCount(), 1, Qt::AlignLeft);
+    };
     const auto share = [](std::optional<qint64> used, std::optional<qint64> total, std::optional<qint64> available) {
         if (!used || !total)
             return QStringLiteral("Unavailable");
@@ -288,12 +344,15 @@ void UtilitiesPage::showSystemInfo(const SystemInfo &s)
         cpu << s.architecture;
     add(QStringLiteral("Processor details"), orUnavailable(cpu.join(QStringLiteral(", "))));
     add(QStringLiteral("Memory"), share(s.memoryUsed, s.memoryTotal, s.memoryAvailable));
+    bar(s.memoryUsed, s.memoryTotal);
     add(QStringLiteral("Swap"), share(s.swapUsed, s.swapTotal, std::nullopt));
     if (s.disks.isEmpty())
         add(QStringLiteral("Disk"), QStringLiteral("Unavailable"));
-    for (const SystemInfo::Disk &d : s.disks)
+    for (const SystemInfo::Disk &d : s.disks) {
         add(d.path == QLatin1String("/") ? QStringLiteral("Disk of Ubuntu (/)") : QStringLiteral("Drive C: (%1)").arg(d.path),
             share(d.used, d.total, d.available));
+        bar(d.used, d.total);
+    }
     add(QStringLiteral("Uptime"), s.uptimeSeconds ? QStringLiteral("%1, since %2").arg(duration(*s.uptimeSeconds), orUnavailable(s.upSince))
                                                   : QStringLiteral("Unavailable"));
 
@@ -342,6 +401,7 @@ QWidget *UtilitiesPage::buildCompareTab()
         auto *edit = new QLineEdit(tab);
         edit->setPlaceholderText(QStringLiteral("Full path, for example C:\\Users\\you\\notes.txt"));
         edit->setAccessibleName(name);
+        edit->setAcceptDrops(false); // the page takes dropped files, see dropEvent()
         label->setBuddy(edit);
         auto *browse = secondary(QStringLiteral("Choose\u2026"), tab);
         browse->setAccessibleName(QStringLiteral("Choose %1").arg(name));

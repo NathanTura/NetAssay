@@ -64,6 +64,8 @@ qt_add_library(netman_core STATIC
     widgets/Rail.h
     widgets/Rail.cpp
     widgets/LatencyChart.h
+    widgets/SubnetPanel.h
+    widgets/SubnetPanel.cpp
     widgets/TracePath.h
     widgets/TracePath.cpp
     widgets/TrafficGraph.h

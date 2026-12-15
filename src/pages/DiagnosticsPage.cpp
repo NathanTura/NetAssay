@@ -664,6 +664,65 @@ bool DnsTab::showResult(const ScriptResult &result, QString *error)
 }
 
 // ============================================================================
+// PortTab
+
+PortTab::PortTab(DiagnosticsService *service, QWidget *parent)
+    : DiagnosticTab(service, parent)
+{
+    m_input->setPlaceholderText(QStringLiteral("Hostname or IP address, e.g. example.com"));
+    m_input->setAccessibleName(QStringLiteral("Host of the port"));
+    auto *label = new QLabel(QStringLiteral("Port"), this);
+    label->setObjectName(QStringLiteral("methodKey"));
+    m_port = new QSpinBox(this);
+    m_port->setRange(1, 65535);
+    m_port->setValue(443);
+    m_port->setAccessibleName(QStringLiteral("Port"));
+    addOption(label);
+    addOption(m_port);
+    connect(m_port, &QSpinBox::valueChanged, this, &PortTab::updatePreview);
+    m_meaning = new QLabel(this);
+    m_meaning->setObjectName(QStringLiteral("methodText"));
+    m_meaning->setWordWrap(true);
+    setResultsWidget(m_meaning);
+    updatePreview();
+}
+
+QString PortTab::problem() const { return InputValidator::targetProblem(m_input->text()); }
+
+QString PortTab::preview() const
+{
+    const QString host = m_input->text().trimmed();
+    return QStringLiteral("timeout 5 bash -c 'exec 3<>/dev/tcp/%1/%2'").arg(host.isEmpty() ? QStringLiteral("<host>") : host).arg(m_port->value());
+}
+
+quint64 PortTab::start(DiagnosticsService::Callback done) { return m_service->checkPort(m_input->text(), m_port->value(), std::move(done)); }
+QString PortTab::runningText() const { return QStringLiteral("Connecting to port %1 of %2\u2026").arg(m_port->value()).arg(m_input->text()); }
+QString PortTab::summaryLabel() const { return m_summary->text(); }
+
+bool PortTab::showResult(const ScriptResult &result, QString *error)
+{
+    const auto r = PortResult::fromEnvelope(result.envelope, error);
+    if (!r)
+        return false;
+    if (r->result == QLatin1String("open")) {
+        m_stamp->setState(MeasurementState::Ok);
+        m_summary->setText(QStringLiteral("Port %1 of %2 is open").arg(r->port).arg(r->target));
+        m_meaning->setText(QStringLiteral("The connection was accepted after %1 ms. It was closed again at once, and nothing was sent.")
+                               .arg(r->connectMs.value_or(0), 0, 'f', 1));
+    } else if (r->result == QLatin1String("closed")) {
+        m_stamp->setState(MeasurementState::Failed);
+        m_summary->setText(QStringLiteral("Port %1 of %2 is closed").arg(r->port).arg(r->target));
+        m_meaning->setText(QStringLiteral("The host answered and refused the connection: it is there, but no program listens at this port."));
+    } else {
+        m_stamp->setState(MeasurementState::Failed);
+        m_summary->setText(QStringLiteral("No answer from port %1 of %2").arg(r->port).arg(r->target));
+        m_meaning->setText(QStringLiteral("Nothing came back within 5 seconds. Usually a firewall drops the connection, or the host is off."));
+    }
+    finishWithProvenance({r->command}, r->collectedAt, result.elapsedMs);
+    return true;
+}
+
+// ============================================================================
 // DiagnosticsPage
 
 DiagnosticsPage::DiagnosticsPage(DiagnosticsService *service, QWidget *parent)
@@ -687,5 +746,7 @@ DiagnosticsPage::DiagnosticsPage(DiagnosticsService *service, QWidget *parent)
     m_tabs->addTab(m_ping, QStringLiteral("Ping"));
     m_tabs->addTab(m_trace, QStringLiteral("Traceroute"));
     m_tabs->addTab(m_dns, QStringLiteral("DNS lookup"));
+    m_port = new PortTab(service, m_tabs);
+    m_tabs->addTab(m_port, QStringLiteral("Port check"));
     layout->addWidget(m_tabs, 1);
 }

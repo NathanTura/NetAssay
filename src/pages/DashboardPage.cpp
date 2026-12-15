@@ -289,9 +289,12 @@ void DashboardPage::updateOverview()
         for (auto it = tests.crbegin(); it != tests.crend(); ++it) {
             const bool ping = it->script.endsWith(QLatin1String("ping.sh"));
             const bool trace = it->script.endsWith(QLatin1String("traceroute.sh"));
-            const QString target = it->args.value(ping || trace ? 0 : 1);
+            const bool port = it->script.endsWith(QLatin1String("port_check.sh"));
+            const QString target = it->args.value(ping || trace || port ? 0 : 1);
             OverviewData::Test t;
             t.what = (ping ? QStringLiteral("Ping %1") : trace ? QStringLiteral("Traceroute %1") : QStringLiteral("DNS %1")).arg(target);
+            if (port)
+                t.what = QStringLiteral("Port %1 of %2").arg(it->args.value(1), target);
             if (seen.contains(t.what))
                 continue;
             seen.insert(t.what);
@@ -310,6 +313,12 @@ void DashboardPage::updateOverview()
                     t.result = QStringLiteral("%1 hops, %2").arg(r->hops.size()).arg(r->reached ? QStringLiteral("reached") : QStringLiteral("not reached"));
                     if (r->reached && target == pingTarget())
                         d.hops = int(r->hops.size()) - 1; // the last hop is the target itself
+                }
+            } else if (it->ok() && port) {
+                if (const auto r = PortResult::fromEnvelope(it->envelope, nullptr)) {
+                    t.state = r->connectMs ? MeasurementState::Ok : MeasurementState::Failed;
+                    t.result = r->connectMs ? QStringLiteral("Open, %1 ms").arg(*r->connectMs, 0, 'f', 1)
+                                            : r->result == QLatin1String("closed") ? QStringLiteral("Closed") : QStringLiteral("No answer");
                 }
             } else if (it->ok()) {
                 if (const auto r = DnsResult::fromEnvelope(it->envelope, nullptr)) {

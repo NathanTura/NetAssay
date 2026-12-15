@@ -138,6 +138,24 @@ private slots:
         QVERIFY(trace && trace->reached);
     }
 
+    void portCheckForReal()
+    {
+        WslRunner runner(m_config);
+        DiagnosticsService service(&runner);
+        ScriptResult result;
+        bool done = false;
+        service.checkPort(QStringLiteral("127.0.0.1"), 1, [&](const ScriptResult &r) { result = r; done = true; });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+        const auto port = PortResult::fromEnvelope(result.envelope, nullptr);
+        QVERIFY2(port, qPrintable(result.message));
+        QCOMPARE(port->result, QStringLiteral("closed")); // nothing listens at port 1
+        QVERIFY(!port->connectMs);
+        done = false;
+        service.checkPort(QStringLiteral("a b"), 80, [&](const ScriptResult &r) { result = r; done = true; });
+        QTRY_VERIFY(done);
+        QCOMPARE(result.outcome, ScriptResult::Outcome::Rejected);
+    }
+
     void streamDeliversLinesBeforeTheEnd()
     {
         WslRunner runner(m_config);

@@ -38,7 +38,7 @@ Legend: [x] done and tested · [~] in progress · [ ] not started · [!] blocked
 - [x] Tests: navigation, keyboard, shortcuts, resizing, contrast (WCAG AA), data-integrity text rules
 - [x] Independent finish review: fix → 8 fixes applied → ship
 - [x] DESIGN.md recorded from the shipped build
-- [ ] (later) Remember window size and rail width between runs (QSettings)
+- [x] Window size, sidebar width and last page are remembered
 ## Phase 4 — WSL communication layer  ✅ passed
 - [x] backend/lib/common.sh: JSON envelope helpers (jq), error codes, require_tool
 - [x] backend/system/env_check.sh: distro, kernel, tools, networking mode, ping and capture permission (~1 s)
@@ -46,7 +46,7 @@ Legend: [x] done and tested · [~] in progress · [ ] not started · [!] blocked
 - [x] File logger (%LOCALAPPDATA%\NetmanQT\Assay\logs\assay.log)
 - [x] Rail backend line + Check again, Dashboard distro/last check, row 10 (TShark) measured for real
 - [x] Tests: 20 bash checks; tst_wslpaths, tst_environment (recorded real output), tst_wslrunner (20 integration tests, real Ubuntu)
-- [ ] (later) distro setting in the UI (QSettings); deploy backend/ next to the exe (Phase 15)
+- [x] Distribution can be set in the settings
 ## Phase 5 — Network information  ✅ passed
 - [x] backend/lib/ipv4.jq (netmask/network/broadcast) + backend/network/interfaces.sh
 - [x] NetworkService: snapshot parsing, rates from two real samples
@@ -59,7 +59,7 @@ Legend: [x] done and tested · [~] in progress · [ ] not started · [!] blocked
 - [x] Diagnostics page: Ping / Traceroute / DNS tabs, command preview, Stop, validation, states
 - [x] Dashboard rows 04-06 from a real ping
 - [x] Tests: 76 bash checks, tst_diagnostics (46), +1 integration
-- [ ] (later) configurable Dashboard ping target
+- [x] Dashboard ping target can be set in the settings
 ## Phase 7 — Live host monitoring  ✅ passed
 - [x] monitor.sh: one long-lived NDJSON stream, parallel checks, self-limiting sessions
 - [x] WslRunner::runStream (line-by-line JSON, 2 h session cap)
@@ -85,22 +85,25 @@ Legend: [x] done and tested · [~] in progress · [ ] not started · [!] blocked
 - [x] Engine: addressing, ARP, switching, routing, return path, DNS, settings check (no invented times)
 - [x] Page: add, drag, connect, configure, ping with steps and animation, problems, undo, files, examples
 - [x] Tests: tst_topology, tst_topologypage
-- [ ] Review the page on screen during the visual pass (skipped on purpose)
+- [x] Page reviewed on screen
 ## Phase 12 — Utilities  ✅ passed
 - [x] system_info.sh, compare.sh; calendar, live clock, system information, side-by-side file comparison
 - [x] Fixed: results over 128 KB (long packet lists) failed in the shared script helper
 - [x] Tests: 154 bash checks, tst_utilities, +1 integration
-- [ ] Review the page on screen during the visual pass
+- [x] Page reviewed on screen
 ## Phase 13 — Reports  ✅ passed
 - [x] SessionRecord: keeps only what scripts really returned
 - [x] Report with ten sections as TXT, JSON and HTML; untested sections say so
 - [x] Reports page: preview, measure again, save, open
 - [x] Tests: tst_reports, +1 integration
-- [ ] Review the page and the HTML report on screen during the visual pass
+- [x] Page, HTML report and PDF reviewed on screen
 ## Phase 14 — Integration and testing  ✅ passed
 - [x] tst_integration: real window and backend, missing Ubuntu, missing backend, closing during work
 - [x] Every script checked without its tool; crash on closing, start-up race and leftover pings fixed
-## Phase 15 — Documentation and demo
+## Phase 15 — Documentation and demo  ✅ done
+- [x] User guide, demo guide, README with pictures, DESIGN.md for both appearances
+- [x] Port check, subnet calculator, PDF report, report without MAC addresses and hostname, dropped files
+- Not wanted: a version that runs without Qt
 
 ## Visual redesign  ✅ done
 - [x] New colours, type, icons, controls, sidebar, page headers and tables on every page
@@ -108,5 +111,5 @@ Legend: [x] done and tested · [~] in progress · [ ] not started · [!] blocked
 - [x] Speed test: round Go button that becomes a live dial
 - [x] Speed test fix: the server refuses most sizes between 10 and 20 MB; the test then uses 10 MB
 - [x] Renamed to AssayNet (the data folder keeps its old name)
-- [ ] (later) dark theme
+- [x] Dark appearance, settings, quick jump (Ctrl+K)
 - [ ] (later) speed test over several connections

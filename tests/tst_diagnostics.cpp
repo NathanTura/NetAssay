@@ -222,7 +222,7 @@ private slots:
     void pageWithoutBackendCannotRun()
     {
         DiagnosticsPage page(nullptr);
-        QCOMPARE(page.tabs()->count(), 3);
+        QCOMPARE(page.tabs()->count(), 4);
         QVERIFY(!page.pingTab()->runButton()->isEnabled());
         QCOMPARE(page.pingTab()->statePanel()->kind(), StatePanel::Kind::Unavailable);
     }

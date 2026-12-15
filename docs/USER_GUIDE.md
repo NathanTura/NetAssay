@@ -1,0 +1,102 @@
+# AssayNet user guide
+
+AssayNet measures a network with Unix tools that run in Ubuntu on WSL 2. To install and start it, see the [README](../README.md).
+
+## Read this first
+
+- **The values belong to Ubuntu.** WSL has its own virtual network card, so addresses, ports and captured packets are those of Ubuntu, not of Windows programs.
+- **Nothing is estimated.** Each result has one of six states:
+
+| State | Meaning |
+|---|---|
+| OK | Measured |
+| Pending | Being measured now |
+| Stale | Measured earlier, too old to count as current |
+| Failed | The command ran and reported a problem, which is shown |
+| Unavailable | The value cannot be had here |
+| Not tested | Nobody has measured it yet |
+
+## Keyboard
+
+| Keys | Action |
+|---|---|
+| Ctrl+1 to Ctrl+9, Ctrl+0 | Open a page |
+| Ctrl+K | Quick jump: type part of a page name, or a host to ping, trace or look up |
+| Ctrl+, | Settings |
+| Ctrl+Z, Ctrl+Y | Undo and redo in Topology |
+
+## Pages
+
+### Dashboard
+
+**Overview** draws the latest results. Click a part to open its page. **Measurements** lists ten values; click one to see its command, tool and unit. **Refresh** measures everything again except the speed.
+
+### Network
+
+Each interface with its addresses and live traffic. **Show all details** adds routes, counters and MAC addresses.
+
+### Connections
+
+Listening ports and active connections. Filter them, or search for a port or address. Programs of other users stay hidden, because showing them needs administrator rights, which the app never uses.
+
+### Host monitor
+
+Type a name or address and press **Add**, then **Start**. The bars show the last checks of each host, and the graph shows the selected one. **Notify me when a host goes offline** shows a Windows notification. The list is remembered.
+
+### Diagnostics
+
+| Tab | Question it answers |
+|---|---|
+| Ping | Does the host answer, and how fast? |
+| Traceroute | Which routers lie on the way? "No reply" is normal for many of them |
+| DNS lookup | Which addresses belong to a name, or the other way round? |
+| Port check | Does one port of a host accept connections? |
+
+The command is shown before you run it. **Stop** ends it.
+
+### Speed test
+
+Set the data limit, then press **Go**. The test really transfers that much in each direction, so choose a low limit on mobile data.
+
+### Packet analysis
+
+1. Choose an interface and press **Start capture**. **Options** sets when it stops.
+2. Or press **Open file…** to read a PCAP or PCAPNG file.
+3. Type a display filter such as `ip.addr == 1.1.1.1`, or press DNS, HTTP, TLS or TCP problems.
+4. Click a packet to see its protocol layers and bytes.
+
+Capture only on networks you own or are allowed to analyse.
+
+### Topology (simulated)
+
+A model that never touches a real network.
+
+1. Add devices with the buttons and join them with **Connect**.
+2. Click a device to set its address, mask and gateway.
+3. Choose two devices and press **Send simulated ping**. **Packet steps** explains each step, and **Problems** lists wrong settings.
+
+**Menu → Examples** has three ready-made networks. One contains a fault to find.
+
+### Reports
+
+Shows what this session measured and saves it as TXT, JSON, HTML or PDF. Tick **Leave out MAC addresses and hostname** before you share one. IP addresses and program names stay in it.
+
+### Utilities
+
+Calendar and clock, system information, comparison of two files (choose them or drag them onto the page), and a subnet calculator.
+
+## Settings
+
+The gear beside the name opens the settings: light or dark appearance, the address the Dashboard pings, and the name of the Ubuntu distribution, which takes effect at the next start.
+
+## When something fails
+
+| What you see | What to do |
+|---|---|
+| "Ubuntu not reachable" | Run `wsl -l -v`. The name must match the one in the settings |
+| A tool is missing | Install it with the command from the README |
+| No permission to capture | Join the `wireshark` group as the README describes, then run `wsl --terminate Ubuntu` |
+| All pings fail, but web pages open | The network may block ping. Try **Port check** with port 443 |
+| A value says Stale | Press **Refresh** |
+
+The log is in `%LOCALAPPDATA%\NetmanQT\Assay\logs`.

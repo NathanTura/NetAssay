@@ -8,6 +8,7 @@ class BackendContext;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
+class QCheckBox;
 class QTimer;
 
 // Reports (Phase 13): shows what this session measured and saves it as TXT,
@@ -17,7 +18,7 @@ class ReportsPage : public QWidget
     Q_OBJECT
 
 public:
-    enum class Format { Text, Json, Html };
+    enum class Format { Text, Json, Html, Pdf };
 
     explicit ReportsPage(BackendContext *backend, QWidget *parent = nullptr);
 
@@ -40,6 +41,7 @@ private:
     Report m_report;
     QString m_savedFile;
     QPushButton *m_collect = nullptr;
+    QCheckBox *m_hide = nullptr;
     QPushButton *m_open = nullptr;
     QList<QPushButton *> m_saveButtons;
     QLabel *m_status = nullptr;

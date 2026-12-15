@@ -46,7 +46,7 @@ QList<PageInfo> buildPages()
 
     // ---- TEST --------------------------------------------------------------
     list.append({QStringLiteral("diagnostics"), QStringLiteral("Diagnostics"), QStringLiteral("Test"),
-                 QStringLiteral("Ping, traceroute and DNS lookups against a host you choose."),
+                 QStringLiteral("Ping, traceroute, DNS lookup and port check for a host you choose."),
                  6, false,
                  {{QStringLiteral("ping -c <count> -W 2 <host>"),
                    QStringLiteral("Packet loss and minimum / average / maximum round-trip time.")},
@@ -95,14 +95,14 @@ QList<PageInfo> buildPages()
 
     // ---- TOOLS -------------------------------------------------------------
     list.append({QStringLiteral("reports"), QStringLiteral("Reports"), QStringLiteral("Tools"),
-                 QStringLiteral("Export the measurements recorded in this session as TXT, JSON or HTML."),
+                 QStringLiteral("Export the measurements recorded in this session as TXT, JSON, HTML or PDF."),
                  13, false, {},
                  QStringLiteral("Runs no new commands. A report contains only measurements other pages "
                                 "really recorded, each with its source command and time; anything never "
                                 "measured is written as Not tested.")});
 
     list.append({QStringLiteral("utilities"), QStringLiteral("Utilities"), QStringLiteral("Tools"),
-                 QStringLiteral("Calendar, clock, system information and file comparison."),
+                 QStringLiteral("Calendar, clock, system information, file comparison and a subnet calculator."),
                  12, false,
                  {{QStringLiteral("uname -srm  /  cat /etc/os-release"),
                    QStringLiteral("Kernel version and Ubuntu release.")},

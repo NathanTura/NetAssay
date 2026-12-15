@@ -407,6 +407,22 @@ bash "$U/compare.sh" "$f/a" relative >/dev/null; rc=$?
 check "compare: relative paths are refused" test "$rc" -eq 2
 rm -rf "$f"
 
+# ------------------------------------------------------------- diagnostics/port_check.sh
+python3 "$BACKEND/tests/fixtures/speed_server.py" 18103 normal 2>/dev/null & srv=$!; sleep 0.7
+out=$(bash "$BACKEND/diagnostics/port_check.sh" 127.0.0.1 18103)
+check "port check: an open port, with its time" "$JQ" -e '.data.result == "open" and .data.connect_ms > 0' <<<"$out"
+kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null
+out=$(bash "$BACKEND/diagnostics/port_check.sh" 127.0.0.1 18103); rc=$?
+check "port check: a closed port is an answer, without a time" \
+    "$JQ" -e --argjson rc "$rc" '$rc == 0 and .data.result == "closed" and .data.connect_ms == null' <<<"$out"
+out=$(bash "$BACKEND/diagnostics/port_check.sh" no-such-host.invalid 80); rc=$?
+check "port check: an unknown name fails with the reason" "$JQ" -e --argjson rc "$rc" '$rc == 5 and .errors[0].code == "RESOLVE_FAILED"' <<<"$out"
+for bad in "127.0.0.1 0" "127.0.0.1 65536" "127.0.0.1 22-80" "-x 80" "a;b 80" "127.0.0.1"; do
+    # shellcheck disable=SC2086
+    bash "$BACKEND/diagnostics/port_check.sh" $bad >/dev/null; rc=$?
+    check "port check refuses '$bad'" test "$rc" -eq 2
+done
+
 # ------------------------------------------------------------- DNS: nothing recorded may be lost
 out=$(bash "$BACKEND/diagnostics/dns_lookup.sh" forward localhost)
 check "DNS lookup names every command it ran" \

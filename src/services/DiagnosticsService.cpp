@@ -215,6 +215,32 @@ quint64 DiagnosticsService::dnsLookup(bool reverse, const QString &query, Callba
     return m_runner->run({script, args, 45000}, std::move(done));
 }
 
+std::optional<PortResult> PortResult::fromEnvelope(const QJsonObject &envelope, QString *error)
+{
+    if (!checkEnvelope(envelope, "diagnostics/port_check", error))
+        return std::nullopt;
+    const QJsonObject d = envelope.value(QStringLiteral("data")).toObject();
+    PortResult r;
+    r.target = s(d, "target");
+    r.port = d.value(QStringLiteral("port")).toInt();
+    r.result = s(d, "result");
+    r.command = s(d, "command");
+    r.connectMs = optDouble(d.value(QStringLiteral("connect_ms")));
+    r.collectedAt = collected(envelope);
+    return r;
+}
+
+quint64 DiagnosticsService::checkPort(const QString &target, int port, Callback done)
+{
+    const QString script = QStringLiteral("diagnostics/port_check.sh");
+    const QStringList args{target, QString::number(port)};
+    if (const QString why = InputValidator::targetProblem(target); !why.isEmpty())
+        return reject(script, args, why, std::move(done));
+    if (port < 1 || port > 65535)
+        return reject(script, args, QStringLiteral("The port must be from 1 to 65535."), std::move(done));
+    return m_runner->run({script, args, 20000}, std::move(done));
+}
+
 void DiagnosticsService::cancel(quint64 id)
 {
     if (id)

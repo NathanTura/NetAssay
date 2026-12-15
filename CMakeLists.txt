@@ -12,7 +12,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(NetworkUtilityManager
-    VERSION 0.15.0
+    VERSION 1.0.0
     DESCRIPTION "Qt 6 front end for Unix networking tools running in Ubuntu WSL"
     LANGUAGES CXX)
 

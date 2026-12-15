@@ -70,7 +70,7 @@ fi
 status="ok"
 hidden=$(jq -r '.counts.without_process' <<<"$data")
 if [[ "$uid" != "0" && "$hidden" != "0" ]]; then
-    nm_add_error "PROCESS_HIDDEN" "$hidden socket(s) belong to other users or the system; ss shows their process only to root (sudo), which this app does not use"
+    nm_add_error "PROCESS_HIDDEN" "sockets of other users or the system: $hidden. ss shows their process only to root (sudo), which this app does not use"
     status="partial"
 fi
 nm_emit "$status" "$data"

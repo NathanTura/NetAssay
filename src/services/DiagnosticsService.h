@@ -61,6 +61,19 @@ struct TraceResult
     static std::optional<TraceResult> fromEnvelope(const QJsonObject &envelope, QString *error);
 };
 
+// The answer of one port: open, closed (refused) or silent.
+struct PortResult
+{
+    QString target;
+    int port = 0;
+    QString result;
+    QString command;
+    std::optional<double> connectMs; // only for an open port
+    QDateTime collectedAt;
+
+    static std::optional<PortResult> fromEnvelope(const QJsonObject &envelope, QString *error);
+};
+
 struct DnsRecord
 {
     QString name;
@@ -112,6 +125,7 @@ public:
     quint64 ping(const QString &target, int count, Callback done);
     quint64 traceroute(const QString &target, int maxHops, Callback done);
     quint64 dnsLookup(bool reverse, const QString &query, Callback done);
+    quint64 checkPort(const QString &target, int port, Callback done);
     void cancel(quint64 id);
 
     // The command line each script will run (shown to the learner before running).

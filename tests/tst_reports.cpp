@@ -113,7 +113,7 @@ private slots:
         QVERIFY(text.contains(system.value(QStringLiteral("kernel")).toString()));
         QVERIFY(text.contains(QStringLiteral("No reply")));
         QVERIFY(text.contains(QStringLiteral("Mbps")));
-        QCOMPARE(r.section(QStringLiteral("connectivity"))->tables.size(), 3);
+        QCOMPARE(r.section(QStringLiteral("connectivity"))->tables.size(), 3); // no port was checked
         QVERIFY(!text.contains(QStringLiteral(" 0.0 ms")) && !text.contains(QStringLiteral(" 0.000 ms")));
         QCOMPARE(r.section(QStringLiteral("dns"))->sources, QStringList{QStringLiteral("cat /etc/resolv.conf")});
         QCOMPARE(r.section(QStringLiteral("connectivity"))->tables.first().rows.size(), 2);
@@ -201,6 +201,26 @@ private slots:
         QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
     }
 
+    void aReportCanLeaveOutWhatIdentifiesThePc()
+    {
+        SessionRecord record;
+        fill(record);
+        const Report full = Report::build(record, QDateTime::currentDateTimeUtc());
+        const QJsonObject system = good("", "system_info_recorded.json").envelope.value(QStringLiteral("data")).toObject();
+        const QString host = system.value(QStringLiteral("hostname")).toString();
+        const QString mac = full.section(QStringLiteral("interfaces"))->tables.first().rows.last().at(2);
+        QVERIFY(!host.isEmpty() && mac.count(QLatin1Char(':')) == 5);
+        QVERIFY(full.toText().contains(mac) && full.toText().contains(host));
+        const Report safe = full.withoutIdentity();
+        for (const QString &text : {safe.toText(), QString::fromUtf8(safe.toJson()), safe.toHtml()}) {
+            QVERIFY(!text.contains(mac));
+            QVERIFY(!text.contains(QRegularExpression(QStringLiteral("\\b%1\\b").arg(QRegularExpression::escape(host)))));
+            QVERIFY(!text.contains(QRegularExpression(QStringLiteral("ff:fe[0-9a-f]{2}:"))));
+        }
+        QVERIFY(safe.toText().contains(QStringLiteral("172."))); // ordinary addresses stay
+        QCOMPARE(safe.sections.size(), full.sections.size());
+    }
+
     void pageSavesWhatItShows()
     {
         SessionRecord record;
@@ -221,6 +241,8 @@ private slots:
         QCOMPARE(saved("r.txt", ReportsPage::Format::Text), r.toText().toUtf8());
         QCOMPARE(saved("r.json", ReportsPage::Format::Json), r.toJson());
         QCOMPARE(saved("r.html", ReportsPage::Format::Html), r.toHtml().toUtf8());
+        const QByteArray pdf = saved("r.pdf", ReportsPage::Format::Pdf);
+        QVERIFY(pdf.startsWith("%PDF-") && pdf.trimmed().endsWith("%%EOF"));
         QVERIFY(!page.saveTo(dir.filePath(QStringLiteral("no/such/folder/r.txt")), ReportsPage::Format::Text).isEmpty());
 
         SessionRecord empty;

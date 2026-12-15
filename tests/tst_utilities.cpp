@@ -11,10 +11,17 @@
 #include <QPushButton>
 #include <QTableView>
 #include <QTextCharFormat>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QUrl>
 #include <QtTest>
 
 #include "models/DiffModel.h"
 #include "pages/UtilitiesPage.h"
+#include "widgets/SubnetPanel.h"
 
 namespace {
 
@@ -138,6 +145,75 @@ private slots:
         QVERIFY(page.compareStatus().contains(QStringLiteral("line endings")));
         page.showComparison(comparison({QStringLiteral("=a")}));
         QVERIFY(page.compareStatus().contains(QStringLiteral("last line break")));
+    }
+
+    void subnetsAreCalculated()
+    {
+        SubnetPanel panel;
+        const auto value = [&panel](const char *key) { return panel.value(QString::fromLatin1(key)); };
+        panel.input()->setText(QStringLiteral("172.18.151.254/20"));
+        QCOMPARE(value("Network"), QStringLiteral("172.18.144.0/20"));
+        QCOMPARE(value("Subnet mask"), QStringLiteral("255.255.240.0"));
+        QCOMPARE(value("First device"), QStringLiteral("172.18.144.1"));
+        QCOMPARE(value("Last device"), QStringLiteral("172.18.159.254"));
+        QCOMPARE(value("Broadcast"), QStringLiteral("172.18.159.255"));
+        QCOMPARE(value("Usable addresses"), QStringLiteral("4,094"));
+        QCOMPARE(value("Wildcard mask"), QStringLiteral("0.0.15.255"));
+        QVERIFY(value("Kind").startsWith(QStringLiteral("Private")));
+        panel.input()->setText(QStringLiteral("8.8.8.8 255.255.255.252"));
+        QCOMPARE(value("Usable addresses"), QStringLiteral("2"));
+        QCOMPARE(value("Kind"), QStringLiteral("Public"));
+        panel.input()->setText(QStringLiteral("10.0.0.0/31"));
+        QCOMPARE(value("Usable addresses"), QStringLiteral("2"));
+        QCOMPARE(value("Broadcast"), QStringLiteral("none"));
+        panel.input()->setText(QStringLiteral("10.0.0.5/32"));
+        QCOMPARE(value("Usable addresses"), QStringLiteral("1"));
+        panel.input()->setText(QStringLiteral("1.2.3.4/0"));
+        QCOMPARE(value("Usable addresses"), QStringLiteral("4,294,967,294"));
+        for (const char *bad : {"", "300.1.1.1/24", "10.0.0.1/33", "10.0.0.1 255.0.255.0", "hello"}) {
+            panel.input()->setText(QString::fromLatin1(bad));
+            QVERIFY2(!panel.problemText().isEmpty() && value("Network").isEmpty(), bad);
+        }
+        panel.input()->setText(QStringLiteral("192.168.1.10"));
+        QCOMPARE(value("Network"), QStringLiteral("192.168.1.0/24")); // the usual prefix
+        panel.resize(900, 500);
+        panel.grab();
+        QTest::mouseClick(panel.bits(), Qt::LeftButton, {}, QPoint(2, 10));
+        QVERIFY(panel.input()->text().endsWith(QStringLiteral("/0")));
+    }
+
+    void filesCanBeDroppedOntoTheComparison()
+    {
+        QTemporaryDir dir;
+        const auto make = [&dir](const char *name) {
+            QFile f(dir.filePath(QString::fromLatin1(name)));
+            return f.open(QIODevice::WriteOnly) ? QUrl::fromLocalFile(f.fileName()) : QUrl();
+        };
+        const QUrl a = make("a.txt"), b = make("b.txt");
+        UtilitiesPage page(nullptr);
+        const auto drop = [&page](const QList<QUrl> &urls) {
+            QMimeData data;
+            data.setUrls(urls);
+            // As with a mouse: without an accepted "enter" there is no drop.
+            QDragEnterEvent enter(QPointF(50, 50), Qt::CopyAction, &data, Qt::LeftButton, {});
+            enter.ignore();
+            QCoreApplication::sendEvent(&page, &enter);
+            if (!enter.isAccepted())
+                return;
+            QDropEvent event(QPointF(50, 50), Qt::CopyAction, &data, Qt::LeftButton, {});
+            QCoreApplication::sendEvent(&page, &event);
+        };
+        drop({a, b});
+        QVERIFY(page.fileA()->text().isEmpty()); // another tab is open
+        page.tabs()->setCurrentIndex(2);
+        drop({QUrl(QStringLiteral("https://example.com/a.txt")), QUrl::fromLocalFile(dir.path())});
+        QVERIFY(page.fileA()->text().isEmpty()); // neither a web address nor a folder
+        drop({a});
+        QVERIFY(page.fileA()->text().endsWith(QStringLiteral("a.txt")) && page.fileB()->text().isEmpty());
+        drop({b});
+        QVERIFY(page.fileB()->text().endsWith(QStringLiteral("b.txt")));
+        drop({b, a});
+        QVERIFY(page.fileA()->text().endsWith(QStringLiteral("b.txt")) && page.fileB()->text().endsWith(QStringLiteral("a.txt")));
     }
 
     void clockAndCalendar()

@@ -144,7 +144,29 @@ private:
     QLabel *m_system = nullptr;
 };
 
-// Phase 6 page: Ping, Traceroute and DNS lookup tabs.
+// One port of one host. A check, not a scanner.
+class PortTab : public DiagnosticTab
+{
+    Q_OBJECT
+public:
+    explicit PortTab(DiagnosticsService *service, QWidget *parent = nullptr);
+    QSpinBox *portBox() const { return m_port; }
+    QString summaryText() const { return summaryLabel(); }
+
+protected:
+    QString problem() const override;
+    QString preview() const override;
+    quint64 start(DiagnosticsService::Callback done) override;
+    bool showResult(const ScriptResult &result, QString *error) override;
+    QString runningText() const override;
+
+private:
+    QString summaryLabel() const;
+    QSpinBox *m_port = nullptr;
+    QLabel *m_meaning = nullptr;
+};
+
+// Ping, Traceroute, DNS lookup and Port check tabs.
 class DiagnosticsPage : public QWidget
 {
     Q_OBJECT
@@ -156,10 +178,12 @@ public:
     PingTab *pingTab() const { return m_ping; }
     TracerouteTab *tracerouteTab() const { return m_trace; }
     DnsTab *dnsTab() const { return m_dns; }
+    PortTab *portTab() const { return m_port; }
 
 private:
     QTabWidget *m_tabs = nullptr;
     PingTab *m_ping = nullptr;
     TracerouteTab *m_trace = nullptr;
     DnsTab *m_dns = nullptr;
+    PortTab *m_port = nullptr;
 };

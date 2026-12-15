@@ -9,7 +9,13 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QBuffer>
+#include <QFont>
 #include <QLocale>
+#include <QPageSize>
+#include <QPdfWriter>
+#include <QTextDocument>
+#include <QRegularExpression>
 
 #include <functional>
 
@@ -187,6 +193,7 @@ Report Report::build(const SessionRecord &record, const QDateTime &now)
                                                           QStringLiteral("Hops silent"), QStringLiteral("Result")}, {}};
         ReportTable lookups{QStringLiteral("DNS lookup"), {QStringLiteral("Time"), QStringLiteral("Query"), QStringLiteral("Server"),
                                                            QStringLiteral("Answer")}, {}};
+        ReportTable ports{QStringLiteral("Port check"), {QStringLiteral("Time"), QStringLiteral("Host"), QStringLiteral("Port"), QStringLiteral("Result")}, {}};
         QJsonArray raw;
         bool anyGood = false;
         const QString dash = QStringLiteral("-");
@@ -219,6 +226,15 @@ Report Report::build(const SessionRecord &record, const QDateTime &now)
                 } else {
                     traces.rows << QStringList{time, t.args.value(0), dash, dash, failure};
                 }
+            } else if (t.script == QLatin1String("diagnostics/port_check.sh")) {
+                const auto p = t.ok() ? PortResult::fromEnvelope(t.envelope, &error) : std::nullopt;
+                ports.rows << QStringList{time, t.args.value(0), t.args.value(1),
+                                          !p                ? failure
+                                          : p->connectMs    ? QStringLiteral("Open, %1").arg(ms(p->connectMs))
+                                          : p->result == QLatin1String("closed") ? QStringLiteral("Closed")
+                                                                                 : QStringLiteral("No answer")};
+                if (p && !s.sources.contains(p->command))
+                    s.sources << p->command;
             } else if (t.script == QLatin1String("diagnostics/dns_lookup.sh")) {
                 const auto d = t.ok() ? DnsResult::fromEnvelope(t.envelope, &error) : std::nullopt;
                 if (d) {
@@ -236,7 +252,7 @@ Report Report::build(const SessionRecord &record, const QDateTime &now)
             }
             s.collectedAt = t.finishedAt;
         }
-        for (const ReportTable &t : {pings, traces, lookups}) {
+        for (const ReportTable &t : {pings, traces, lookups, ports}) {
             if (!t.rows.isEmpty())
                 s.tables << t;
             else
@@ -371,6 +387,43 @@ const ReportSection *Report::section(const QString &id) const
             return &s;
     }
     return nullptr;
+}
+
+Report Report::withoutIdentity() const
+{
+    QString host;
+    if (const ReportSection *system = section(QStringLiteral("system"))) {
+        for (const auto &[key, value] : system->facts) {
+            if (key == QLatin1String("Hostname") && value != QLatin1String("Unavailable"))
+                host = value;
+        }
+    }
+    static const QRegularExpression mac(QStringLiteral("\\b[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}\\b"));
+    static const QRegularExpression fromMac(QStringLiteral("\\b[0-9a-f:]*:[0-9a-f]{1,4}:[0-9a-f]{1,2}ff:fe[0-9a-f]{2}:[0-9a-f]{1,4}(?:/\\d+)?"));
+    const QString hidden = QStringLiteral("[hidden]");
+    const auto clean = [&](QString text) {
+        text.replace(mac, hidden);
+        text.replace(fromMac, hidden);
+        if (!host.isEmpty()) // as a whole word, so that a short name does not eat into others
+            text.replace(QRegularExpression(QStringLiteral("(?<![\\w-])%1(?![\\w-])").arg(QRegularExpression::escape(host))), hidden);
+        return text;
+    };
+    Report r = *this;
+    for (ReportSection &s : r.sections) {
+        for (auto &[key, value] : s.facts)
+            value = clean(value);
+        for (ReportTable &t : s.tables) {
+            for (QStringList &row : t.rows) {
+                for (QString &cell : row)
+                    cell = clean(cell);
+            }
+        }
+        s.message = clean(s.message);
+        for (QString &note : s.notes)
+            note = clean(note);
+    }
+    r.raw = QJsonDocument::fromJson(clean(QString::fromUtf8(QJsonDocument(raw).toJson(QJsonDocument::Compact))).toUtf8()).object();
+    return r;
 }
 
 // ---- Formats -------------------------------------------------------------------------
@@ -550,4 +603,32 @@ QString Report::toHtml() const
             h += QStringLiteral("<p class=\"muted\">") + e(note) + QStringLiteral("</p>\n");
     }
     return h + QStringLiteral("</body>\n</html>\n");
+}
+
+QByteArray Report::toPdf() const
+{
+    // The HTML report, set by Qt's own text engine, which knows only simple styles.
+    QString html = toHtml();
+    const qsizetype from = html.indexOf(QLatin1String("<style>")), to = html.indexOf(QLatin1String("</style>"));
+    html.remove(from, to + 8 - from);
+    html.replace(QLatin1String("<table>"), QLatin1String("<table cellspacing=\"0\" cellpadding=\"5\">"));
+    QTextDocument document;
+    document.setDefaultFont(QFont(QStringLiteral("Segoe UI"), 9));
+    document.setDefaultStyleSheet(QStringLiteral(
+        "body{color:#1a211f}h1{font-size:18pt}h2{font-size:13pt;margin-top:16px}h3{font-size:10pt;margin-top:8px}.muted{color:#56625e}"
+        ".state{font-weight:700}.OK{color:#1f7a4d}.STALE{color:#8a5a00}.FAILED{color:#b3261e}th{font-weight:600;text-align:left}"
+        "code{font-family:'Cascadia Mono',Consolas,monospace;font-size:8pt}"));
+    document.setHtml(html);
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    {
+        QPdfWriter pdf(&buffer);
+        pdf.setTitle(QStringLiteral("Network report %1").arg(local(createdAt)));
+        pdf.setCreator(QStringLiteral("AssayNet %1").arg(appVersion));
+        pdf.setPageSize(QPageSize(QPageSize::A4));
+        pdf.setResolution(300);
+        document.print(&pdf); // margins and page numbers come from Qt
+    }
+    return bytes;
 }

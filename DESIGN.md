@@ -13,15 +13,17 @@ A quiet desktop tool for reading measurements. The interface steps back, the fig
 
 Defined once, in `src/ui/Theme.cpp`. The stylesheet uses the same names as `{{tokens}}`.
 
-| Role | Token | Value |
-|---|---|---|
-| Sidebar, page | `rail`, `sheet` | `#F3F4F1`, `#FDFDFC` |
-| Text: primary, secondary, quiet | `ink`, `ink2`, `muted` | `#1A1F1D`, `#434A47`, `#636A67` |
-| Accent | `accent` | `#0F6B5C` |
-| Selected, under the mouse | `selection`, `hover` | `#E6F0ED`, `#F6F7F5` |
-| Status | `ok`, `stale`, `failed` | `#1F7A46`, `#855700`, `#B02A20` |
+| Role | Token | Light | Dark |
+|---|---|---|---|
+| Sidebar, page | `rail`, `sheet` | `#F3F4F1`, `#FDFDFC` | `#181B1A`, `#1E2120` |
+| Text: primary, secondary, quiet | `ink`, `ink2`, `muted` | `#1A1F1D`, `#434A47`, `#636A67` | `#EDF0EE`, `#C6CCC9`, `#A3ABA7` |
+| Accent | `accent` | `#0F6B5C` | `#4FB8A3` |
+| Selected, under the mouse | `selection`, `hover` | `#E6F0ED`, `#F6F7F5` | `#22403A`, `#252927` |
+| Status | `ok`, `stale`, `failed` | `#1F7A46`, `#855700`, `#B02A20` | `#63C78E`, `#E3B455`, `#F28E82` |
 
-There is one accent: primary action, selection, focus, and lines drawn from measurements. Status colours are used only for status. All text has a contrast of at least 4.5:1, which `tst_design_system` checks.
+There is one accent: primary action, selection, focus, and lines drawn from measurements. Status colours are used only for status. All text has a contrast of at least 4.5:1 in both appearances, which `tst_design_system` checks.
+
+The appearance follows Windows or the settings and changes at once. Painted parts read the palette each time they draw, icons draw themselves in the current colour (`Theme::icon`), and anything that keeps a colour listens to `Theme::notifier()`.
 
 ## Type
 

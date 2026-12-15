@@ -43,8 +43,13 @@ struct Report
 
     const ReportSection *section(const QString &id) const;
 
+    // The same report without MAC addresses, the hostname, and the IPv6
+    // addresses made from a MAC address. For sharing.
+    Report withoutIdentity() const;
+
     QString toText() const;
     QByteArray toJson() const;
+    QByteArray toPdf() const;
     QString toHtml() const; // one file, no scripts and nothing loaded from the internet
 
     static constexpr int kFreshSeconds = 5 * 60;       // addresses, ports, counters

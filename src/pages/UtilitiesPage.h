@@ -5,6 +5,7 @@
 #include <QWidget>
 
 class DiffModel;
+class SubnetPanel;
 class QCalendarWidget;
 class QCheckBox;
 class QGridLayout;
@@ -31,6 +32,7 @@ public:
     void showCompareFailure(const ScriptResult &result);
 
     QTabWidget *tabs() const { return m_tabs; }
+    SubnetPanel *subnet() const { return m_subnet; }
     QCalendarWidget *calendar() const { return m_calendar; }
     QLineEdit *fileA() const { return m_fileA; }
     QLineEdit *fileB() const { return m_fileB; }
@@ -46,6 +48,8 @@ public:
 protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     QWidget *buildCalendarTab();
@@ -58,6 +62,7 @@ private:
 
     UtilitiesService *m_service;
     QTabWidget *m_tabs = nullptr;
+    SubnetPanel *m_subnet = nullptr;
 
     QCalendarWidget *m_calendar = nullptr;
     QLabel *m_time = nullptr;

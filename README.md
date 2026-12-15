@@ -2,6 +2,8 @@
 
 A network utility manager for Windows 11, written in C++ with Qt 6. The measuring is done by standard Unix tools running in Ubuntu on WSL 2, and every result is shown with the command that produced it.
 
+![Dashboard](docs/images/dashboard.png)
+
 ## Features
 
 | Page | What it does | Tools |
@@ -10,18 +12,26 @@ A network utility manager for Windows 11, written in C++ with Qt 6. The measurin
 | Network | Interfaces, addresses, gateway, DNS, routes, traffic counters | `ip`, `/etc/resolv.conf` |
 | Connections | Listening ports and active sockets, with filter and search | `ss` |
 | Host monitor | Watches a list of hosts: online state, latency, availability | `ping` |
-| Diagnostics | Ping, traceroute, forward and reverse DNS lookup | `ping`, `traceroute`, `dig` |
+| Diagnostics | Ping, traceroute, forward and reverse DNS lookup, check of one port | `ping`, `traceroute`, `dig`, Bash `/dev/tcp` |
 | Speed test | Download, upload and latency, with a data limit you set | `curl` |
 | Packet analysis | Captures traffic, opens PCAP files, filters and decodes packets | `dumpcap`, `tshark` |
 | Topology | A network **simulator**: build a network and follow a ping through it | none, pure C++ |
-| Reports | Saves the session's measurements as TXT, JSON or HTML | none |
-| Utilities | Calendar, clock, system information, file comparison | `lscpu`, `free`, `df`, `diff`, `cmp` |
+| Reports | Saves the session's measurements as TXT, JSON, HTML or PDF | none |
+| Utilities | Calendar, clock, system information, file comparison, subnet calculator | `lscpu`, `free`, `df`, `diff`, `cmp` |
 
 Nothing is estimated. A value that was not measured says "Not tested" or "Unavailable", and a failed command shows its real error.
 
+The app has a light and a dark appearance and can follow the Windows setting. Press Ctrl+K to jump to a page or test a host.
+
+| Packet analysis | Topology (simulated) | Dark appearance |
+|---|---|---|
+| ![Packet analysis](docs/images/packet-analysis.png) | ![Topology](docs/images/topology.png) | ![Dark Dashboard](docs/images/dashboard-dark.png) |
+
+**Guides:** [user guide](docs/USER_GUIDE.md) and [demo guide](docs/DEMO_GUIDE.md).
+
 ## Requirements
 
-- Windows 11 with WSL 2 and a distribution named `Ubuntu`
+- Windows 11 with WSL 2 and Ubuntu (the app looks for the name `Ubuntu`; the settings can change it)
 - Qt 6.10 or newer with the MinGW 64-bit kit (developed with Qt 6.12)
 - CMake 3.25 or newer, and Ninja
 

@@ -1,3 +1,5 @@
+#include "app/QuickJump.h"
+#include "app/SettingsDialog.h"
 #include "app/Tour.h"
 
 #include "app/MainWindow.h"
@@ -69,6 +71,9 @@ void runTour(MainWindow &window, BackendContext &backend, const QString &folder,
     run(diagnostics->dnsTab(), 2, QStringLiteral("example.com"), QStringLiteral("diagnostics-dns"));
     run(diagnostics->dnsTab(), 2, QStringLiteral("no-such-name.invalid"), QStringLiteral("diagnostics-dns-missing"));
 
+    tools->setCurrentIndex(3);
+    run(diagnostics->portTab(), 3, QStringLiteral("example.com"), QStringLiteral("diagnostics-port"));
+
     show("network");
     shoot(QStringLiteral("network"), 6000);
     window.networkPage()->detailsButton()->click();
@@ -111,13 +116,31 @@ void runTour(MainWindow &window, BackendContext &backend, const QString &folder,
     utilities->compareButton()->click();
     shoot(QStringLiteral("utilities-compare"), 2500);
 
+    utilities->tabs()->setCurrentIndex(3);
+    shoot(QStringLiteral("utilities-subnet"));
+
     show("dashboard");
     shoot(QStringLiteral("dashboard"), 7000);
     window.dashboard()->showRecord();
     shoot(QStringLiteral("dashboard-measurements"), 600);
     show("reports");
     shoot(QStringLiteral("reports"), 800);
-    if (auto *reports = window.findChild<ReportsPage *>())
+    if (auto *reports = window.findChild<ReportsPage *>()) {
         reports->saveTo(dir.filePath(QStringLiteral("report.html")), ReportsPage::Format::Html);
+        reports->saveTo(dir.filePath(QStringLiteral("report.pdf")), ReportsPage::Format::Pdf);
+        reports->saveTo(dir.filePath(QStringLiteral("report.json")), ReportsPage::Format::Json);
+    }
+    {
+        SettingsDialog settings(&window);
+        settings.show();
+        settings.grab().save(dir.filePath(QStringLiteral("settings.png")));
+        window.openQuickJump();
+        if (auto *jump = window.findChild<QuickJump *>()) {
+            jump->grab().save(dir.filePath(QStringLiteral("jump.png")));
+            jump->input()->setText(QStringLiteral("example.com"));
+            jump->grab().save(dir.filePath(QStringLiteral("jump-host.png")));
+            jump->close();
+        }
+    }
     backend.monitor()->stop();
 }
