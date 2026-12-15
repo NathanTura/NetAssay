@@ -1,0 +1,161 @@
+# netman_core: everything except main().
+# Keeping the application code in a library lets the tests in tests/ link
+# exactly the same classes the real program uses.
+qt_add_library(netman_core STATIC
+    core/AppInfo.h
+    core/Measurement.h
+    core/Measurement.cpp
+    core/BackendConfig.h
+    core/BackendConfig.cpp
+    core/WslRunner.h
+    core/WslRunner.cpp
+    core/Logger.h
+    core/Logger.cpp
+    core/InputValidator.h
+    core/InputValidator.cpp
+
+    services/BackendContext.h
+    services/BackendContext.cpp
+    services/EnvironmentService.h
+    services/EnvironmentService.cpp
+    services/NetworkService.h
+    services/NetworkService.cpp
+    services/DiagnosticsService.h
+    services/DiagnosticsService.cpp
+    services/MonitorService.h
+    services/MonitorService.cpp
+    services/ConnectionsService.h
+    services/ConnectionsService.cpp
+    services/SpeedTestService.h
+    services/SpeedTestService.cpp
+    services/PacketService.h
+    services/PacketService.cpp
+    services/UtilitiesService.h
+    services/UtilitiesService.cpp
+    services/SessionRecord.h
+    services/SessionRecord.cpp
+    services/Report.h
+    services/Report.cpp
+
+    topology/Network.h
+    topology/Network.cpp
+    topology/Simulator.h
+    topology/Simulator.cpp
+    topology/TopologyView.h
+    topology/TopologyView.cpp
+
+    ui/Theme.h
+    ui/Theme.cpp
+
+    widgets/TableStyle.h
+    widgets/TableStyle.cpp
+    widgets/StatusStamp.h
+    widgets/StatusStamp.cpp
+    widgets/StatusLegend.h
+    widgets/StatusLegend.cpp
+    widgets/PageHeader.h
+    widgets/PageHeader.cpp
+    widgets/StatePanel.h
+    widgets/StatePanel.cpp
+    widgets/Rail.h
+    widgets/Rail.cpp
+    widgets/LatencyChart.h
+    widgets/LatencyChart.cpp
+
+    models/MeasurementRecordModel.h
+    models/MeasurementRecordModel.cpp
+    models/InterfaceModel.h
+    models/InterfaceModel.cpp
+    models/HostMonitorModel.h
+    models/HostMonitorModel.cpp
+    models/SocketModel.h
+    models/SocketModel.cpp
+    models/PacketModel.h
+    models/PacketModel.cpp
+    models/DiffModel.h
+    models/DiffModel.cpp
+
+    pages/DashboardPage.h
+    pages/DashboardPage.cpp
+    pages/MethodPanel.h
+    pages/MethodPanel.cpp
+    pages/PlannedPage.h
+    pages/PlannedPage.cpp
+    pages/NetworkPage.h
+    pages/NetworkPage.cpp
+    pages/DiagnosticsPage.h
+    pages/DiagnosticsPage.cpp
+    pages/MonitorPage.h
+    pages/MonitorPage.cpp
+    pages/ConnectionsPage.h
+    pages/ConnectionsPage.cpp
+    pages/SpeedTestPage.h
+    pages/SpeedTestPage.cpp
+    pages/PacketPage.h
+    pages/PacketPage.cpp
+    pages/TopologyPage.h
+    pages/TopologyPage.cpp
+    pages/UtilitiesPage.h
+    pages/UtilitiesPage.cpp
+    pages/ReportsPage.h
+    pages/ReportsPage.cpp
+
+    app/PageRegistry.h
+    app/PageRegistry.cpp
+    app/MainWindow.h
+    app/MainWindow.cpp
+    app/MainWindow.ui
+)
+
+# Stylesheet and brand artwork, compiled into the binary (":/theme/...", ":/brand/...").
+qt_add_resources(netman_core "assay_resources"
+    PREFIX "/"
+    BASE "${PROJECT_SOURCE_DIR}/resources"
+    FILES
+        "${PROJECT_SOURCE_DIR}/resources/theme/assay.qss"
+        "${PROJECT_SOURCE_DIR}/resources/brand/assay-mark.svg"
+        "${PROJECT_SOURCE_DIR}/resources/brand/assay-icon.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/close.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/connections.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/copy.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/dashboard.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/diagnostics.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/left.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/right.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/qss-clear.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/monitor.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/network.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/packets.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/panel.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/qss-branch-closed.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/qss-branch-open.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/qss-check.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/qss-down.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/qss-radio.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/qss-up.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/refresh.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/reports.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/speedtest.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topology.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/utilities.svg"
+)
+
+# Lets other code write #include "app/MainWindow.h" / "core/AppInfo.h".
+target_include_directories(netman_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+target_link_libraries(netman_core PUBLIC Qt6::Widgets Qt6::Svg)
+if(WIN32)
+    target_link_libraries(netman_core PRIVATE dwmapi) # title bar colour
+endif()
+
+# Single source of truth for the version: project(VERSION ...) in the top-level CMakeLists.txt.
+target_compile_definitions(netman_core PUBLIC NETMAN_VERSION="${PROJECT_VERSION}")
+
+# Development fallback for locating backend/ (see BackendConfig::locateBackendDir).
+# A deployed app finds backend/ next to the executable instead (Phase 15).
+target_compile_definitions(netman_core PRIVATE NETMAN_BACKEND_SOURCE_DIR="${PROJECT_SOURCE_DIR}/backend")
+
+# The executable itself is only main.cpp.
+# WIN32 = Windows GUI subsystem (no extra console window opens with the app).
+qt_add_executable(netman WIN32 main.cpp)
+target_link_libraries(netman PRIVATE netman_core)

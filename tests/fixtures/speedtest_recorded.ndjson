@@ -1,0 +1,16 @@
+{"type":"started","time":"2026-12-15T02:28:02Z","server":"speed.cloudflare.com","max_bytes_per_direction":8000000,"target_seconds":5}
+{"type":"latency","samples_ms":[20.786,23.640,18.271,25.811,27.549],"min_ms":18.271,"max_ms":27.549,"median_ms":23.640,"server_ip":"162.159.140.220","site":"ADD"}
+{"type":"progress","phase":"download","bytes":884744,"planned_bytes":7500000,"elapsed_ms":410}
+{"type":"progress","phase":"download","bytes":2277384,"planned_bytes":7500000,"elapsed_ms":821}
+{"type":"progress","phase":"download","bytes":3883016,"planned_bytes":7500000,"elapsed_ms":1231}
+{"type":"progress","phase":"download","bytes":5603336,"planned_bytes":7500000,"elapsed_ms":1642}
+{"type":"progress","phase":"download","bytes":7045128,"planned_bytes":7500000,"elapsed_ms":2053}
+{"type":"download","bytes":7500000,"seconds":2.079976,"mbps":28.846486690231043,"planned_bytes":7500000,"probe_bytes":500000,"note":null}
+{"type":"progress","phase":"upload","bytes":1133786,"planned_bytes":6903331,"elapsed_ms":409}
+{"type":"progress","phase":"upload","bytes":2313434,"planned_bytes":6903331,"elapsed_ms":819}
+{"type":"progress","phase":"upload","bytes":3493082,"planned_bytes":6903331,"elapsed_ms":1230}
+{"type":"progress","phase":"upload","bytes":4672730,"planned_bytes":6903331,"elapsed_ms":1640}
+{"type":"progress","phase":"upload","bytes":5917914,"planned_bytes":6903331,"elapsed_ms":2050}
+{"type":"progress","phase":"upload","bytes":6903331,"planned_bytes":6903331,"elapsed_ms":2459}
+{"type":"upload","bytes":6903331,"seconds":2.541222,"mbps":21.732319332982325,"planned_bytes":6903331,"probe_bytes":250000,"note":null}
+{"type":"finished","time":"2026-12-15T02:28:09Z","complete":true,"duration_s":6.725,"server":{"host":"speed.cloudflare.com","ip":"162.159.140.220","site":"ADD"},"latency":{"samples_ms":[20.786,23.640,18.271,25.811,27.549],"min_ms":18.271,"max_ms":27.549,"median_ms":23.640},"download":{"bytes":7500000,"seconds":2.079976,"mbps":28.846486690231043,"planned_bytes":7500000,"probe_bytes":500000,"note":null},"upload":{"bytes":6903331,"seconds":2.541222,"mbps":21.732319332982325,"planned_bytes":6903331,"probe_bytes":250000,"note":null},"errors":[],"sources":["curl -w '%{time_connect}' https://speed.cloudflare.com/__down?bytes=0","curl -o /dev/null -w '%{size_download} %{time_total}' https://speed.cloudflare.com/__down?bytes=<n>","curl -X POST -T <file> -w '%{size_upload} %{time_total}' https://speed.cloudflare.com/__up"],"data_used_bytes":15153331}

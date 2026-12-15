@@ -1,0 +1,87 @@
+#pragma once
+
+#include "core/Measurement.h"
+
+#include <QColor>
+#include <QFont>
+#include <QIcon>
+#include <QPixmap>
+#include <QString>
+
+class QApplication;
+class QWidget;
+
+// The Assay design system: one set of tokens used by both the QSS stylesheet
+// (resources/theme/assay.qss, where {{token}} placeholders are replaced) and the
+// C++ code that paints custom widgets (stamps, navigation, rail line-work).
+namespace Theme {
+
+struct Palette
+{
+    // Sidebar.
+    QColor rail;         // ground, slightly darker than the content
+    QColor railHover;
+    QColor railSelected;
+    QColor railText;
+    QColor railMuted;
+
+    // Content.
+    QColor sheet;    // page ground
+    QColor surface;  // inputs, menus, inspector
+    QColor hover;    // table row under the mouse
+    QColor rule;     // borders of controls
+    QColor ruleSoft; // separators
+    QColor ink;      // primary text
+    QColor ink2;     // secondary text
+    QColor muted;    // tertiary text, still >= 4.5:1
+    QColor codeBg;   // command blocks
+    QColor codeText;
+
+    // The one accent: primary action, selection, focus, work in progress.
+    QColor accent;
+    QColor accentHover;
+    QColor accentPressed;
+    QColor selection;
+
+    // Status, used only for status; each has a quiet background.
+    QColor ok, okTint;
+    QColor stale, staleTint;
+    QColor failed, failedTint;
+    QColor neutralTint;
+};
+
+const Palette &colors();
+
+// Text and symbol colour of a status, and its quiet background.
+QColor stateColor(MeasurementState state);
+QColor stateTint(MeasurementState state);
+
+// An icon of the app's own set (resources/icons), drawn in the given colour.
+QIcon icon(const QString &name, const QColor &color);
+QPixmap iconPixmap(const QString &name, const QColor &color, int logicalSize, qreal devicePixelRatio);
+
+// False when Windows is set to show no animations.
+bool animationsEnabled();
+
+// Gives a window's native title bar the colour of the sidebar (Windows 11).
+void tintTitleBar(QWidget *window);
+
+// Font families actually used (first installed candidate).
+QString sansFamily();
+QString displayFamily(); // Segoe UI Variable's Display optical size, for 20 px and up
+QString monoFamily();
+
+QFont uiFont(int pixelSize, int weight = QFont::Normal);
+QFont monoFont(int pixelSize, int weight = QFont::Normal);
+
+// The stylesheet with every {{token}} replaced. Empty if the resource is missing.
+QString styleSheet();
+
+// Fusion style + palette + font + stylesheet + window icon.
+void apply(QApplication &app);
+
+// Brand assets rendered from SVG.
+QPixmap brandMark(int logicalSize, qreal devicePixelRatio);
+QIcon appIcon();
+
+} // namespace Theme

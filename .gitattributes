@@ -1,0 +1,17 @@
+# Default: let Git normalise text files.
+* text=auto
+
+# Bash scripts MUST use LF. A CRLF line ending makes bash fail with
+# errors like "$'\r': command not found" when run inside WSL.
+*.sh text eol=lf
+
+# Windows-only files keep CRLF.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+# Binary files.
+*.png  binary
+*.ico  binary
+*.pcap binary
+*.pcapng binary
+*.zip  binary

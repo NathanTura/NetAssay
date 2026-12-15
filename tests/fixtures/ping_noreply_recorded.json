@@ -1,0 +1,1 @@
+{"schema":1,"script":"diagnostics/ping","status":"ok","collected_at":"2026-12-14T22:45:10Z","sources":["ping -c 2 -W 2 -n 192.0.2.1"],"data":{"target":"192.0.2.1","resolved_address":"192.0.2.1","count":2,"transmitted":2,"received":0,"loss_percent":100,"time_ms":1016,"reachable":false,"rtt":null,"replies":[],"icmp_messages":[],"command":"ping -c 2 -W 2 -n 192.0.2.1"},"errors":[]}

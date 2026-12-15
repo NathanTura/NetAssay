@@ -1,0 +1,101 @@
+#pragma once
+
+#include "topology/Simulator.h"
+
+#include <QGraphicsView>
+#include <QHash>
+
+class QVariantAnimation;
+
+namespace Topo {
+
+class DeviceItem;
+class LinkItem;
+
+// MIME type used when a device is dragged from the palette; the data is its DeviceType number.
+inline constexpr char kDeviceMime[] = "application/x-assay-device";
+
+// The simulator's workspace: draws a Network and turns mouse and keyboard
+// actions into signals. It never changes the Network itself; the page does.
+class TopologyView : public QGraphicsView
+{
+    Q_OBJECT
+
+public:
+    explicit TopologyView(QWidget *parent = nullptr);
+
+    // Redraws everything; keeps the selection where the item still exists.
+    void setNetwork(const Network *network);
+    void refresh();
+
+    void setConnectMode(bool on);
+    bool connectMode() const { return m_connectMode; }
+
+    int selectedDevice() const; // 0 when none
+    int selectedLink() const;
+    void selectDevice(int id);
+    void selectLink(int id);
+
+    // Shows everything, never larger than 100 %.
+    void fitAll();
+    // Where a device added without the mouse goes: near the middle, not on another one.
+    QPointF freeSpot() const;
+
+    // Plays the steps one after another; stepShown() announces each one.
+    void play(const QList<Step> &steps);
+    void showStep(const Step &step, bool animate);
+    void stopPlaying();
+    bool isPlaying() const { return m_playing; }
+
+signals:
+    void deviceDropped(Topo::DeviceType type, const QPointF &pos);
+    void devicesMoved(const QHash<int, QPointF> &positions);
+    void connectRequested(int a, int b);
+    void connectModeEnded();
+    void selectionChanged();
+    void deleteRequested();
+    void stepShown(int index);
+    void playingFinished();
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    void drawForeground(QPainter *painter, const QRectF &rect) override;
+
+private:
+    int deviceAt(const QPoint &viewPos) const;
+    void setConnectSource(int id);
+    void clearHighlights();
+    void runHop(const Step &step, int index);
+    void nextStep();
+    void reportMoves();
+
+    const Network *m_network = nullptr;
+    QHash<int, DeviceItem *> m_devices;
+    QHash<int, LinkItem *> m_links;
+    bool m_rebuilding = false;
+    bool m_userZoomed = false;
+
+    bool m_connectMode = false;
+    int m_connectFrom = 0;
+    QGraphicsLineItem *m_rubber = nullptr;
+
+    QVariantAnimation *m_animation = nullptr;
+    QGraphicsItem *m_packet = nullptr;
+    QList<Step> m_steps;
+    int m_stepIndex = 0;
+    quint64 m_run = 0; // changes whenever an animation is stopped or replaced
+    bool m_playing = false;
+};
+
+// Draws the symbol of a device type; also used on the palette buttons.
+void paintDeviceSymbol(QPainter *painter, DeviceType type, const QRectF &box, const QColor &ink, const QColor &fill);
+
+} // namespace Topo

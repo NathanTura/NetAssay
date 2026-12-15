@@ -1,0 +1,140 @@
+#pragma once
+
+#include "core/Measurement.h"
+
+#include <QWidget>
+
+class MeasurementRecordModel;
+struct EnvironmentInfo;
+struct NetworkSnapshot;
+struct PingResult;
+struct SocketSnapshot;
+struct SpeedTestResult;
+class QPushButton;
+class QTimer;
+struct ScriptResult;
+class MethodPanel;
+class PageHeader;
+class QLabel;
+class QSplitter;
+class QVariantAnimation;
+class QScrollArea;
+class QTableView;
+class StatusLegend;
+
+// Dashboard: the state of the connection in a sentence, the measurement record
+// (one row per quantity), and an inspector for the selected row.
+class DashboardPage : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit DashboardPage(QWidget *parent = nullptr);
+
+    PageHeader *header() const { return m_header; }
+    MeasurementRecordModel *model() const { return m_model; }
+    QTableView *table() const { return m_table; }
+    QSplitter *contentSplitter() const { return m_split; }
+    MethodPanel *methodPanel() const { return m_method; }
+    StatusLegend *legend() const { return m_legend; }
+    QString provenanceText() const;
+
+    // The state of the connection in one sentence, from rows 04-06.
+    QString summaryText() const;
+
+    // Rows that have no value yet show "Pending" while their command runs.
+    void markRunning(const QList<int> &rows);
+
+    // The inspector (method panel): open by default beside the table, closed
+    // by default when it would have to go under it.
+    void setInspectorOpen(bool open);
+    bool isInspectorOpen() const;
+    QPushButton *inspectorButton() const { return m_details; }
+
+    // Environment check (Phase 4): distro in the header, TShark row, last run.
+    void setEnvironmentChecking();
+    void applyEnvironment(const EnvironmentInfo &info);
+    void applyEnvironmentFailure(const ScriptResult &result);
+    QString distroText() const;
+    QString lastRunText() const;
+
+    static constexpr int kTsharkRow = 9;
+
+    // Network (Phase 5): rows 01-03 from backend/network/interfaces.sh.
+    void applyNetwork(const NetworkSnapshot &snapshot);
+    void applyNetworkFailure(const ScriptResult &result);
+    static constexpr int kAddressRow = 0;
+    static constexpr int kGatewayRow = 1;
+    static constexpr int kDnsRow = 2;
+
+    // Diagnostics (Phase 6): rows 04-06 from backend/diagnostics/ping.sh.
+    void applyPing(const PingResult &ping);
+    void applyPingFailure(const ScriptResult &result);
+    static constexpr int kReachRow = 3;
+    static constexpr int kLatencyRow = 4;
+    static constexpr int kLossRow = 5;
+    static QString pingTarget() { return QStringLiteral("1.1.1.1"); }
+    static constexpr int kPingCount = 4;
+
+    // Connections (Phase 8): row 09 from backend/connections/sockets.sh.
+    void applySockets(const SocketSnapshot &snapshot);
+    void applySocketsFailure(const ScriptResult &result);
+    static constexpr int kListeningRow = 8;
+
+    // Speed test (Phase 9): rows 07-08, only when the user runs a test.
+    void applySpeedTest(const SpeedTestResult &result);
+    void applySpeedTestFailure(const ScriptResult &result);
+    static constexpr int kDownloadRow = 6;
+    static constexpr int kUploadRow = 7;
+
+    QPushButton *refreshButton() const { return m_refresh; }
+    static constexpr int kStaleCheckMs = 15000;
+
+    // Below this page width the method panel moves under the table
+    // (a 1280 px wide window still shows it beside the table).
+    static constexpr int kStackBelowWidth = 1000;
+    // Below this width of the record Unit and Collected are hidden, so the
+    // status stays on screen without sideways scrolling.
+    static constexpr int kCompactColumnsBelowWidth = 700;
+    // From this width of the record the commands have a column of their own.
+    static constexpr int kMethodFromWidth = 850;
+    static constexpr int kPanelWidth = 320;
+    static constexpr int kRowHeight = 40;
+
+signals:
+    void refreshRequested();
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+    bool eventFilter(QObject *object, QEvent *event) override;
+
+private:
+    void updateProvenance();
+    void updateLayoutForWidth();
+    void updateColumns();
+    void updateSummary();
+    void updateErrorSpans();
+    void updateInspector(); // shows the selected row
+    void applyInspector(bool animate);
+    void setRowFromResult(int row, Measurement measurement);
+
+    PageHeader *m_header = nullptr;
+    MeasurementRecordModel *m_model = nullptr;
+    QTableView *m_table = nullptr;
+    QSplitter *m_split = nullptr;
+    QScrollArea *m_sheetScroll = nullptr;
+    MethodPanel *m_method = nullptr;
+    StatusLegend *m_legend = nullptr;
+    QLabel *m_provenance = nullptr;
+    QLabel *m_summarySymbol = nullptr;
+    QLabel *m_summaryTitle = nullptr;
+    QLabel *m_summaryDetail = nullptr;
+    QPushButton *m_details = nullptr;
+    QVariantAnimation *m_slide = nullptr;
+    bool m_openBeside = true;
+    bool m_openBelow = false;
+    QLabel *m_distroValue = nullptr;
+    QLabel *m_lastRunValue = nullptr;
+    QPushButton *m_refresh = nullptr;
+    QTimer *m_staleTimer = nullptr;
+};

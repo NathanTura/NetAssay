@@ -1,0 +1,87 @@
+#pragma once
+
+#include "services/PacketService.h"
+
+#include <QWidget>
+
+class PacketModel;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QPushButton;
+class QSpinBox;
+class QSplitter;
+class QTableView;
+class QTreeWidget;
+class StatePanel;
+
+// Packet analysis (Phase 10): capture with dumpcap, or open a PCAP / PCAPNG
+// file; list, filter and inspect packets as TShark decodes them.
+class PacketPage : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit PacketPage(PacketService *service, QWidget *parent = nullptr);
+
+    void showInterfaces(const QList<CaptureInterface> &interfaces);
+    void showInterfacesFailure(const ScriptResult &result);
+    void showPackets(const PacketList &list);
+    void showLoadFailure(const ScriptResult &result);
+    void showCaptureFailure(const ScriptResult &result);
+    void showDetails(int frame, const QList<PacketField> &tree, const QString &hex);
+
+    QComboBox *interfaceBox() const { return m_interface; }
+    QSpinBox *secondsBox() const { return m_seconds; }
+    QLineEdit *displayFilter() const { return m_displayFilter; }
+    QLineEdit *captureFilter() const { return m_captureFilter; }
+    QPushButton *captureButton() const { return m_capture; }
+    QPushButton *wiresharkButton() const { return m_wireshark; }
+    QPushButton *exportButton() const { return m_export; }
+    PacketModel *model() const { return m_model; }
+    QTableView *table() const { return m_table; }
+    QTreeWidget *tree() const { return m_tree; }
+    QPlainTextEdit *hexView() const { return m_hex; }
+    StatePanel *statePanel() const { return m_state; }
+    QString statusText() const;
+    QString problemText() const;
+
+protected:
+    void showEvent(QShowEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+
+private:
+    void toggleCapture();
+    void openFile();
+    void exportFile();
+    void openInWireshark();
+    void applyFilter();
+    void setCapturing(bool capturing);
+    void setProblem(const QString &text);
+
+    PacketService *m_service;
+    bool m_asked = false;
+    bool m_canCapture = false;
+    QString m_captureNote; // how the file on screen was captured
+    QComboBox *m_interface = nullptr;
+    QSpinBox *m_seconds = nullptr;
+    QSpinBox *m_max = nullptr;
+    QLineEdit *m_captureFilter = nullptr;
+    QPushButton *m_capture = nullptr;
+    QPushButton *m_open = nullptr;
+    QPushButton *m_export = nullptr;
+    QPushButton *m_wireshark = nullptr;
+    QLabel *m_fileLabel = nullptr;
+    QLineEdit *m_displayFilter = nullptr;
+    QPushButton *m_apply = nullptr;
+    QLabel *m_problem = nullptr;
+    QLabel *m_status = nullptr;
+    StatePanel *m_state = nullptr;
+    QWidget *m_stateHost = nullptr;
+    QSplitter *m_split = nullptr;
+    PacketModel *m_model = nullptr;
+    QTableView *m_table = nullptr;
+    QTreeWidget *m_tree = nullptr;
+    QPlainTextEdit *m_hex = nullptr;
+};

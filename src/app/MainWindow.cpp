@@ -1,0 +1,285 @@
+#include "app/MainWindow.h"
+#include "ui_MainWindow.h"
+
+#include "app/PageRegistry.h"
+#include "core/AppInfo.h"
+#include "pages/DashboardPage.h"
+#include "pages/DiagnosticsPage.h"
+#include "pages/MonitorPage.h"
+#include "pages/ConnectionsPage.h"
+#include "pages/SpeedTestPage.h"
+#include "pages/PacketPage.h"
+#include "pages/TopologyPage.h"
+#include "pages/UtilitiesPage.h"
+#include "pages/ReportsPage.h"
+#include "pages/NetworkPage.h"
+#include "pages/PlannedPage.h"
+#include "services/BackendContext.h"
+#include "services/EnvironmentService.h"
+#include "services/NetworkService.h"
+#include "services/DiagnosticsService.h"
+#include "services/ConnectionsService.h"
+#include "services/SpeedTestService.h"
+#include "services/PacketService.h"
+#include "services/UtilitiesService.h"
+#include "core/WslRunner.h"
+#include "ui/Theme.h"
+#include "widgets/Rail.h"
+
+#include <QLabel>
+#include <QStatusBar>
+#include <QLineEdit>
+#include <QShortcut>
+#include <QSpinBox>
+#include <QVBoxLayout>
+
+MainWindow::MainWindow(BackendContext *backend, QWidget *parent)
+    : QMainWindow(parent)
+    , ui(std::make_unique<Ui::MainWindow>())
+    , m_backend(backend)
+{
+    ui->setupUi(this);
+    setWindowTitle(AppInfo::windowTitle());
+
+    // Rail inside the sidebar host.
+    auto *hostLayout = new QVBoxLayout(ui->sidebarHost);
+    hostLayout->setContentsMargins(0, 0, 0, 0);
+    m_rail = new Rail(ui->sidebarHost);
+    hostLayout->addWidget(m_rail);
+    if (!m_backend)
+        m_rail->setBackendStatus(QStringLiteral("wsl.exe -d Ubuntu"), QStringLiteral("No backend in this window"));
+
+    buildNavigationAndPages();
+    installShortcuts();
+
+    // Sidebar keeps its width when the window grows; the page area takes the rest.
+    ui->mainSplitter->setStretchFactor(0, 0);
+    ui->mainSplitter->setStretchFactor(1, 1);
+    ui->mainSplitter->setHandleWidth(1);
+    ui->mainSplitter->setSizes({Rail::kDefaultWidth, width() - Rail::kDefaultWidth});
+
+    // The status bar is for transient messages (from Phase 4) and the version;
+    // the backend state lives in one place, the foot of the rail.
+    auto *versionLabel = new QLabel(QStringLiteral("v%1").arg(AppInfo::version()), this);
+    versionLabel->setObjectName(QStringLiteral("versionLabel"));
+    statusBar()->setSizeGripEnabled(false);
+    statusBar()->addPermanentWidget(versionLabel);
+
+    showPage(0);
+    connectBackend();
+}
+
+MainWindow::~MainWindow() = default;
+
+QStackedWidget *MainWindow::pageStack() const
+{
+    return ui->pageStack;
+}
+
+void MainWindow::buildNavigationAndPages()
+{
+    const QList<PageInfo> &pages = PageRegistry::pages();
+    QString currentGroup;
+    for (int i = 0; i < pages.size(); ++i) {
+        const PageInfo &info = pages.at(i);
+        if (info.group != currentGroup) {
+            m_rail->addGroup(info.group);
+            currentGroup = info.group;
+        }
+        m_rail->addPage(info.title, i, info.simulated, info.id); // icons are named after the page
+
+        QWidget *page = nullptr;
+        if (info.id == QLatin1String("dashboard")) {
+            m_dashboard = new DashboardPage(ui->pageStack);
+            page = m_dashboard;
+        } else if (info.id == QLatin1String("network")) {
+            m_network = new NetworkPage(m_backend ? m_backend->network() : nullptr, ui->pageStack);
+            page = m_network;
+        } else if (info.id == QLatin1String("connections")) {
+            m_connections = new ConnectionsPage(m_backend ? m_backend->connections() : nullptr, ui->pageStack);
+            page = m_connections;
+        } else if (info.id == QLatin1String("speedtest")) {
+            m_speedTest = new SpeedTestPage(m_backend ? m_backend->speedTest() : nullptr, ui->pageStack);
+            page = m_speedTest;
+        } else if (info.id == QLatin1String("packets")) {
+            m_packets = new PacketPage(m_backend ? m_backend->packets() : nullptr, ui->pageStack);
+            page = m_packets;
+        } else if (info.id == QLatin1String("topology")) {
+            m_topology = new TopologyPage(ui->pageStack); // simulated: gets no backend
+            page = m_topology;
+        } else if (info.id == QLatin1String("utilities")) {
+            m_utilities = new UtilitiesPage(m_backend ? m_backend->utilities() : nullptr, ui->pageStack);
+            page = m_utilities;
+        } else if (info.id == QLatin1String("reports")) {
+            page = new ReportsPage(m_backend, ui->pageStack);
+        } else if (info.id == QLatin1String("monitor")) {
+            m_monitor = new MonitorPage(m_backend ? m_backend->monitor() : nullptr, ui->pageStack);
+            page = m_monitor;
+        } else if (info.id == QLatin1String("diagnostics")) {
+            m_diagnostics = new DiagnosticsPage(m_backend ? m_backend->diagnostics() : nullptr, ui->pageStack);
+            page = m_diagnostics;
+        }
+        else
+            page = new PlannedPage(info, ui->pageStack);
+        page->setAccessibleName(info.title);
+        ui->pageStack->addWidget(page);
+    }
+
+    // Number boxes ignore the stylesheet's padding for their text.
+    for (QSpinBox *box : ui->pageStack->findChildren<QSpinBox *>()) {
+        if (auto *text = box->findChild<QLineEdit *>())
+            text->setTextMargins(7, 0, 0, 0);
+    }
+
+    connect(m_rail, &Rail::pageRequested, this, [this](int index) {
+        ui->pageStack->setCurrentIndex(index);
+    });
+}
+
+void MainWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    Theme::tintTitleBar(this);
+}
+
+void MainWindow::installShortcuts()
+{
+    const int count = int(PageRegistry::pages().size());
+    for (int i = 0; i < qMin(count, 10); ++i) {
+        const int digit = (i + 1) % 10; // pages 1..9, then 0 for the tenth
+        auto *shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key(Qt::Key_0 + digit)), this);
+        connect(shortcut, &QShortcut::activated, this, [this, i] { showPage(i); });
+    }
+}
+
+void MainWindow::showPage(int pageIndex)
+{
+    if (pageIndex < 0 || pageIndex >= ui->pageStack->count())
+        return;
+    m_rail->selectPage(pageIndex); // emits pageRequested → stack follows
+    ui->pageStack->setCurrentIndex(pageIndex);
+}
+
+void MainWindow::connectBackend()
+{
+    if (!m_backend)
+        return;
+    const QString command = QStringLiteral("wsl.exe -d %1").arg(m_backend->runner()->config().distro);
+    m_rail->setBackendStatus(command, QStringLiteral("Not checked yet"));
+    m_rail->setCheckAvailable(true, true);
+
+    EnvironmentService *env = m_backend->environment();
+    connect(m_rail, &Rail::checkRequested, this, &MainWindow::checkEnvironment);
+    connect(env, &EnvironmentService::checkStarted, this, [this, command] {
+        m_rail->setBackendStatus(command, QStringLiteral("Checking Ubuntu\u2026"), MeasurementState::Pending);
+        m_rail->setCheckAvailable(true, false);
+        m_dashboard->setEnvironmentChecking();
+    });
+    connect(env, &EnvironmentService::checked, this, &MainWindow::onEnvironmentChecked);
+    connect(env, &EnvironmentService::checkFailed, this, &MainWindow::onEnvironmentFailed);
+
+    // Network results feed the Dashboard rows too, whichever page asked for them.
+    NetworkService *net = m_backend->network();
+    connect(net, &NetworkService::refreshStarted, m_dashboard, [this] {
+        m_dashboard->markRunning({DashboardPage::kAddressRow, DashboardPage::kGatewayRow, DashboardPage::kDnsRow});
+    });
+    connect(net, &NetworkService::refreshed, m_dashboard,
+            [this](const NetworkSnapshot &snapshot) { m_dashboard->applyNetwork(snapshot); });
+    connect(net, &NetworkService::refreshFailed, m_dashboard, &DashboardPage::applyNetworkFailure);
+    ConnectionsService *sockets = m_backend->connections();
+    connect(sockets, &ConnectionsService::refreshStarted, m_dashboard,
+            [this] { m_dashboard->markRunning({DashboardPage::kListeningRow}); });
+    connect(sockets, &ConnectionsService::refreshed, m_dashboard,
+            [this](const SocketSnapshot &snapshot) { m_dashboard->applySockets(snapshot); });
+    connect(sockets, &ConnectionsService::refreshFailed, m_dashboard, &DashboardPage::applySocketsFailure);
+    // Speed test rows change only when the user runs a test; Refresh never
+    // spends internet data. The last saved result is shown with its real time.
+    SpeedTestService *speed = m_backend->speedTest();
+    connect(speed, &SpeedTestService::finished, m_dashboard, &DashboardPage::applySpeedTest);
+    connect(speed, &SpeedTestService::failed, m_dashboard, &DashboardPage::applySpeedTestFailure);
+    if (!speed->history().isEmpty())
+        m_dashboard->applySpeedTest(speed->history().first());
+    connect(m_dashboard, &DashboardPage::refreshRequested, this, &MainWindow::refreshDashboard);
+}
+
+void MainWindow::refreshDashboard()
+{
+    if (!m_backend)
+        return;
+    m_firstValuesRequested = true;
+    m_backend->environment()->check();
+    m_backend->network()->refresh();
+    m_backend->connections()->refresh();
+    runDashboardPing();
+}
+
+void MainWindow::runDashboardPing()
+{
+    m_dashboard->markRunning({DashboardPage::kReachRow, DashboardPage::kLatencyRow, DashboardPage::kLossRow});
+    m_backend->diagnostics()->ping(DashboardPage::pingTarget(), DashboardPage::kPingCount,
+                                   [this](const ScriptResult &result) {
+                                       if (!result.ok()) {
+                                           m_dashboard->applyPingFailure(result);
+                                           return;
+                                       }
+                                       QString error;
+                                       if (const auto ping = PingResult::fromEnvelope(result.envelope, &error)) {
+                                           m_dashboard->applyPing(*ping);
+                                       } else {
+                                           ScriptResult bad = result;
+                                           bad.message = error;
+                                           m_dashboard->applyPingFailure(bad);
+                                       }
+                                   });
+}
+
+void MainWindow::checkEnvironment()
+{
+    if (m_backend)
+        m_backend->environment()->check();
+}
+
+void MainWindow::onEnvironmentChecked(const EnvironmentInfo &info, const ScriptResult &result)
+{
+    const QString command = QStringLiteral("wsl.exe -d %1").arg(m_backend->runner()->config().distro);
+    m_rail->setBackendStatus(command, QStringLiteral("%1\n%2 networking")
+                                          .arg(info.distroPretty, info.networkingMode.toUpper()), MeasurementState::Ok);
+    m_rail->setCheckAvailable(true, true);
+    m_dashboard->applyEnvironment(info);
+    m_network->setNetworkingMode(info.networkingMode);
+    if (!m_firstValuesRequested) {
+        // First Dashboard values right after start-up. A page opened meanwhile may
+        // already have asked for some of them, so each one is looked at separately.
+        m_firstValuesRequested = true;
+        if (!m_backend->network()->last() && !m_backend->network()->isRefreshing())
+            m_backend->network()->refresh();
+        if (!m_backend->connections()->last() && !m_backend->connections()->isRefreshing())
+            m_backend->connections()->refresh();
+        runDashboardPing();
+    }
+
+    const QStringList missing = info.missingRequiredTools();
+    statusBar()->showMessage(
+        missing.isEmpty()
+            ? QStringLiteral("Environment check finished in %1 s: all required tools present.")
+                  .arg(result.elapsedMs / 1000.0, 0, 'f', 1)
+            : QStringLiteral("Environment check finished in %1 s: missing %2.")
+                  .arg(result.elapsedMs / 1000.0, 0, 'f', 1)
+                  .arg(missing.join(QStringLiteral(", "))),
+        15000);
+}
+
+void MainWindow::onEnvironmentFailed(const ScriptResult &result)
+{
+    const QString command = QStringLiteral("wsl.exe -d %1").arg(m_backend->runner()->config().distro);
+    // Rail: short form. Status bar and the Dashboard tooltip carry the full message.
+    QString shortMessage = result.message;
+    const int cut = shortMessage.indexOf(QStringLiteral(" Error code:"));
+    if (cut > 0)
+        shortMessage = shortMessage.left(cut);
+    m_rail->setBackendStatus(command, QStringLiteral("Ubuntu not reachable (%1). %2")
+                                          .arg(ScriptResult::outcomeName(result.outcome), shortMessage), MeasurementState::Failed);
+    m_rail->setCheckAvailable(true, true);
+    m_dashboard->applyEnvironmentFailure(result);
+    statusBar()->showMessage(QStringLiteral("Environment check failed: %1").arg(result.message), 15000);
+}

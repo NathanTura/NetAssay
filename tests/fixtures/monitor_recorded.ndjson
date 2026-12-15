@@ -1,0 +1,17 @@
+{"type":"started","time":"2026-12-14T22:57:17.453Z","interval_s":2,"timeout_s":1,"duration_s":5,"hosts":["127.0.0.1","192.0.2.1","no-such-host.invalid","1.1.1.1"],"command":"ping -c 1 -W 1 -n <host>"}
+{"type":"check","host":"127.0.0.1","round":1,"time":"2026-12-14T22:57:17.472Z","online":true,"rtt_ms":0.016,"address":"127.0.0.1","resolved":true,"exit_code":0,"error":null}
+{"type":"check","host":"no-such-host.invalid","round":1,"time":"2026-12-14T22:57:17.484Z","online":false,"rtt_ms":null,"address":null,"resolved":false,"exit_code":2,"error":"ping: no-such-host.invalid: Name or service not known"}
+{"type":"check","host":"1.1.1.1","round":1,"time":"2026-12-14T22:57:17.496Z","online":true,"rtt_ms":24.5,"address":"1.1.1.1","resolved":true,"exit_code":0,"error":null}
+{"type":"check","host":"192.0.2.1","round":1,"time":"2026-12-14T22:57:18.473Z","online":false,"rtt_ms":null,"address":"192.0.2.1","resolved":true,"exit_code":1,"error":"no reply within 1 s"}
+{"type":"round","round":1,"time":"2026-12-14T22:57:18.479Z"}
+{"type":"check","host":"127.0.0.1","round":2,"time":"2026-12-14T22:57:19.500Z","online":true,"rtt_ms":0.010,"address":"127.0.0.1","resolved":true,"exit_code":0,"error":null}
+{"type":"check","host":"no-such-host.invalid","round":2,"time":"2026-12-14T22:57:19.510Z","online":false,"rtt_ms":null,"address":null,"resolved":false,"exit_code":2,"error":"ping: no-such-host.invalid: Name or service not known"}
+{"type":"check","host":"1.1.1.1","round":2,"time":"2026-12-14T22:57:19.563Z","online":true,"rtt_ms":64.3,"address":"1.1.1.1","resolved":true,"exit_code":0,"error":null}
+{"type":"check","host":"192.0.2.1","round":2,"time":"2026-12-14T22:57:20.503Z","online":false,"rtt_ms":null,"address":"192.0.2.1","resolved":true,"exit_code":1,"error":"no reply within 1 s"}
+{"type":"round","round":2,"time":"2026-12-14T22:57:20.509Z"}
+{"type":"check","host":"127.0.0.1","round":3,"time":"2026-12-14T22:57:21.529Z","online":true,"rtt_ms":0.020,"address":"127.0.0.1","resolved":true,"exit_code":0,"error":null}
+{"type":"check","host":"no-such-host.invalid","round":3,"time":"2026-12-14T22:57:21.539Z","online":false,"rtt_ms":null,"address":null,"resolved":false,"exit_code":2,"error":"ping: no-such-host.invalid: Name or service not known"}
+{"type":"check","host":"1.1.1.1","round":3,"time":"2026-12-14T22:57:21.552Z","online":true,"rtt_ms":23.6,"address":"1.1.1.1","resolved":true,"exit_code":0,"error":null}
+{"type":"check","host":"192.0.2.1","round":3,"time":"2026-12-14T22:57:22.536Z","online":false,"rtt_ms":null,"address":"192.0.2.1","resolved":true,"exit_code":1,"error":"no reply within 1 s"}
+{"type":"round","round":3,"time":"2026-12-14T22:57:22.542Z"}
+{"type":"finished","reason":"duration","rounds":3,"time":"2026-12-14T22:57:22.547Z"}

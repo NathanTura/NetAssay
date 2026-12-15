@@ -1,0 +1,20 @@
+# Build output (CMake presets put everything under build/)
+build/
+
+# Qt Creator / IDE per-user files
+CMakeLists.txt.user*
+CMakeUserPresets.json
+.qtcreator/
+.vscode/
+*.autosave
+
+# Runtime output produced by the app (captures, reports, logs)
+captures/
+reports/output/
+logs/
+
+# Local archives
+*.zip
+
+# Local design notes (not part of the application)
+.impeccable/
