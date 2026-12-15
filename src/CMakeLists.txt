@@ -47,6 +47,8 @@ qt_add_library(netman_core STATIC
     ui/Theme.h
     ui/Theme.cpp
 
+    widgets/MonoLabel.h
+    widgets/ReadingWidth.h
     widgets/TableStyle.h
     widgets/TableStyle.cpp
     widgets/StatusStamp.h
@@ -60,6 +62,10 @@ qt_add_library(netman_core STATIC
     widgets/Rail.h
     widgets/Rail.cpp
     widgets/LatencyChart.h
+    widgets/TrafficGraph.h
+    widgets/TrafficGraph.cpp
+    widgets/PacketTimeline.h
+    widgets/PacketTimeline.cpp
     widgets/Overview.h
     widgets/Overview.cpp
     widgets/SpeedDial.h

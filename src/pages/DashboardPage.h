@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Measurement.h"
+#include "services/NetworkService.h"
 
 #include <QWidget>
 
@@ -51,6 +52,10 @@ public:
     void showRecord();
     // Hosts, tests and report sections of the overview come from here.
     void setRecord(const SessionRecord *record);
+
+    // True while the overview is on screen: then its traffic is kept live.
+    bool wantsLiveTraffic() const;
+    void setTraffic(const QList<TrafficSample> &samples);
 
     // Rows that have no value yet show "Pending" while their command runs.
     void markRunning(const QList<int> &rows);
@@ -137,6 +142,7 @@ private:
     Overview *m_overview = nullptr;
     const SessionRecord *m_record = nullptr;
     QTimer *m_overviewTimer = nullptr;
+    QList<TrafficSample> m_traffic;
     QSplitter *m_split = nullptr;
     QScrollArea *m_sheetScroll = nullptr;
     MethodPanel *m_method = nullptr;

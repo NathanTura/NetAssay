@@ -3,7 +3,9 @@
 #include "app/PageRegistry.h"
 #include "models/PacketModel.h"
 #include "ui/Theme.h"
+#include "widgets/PacketTimeline.h"
 #include "widgets/PageHeader.h"
+#include "widgets/ReadingWidth.h"
 #include "widgets/TableStyle.h"
 #include "widgets/StatePanel.h"
 
@@ -17,6 +19,7 @@
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
@@ -26,6 +29,7 @@
 #include <QTableView>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <tuple>
 
 namespace {
 
@@ -67,64 +71,98 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     bars->setContentsMargins(32, 14, 32, 8);
     bars->setSpacing(8);
 
-    // Capture.
-    auto *captureRow = new QHBoxLayout;
-    captureRow->setSpacing(8);
+    // One row: capture on the left, files on the right.
+    auto *mainRow = new QHBoxLayout;
+    mainRow->setSpacing(8);
     m_interface = new QComboBox(this);
     m_interface->setAccessibleName(QStringLiteral("Capture interface"));
     m_interface->setMinimumWidth(100);
-    m_seconds = new QSpinBox(this);
+    m_capture = new QPushButton(QStringLiteral("Start capture"), this);
+    m_options = secondary(QStringLiteral("Options"), this);
+    m_options->setCheckable(true);
+    m_options->setToolTip(QStringLiteral("Duration, number of packets and capture filter"));
+    m_fileLabel = new QLabel(this);
+    m_fileLabel->setObjectName(QStringLiteral("sectionNote"));
+    m_fileLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_fileLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_open = secondary(QStringLiteral("Open file\u2026"), this);
+    m_file = secondary(QStringLiteral("File"), this);
+    m_file->setProperty("hasMenu", true);
+    auto *fileMenu = new QMenu(m_file);
+    m_export = fileMenu->addAction(QStringLiteral("Save a copy\u2026"));
+    m_wireshark = fileMenu->addAction(QStringLiteral("Open in Wireshark"));
+    m_file->setMenu(fileMenu);
+    mainRow->addWidget(m_interface);
+    mainRow->addWidget(m_capture);
+    mainRow->addWidget(m_options);
+    mainRow->addWidget(m_fileLabel, 1);
+    mainRow->addWidget(m_open);
+    mainRow->addWidget(m_file);
+    bars->addLayout(mainRow);
+
+    // Opened with "Options".
+    m_optionRow = new QWidget(this);
+    auto *optionRow = new QHBoxLayout(m_optionRow);
+    optionRow->setContentsMargins(0, 0, 0, 0);
+    optionRow->setSpacing(8);
+    const auto key = [this](const QString &text) {
+        auto *l = new QLabel(text, m_optionRow);
+        l->setObjectName(QStringLiteral("methodKey"));
+        return l;
+    };
+    m_seconds = new QSpinBox(m_optionRow);
     m_seconds->setRange(1, 300);
     m_seconds->setValue(10);
     m_seconds->setSuffix(QStringLiteral(" s"));
     m_seconds->setAccessibleName(QStringLiteral("Capture duration in seconds"));
-    m_max = new QSpinBox(this);
+    m_max = new QSpinBox(m_optionRow);
     m_max->setRange(1, 100000);
     m_max->setValue(1000);
     m_max->setSuffix(QStringLiteral(" packets"));
-    m_max->setToolTip(QStringLiteral("The capture stops at this many packets, or at the time limit"));
     m_max->setAccessibleName(QStringLiteral("Maximum packets"));
-    m_captureFilter = new QLineEdit(this);
+    m_captureFilter = new QLineEdit(m_optionRow);
     m_captureFilter->setMinimumWidth(80);
-    m_captureFilter->setPlaceholderText(QStringLiteral("Capture filter (optional), e.g. tcp port 443"));
+    m_captureFilter->setPlaceholderText(QStringLiteral("Save only, e.g. tcp port 443"));
     m_captureFilter->setToolTip(QStringLiteral("Decides which packets are saved. Uses BPF syntax: tcp port 443, icmp, host 1.1.1.1"));
     m_captureFilter->setAccessibleName(QStringLiteral("Capture filter"));
-    m_capture = new QPushButton(QStringLiteral("Start capture"), this);
-    captureRow->addWidget(m_interface);
-    captureRow->addWidget(m_seconds);
-    captureRow->addWidget(m_max);
-    captureRow->addWidget(m_captureFilter, 1);
-    captureRow->addWidget(m_capture);
-    bars->addLayout(captureRow);
+    optionRow->addWidget(key(QStringLiteral("Stop after")));
+    optionRow->addWidget(m_seconds);
+    optionRow->addWidget(key(QStringLiteral("or")));
+    optionRow->addWidget(m_max);
+    optionRow->addWidget(m_captureFilter, 1);
+    m_optionRow->hide();
+    bars->addWidget(m_optionRow);
+    connect(m_options, &QPushButton::toggled, m_optionRow, &QWidget::setVisible);
 
-    // File.
-    auto *fileRow = new QHBoxLayout;
-    fileRow->setSpacing(8);
-    m_open = secondary(QStringLiteral("Open file…"), this);
-    m_export = secondary(QStringLiteral("Save a copy…"), this);
-    m_wireshark = secondary(QStringLiteral("Open in Wireshark"), this);
-    m_wireshark->setToolTip(QStringLiteral("Open this file in the Wireshark desktop program, if it is installed"));
-    m_fileLabel = new QLabel(QStringLiteral("No file open"), this);
-    m_fileLabel->setObjectName(QStringLiteral("sectionNote"));
-    m_fileLabel->setWordWrap(true);
-    fileRow->addWidget(m_open);
-    fileRow->addWidget(m_export);
-    fileRow->addWidget(m_wireshark);
-    fileRow->addWidget(m_fileLabel, 1);
-    bars->addLayout(fileRow);
-
-    // Display filter.
-    auto *filterRow = new QHBoxLayout;
-    filterRow->setSpacing(8);
-    m_displayFilter = new QLineEdit(this);
-    m_displayFilter->setPlaceholderText(QStringLiteral("Display filter, e.g. dns, tcp.port == 443, ip.addr == 1.1.1.1"));
+    // Only with a file on screen: what to show of it.
+    m_filterRow = new QWidget(this);
+    auto *filterRow = new QHBoxLayout(m_filterRow);
+    filterRow->setContentsMargins(0, 0, 0, 0);
+    filterRow->setSpacing(6);
+    m_displayFilter = new QLineEdit(m_filterRow);
+    m_displayFilter->setMinimumWidth(120);
+    m_displayFilter->setPlaceholderText(QStringLiteral("Show only, e.g. ip.addr == 1.1.1.1"));
     m_displayFilter->setToolTip(QStringLiteral("Decides which packets of the file are shown. Uses Wireshark syntax; the file is not changed"));
     m_displayFilter->setClearButtonEnabled(true);
     m_displayFilter->setAccessibleName(QStringLiteral("Display filter"));
-    m_apply = secondary(QStringLiteral("Apply filter"), this);
+    m_apply = secondary(QStringLiteral("Apply"), m_filterRow);
     filterRow->addWidget(m_displayFilter, 1);
     filterRow->addWidget(m_apply);
-    bars->addLayout(filterRow);
+    filterRow->addSpacing(6);
+    for (const auto &[name, filter, tip] : {std::tuple{"All", "", "Every packet"}, std::tuple{"DNS", "dns", "Name lookups"},
+                                            std::tuple{"HTTP", "http", "Unencrypted web traffic"}, std::tuple{"TLS", "tls", "Encrypted connections"},
+                                            std::tuple{"TCP problems", "tcp.analysis.flags", "Retransmissions, lost packets and similar"}}) {
+        QPushButton *b = secondary(QString::fromLatin1(name), m_filterRow);
+        b->setProperty("density", QStringLiteral("compact"));
+        b->setToolTip(QString::fromLatin1(tip));
+        connect(b, &QPushButton::clicked, this, [this, text = QString::fromLatin1(filter)] {
+            m_displayFilter->setText(text);
+            applyFilter();
+        });
+        filterRow->addWidget(b);
+    }
+    m_filterRow->hide();
+    bars->addWidget(m_filterRow);
 
     m_problem = new QLabel(this);
     m_problem->setObjectName(QStringLiteral("validationText"));
@@ -164,10 +202,20 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
         stateContents);
     notes->setObjectName(QStringLiteral("methodText"));
     notes->setWordWrap(true);
-    notes->setMaximumWidth(820);
-    sl->addWidget(notes);
+    addWithReadingWidth(sl, notes);
     sl->addStretch(1);
     layout->addWidget(stateScroll, 1);
+
+    m_timeline = new PacketTimeline(this);
+    auto *timelineRow = new QHBoxLayout;
+    timelineRow->setContentsMargins(32, 2, 32, 6);
+    timelineRow->addWidget(m_timeline);
+    layout->addLayout(timelineRow);
+    m_timeline->hide();
+    connect(m_timeline, &PacketTimeline::packetChosen, this, [this](int row) {
+        m_table->selectRow(row);
+        m_table->scrollTo(m_model->index(row, 0), QAbstractItemView::PositionAtCenter);
+    });
 
     // Packet list above, protocol tree and raw bytes below.
     m_split = new QSplitter(Qt::Vertical, this);
@@ -208,9 +256,7 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     m_split->hide();
     layout->addWidget(m_split, 1);
 
-    m_export->setEnabled(false);
-    m_wireshark->setEnabled(false);
-    m_apply->setEnabled(false);
+    m_file->setEnabled(false);
     m_capture->setEnabled(false);
 
     if (!m_service) {
@@ -227,13 +273,14 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
             toggleCapture();
     });
     connect(m_open, &QPushButton::clicked, this, &PacketPage::openFile);
-    connect(m_export, &QPushButton::clicked, this, &PacketPage::exportFile);
-    connect(m_wireshark, &QPushButton::clicked, this, &PacketPage::openInWireshark);
+    connect(m_export, &QAction::triggered, this, &PacketPage::exportFile);
+    connect(m_wireshark, &QAction::triggered, this, &PacketPage::openInWireshark);
     connect(m_apply, &QPushButton::clicked, this, &PacketPage::applyFilter);
     connect(m_displayFilter, &QLineEdit::returnPressed, this, &PacketPage::applyFilter);
     connect(m_table->selectionModel(), &QItemSelectionModel::currentRowChanged, this, [this](const QModelIndex &current) {
         m_tree->clear();
         m_hex->clear();
+        m_timeline->setCurrent(current.row());
         if (current.isValid())
             m_service->loadDetails(m_model->packetAt(current.row()).number);
     });
@@ -298,7 +345,7 @@ void PacketPage::showInterfaces(const QList<CaptureInterface> &interfaces)
     }
     m_canCapture = m_interface->count() > 0;
     setCapturing(false);
-    if (m_model->rowCount() == 0)
+    if (m_stateHost->isVisibleTo(this))
         m_status->setText(m_canCapture ? QStringLiteral("Ready to capture.")
                                        : QStringLiteral("No network interface can be captured. You can still open files."));
 }
@@ -422,9 +469,9 @@ void PacketPage::showPackets(const PacketList &list)
     const QString file = m_service ? m_service->currentFile() : QString();
     m_fileLabel->setText(file.isEmpty() ? QString() : QFileInfo(file).fileName());
     m_fileLabel->setToolTip(QDir::toNativeSeparators(file));
-    m_export->setEnabled(!file.isEmpty());
-    m_apply->setEnabled(!file.isEmpty());
-    m_wireshark->setEnabled(!file.isEmpty());
+    m_file->setEnabled(!file.isEmpty());
+    m_filterRow->show();
+    m_timeline->setPackets(list.packets);
 
     QStringList parts;
     const int n = int(list.packets.size());
@@ -461,5 +508,6 @@ void PacketPage::showDetails(int frame, const QList<PacketField> &tree, const QS
     m_hex->setPlainText(hex);
 }
 
+bool PacketPage::filterShown() const { return !m_filterRow->isHidden(); }
 QString PacketPage::statusText() const { return m_status->text(); }
 QString PacketPage::problemText() const { return m_problem->isHidden() ? QString() : m_problem->text(); }

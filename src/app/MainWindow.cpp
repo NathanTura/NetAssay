@@ -32,6 +32,7 @@
 #include <QStatusBar>
 #include <QLineEdit>
 #include <QShortcut>
+#include <QTimer>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -196,6 +197,18 @@ void MainWindow::connectBackend()
     connect(net, &NetworkService::refreshed, m_dashboard,
             [this](const NetworkSnapshot &snapshot) { m_dashboard->applyNetwork(snapshot); });
     connect(net, &NetworkService::refreshFailed, m_dashboard, &DashboardPage::applyNetworkFailure);
+    // Live traffic while the overview is looked at. It starts after the first
+    // good result and pauses after a failure, so a stopped WSL is not hammered.
+    m_live = new QTimer(this);
+    connect(net, &NetworkService::refreshed, m_live, [this, net] {
+        m_dashboard->setTraffic(net->traffic().value(QStringLiteral("eth0")));
+        m_live->start(kLiveMs);
+    });
+    connect(net, &NetworkService::refreshFailed, m_live, &QTimer::stop);
+    connect(m_live, &QTimer::timeout, this, [this, net] {
+        if (m_dashboard->wantsLiveTraffic() && !net->isRefreshing())
+            net->refresh();
+    });
     ConnectionsService *sockets = m_backend->connections();
     connect(sockets, &ConnectionsService::refreshStarted, m_dashboard,
             [this] { m_dashboard->markRunning({DashboardPage::kListeningRow}); });

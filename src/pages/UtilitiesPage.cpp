@@ -3,6 +3,7 @@
 #include "app/PageRegistry.h"
 #include "models/DiffModel.h"
 #include "ui/Theme.h"
+#include "widgets/MonoLabel.h"
 #include "widgets/PageHeader.h"
 #include "widgets/TableStyle.h"
 
@@ -247,12 +248,10 @@ void UtilitiesPage::showSystemInfo(const SystemInfo &s)
         const int row = m_systemGrid->rowCount();
         auto *k = new QLabel(key);
         k->setObjectName(QStringLiteral("methodKey"));
-        auto *v = new QLabel(value);
+        auto *v = new MonoLabel;
+        v->setText(value);
         v->setObjectName(QStringLiteral("systemValue"));
         v->setProperty("key", key);
-        v->setFont(Theme::monoFont(13));
-        v->setContentsMargins(0, 2, 0, 0); // the monospaced face sits higher in its line
-        v->setMinimumHeight(v->fontMetrics().height() + 5);
         v->setWordWrap(true);
         v->setTextInteractionFlags(Qt::TextSelectableByMouse);
         m_systemGrid->addWidget(k, row, 0, Qt::AlignTop);

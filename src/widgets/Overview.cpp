@@ -2,6 +2,7 @@
 
 #include "ui/Theme.h"
 #include "widgets/StatusStamp.h"
+#include "widgets/TrafficGraph.h"
 
 #include <QGridLayout>
 #include <QKeyEvent>
@@ -55,6 +56,9 @@ public:
             s += QStringLiteral(", %1 ms, %2% loss").arg(m_data.latency.value.toString(), valueOr(m_data.loss));
         if (m_data.hops > 0)
             s += QStringLiteral(", %1 routers on the way").arg(m_data.hops);
+        if (!m_data.traffic.isEmpty())
+            s += QStringLiteral(", receiving %1, sending %2").arg(NetFormat::bitRate(m_data.traffic.last().rxBitsPerSecond),
+                                                                  NetFormat::bitRate(m_data.traffic.last().txBitsPerSecond));
         return s;
     }
 
@@ -146,6 +150,14 @@ protected:
         const qreal middle = (internet.x() - gateway.x()) * 0.55;
         name(gateway, gateway.x() - 7, middle, QStringLiteral("Gateway"), valueOr(m_data.gateway), known(m_data.gateway), left);
         name(dns, dns.x() - 7, middle, QStringLiteral("DNS resolver"), valueOr(m_data.dns), known(m_data.dns), left);
+        // Live traffic of eth0, under the way to the internet.
+        const double trafficLeft = dns.x() + 150;
+        if (r.right() - trafficLeft > 180) {
+            const QRectF graph(trafficLeft, y + 66, r.right() - trafficLeft, 44);
+            TrafficGraph::paint(p, graph, m_data.traffic);
+            text(p, {graph.left(), graph.bottom() + 6, 120, 18}, QStringLiteral("eth0 now"), Theme::uiFont(12), c.muted);
+            TrafficGraph::paintNow(p, {graph.left(), graph.bottom() + 6, graph.width(), 18}, m_data.traffic);
+        }
         name(internet, internet.x() - 150, 158, QStringLiteral("Internet"), m_data.target, true, Qt::AlignRight | Qt::AlignVCenter);
     }
 };

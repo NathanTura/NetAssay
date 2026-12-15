@@ -14,11 +14,12 @@ class QTableView;
 class QTimer;
 class RouteModel;
 class StatePanel;
+class InterfaceList;
 class StatusStamp;
 
 // Network information page (Phase 5): interfaces, addresses, link state,
 // counters and rates, default gateway, DNS and routes, all from
-// backend/network/interfaces.sh. Refreshes on demand and every 5 s while
+// backend/network/interfaces.sh. Refreshes on demand and every 2 s while
 // visible (optional). Keeps the last good data visible but marked STALE when
 // a refresh fails.
 class NetworkPage : public QWidget
@@ -45,10 +46,12 @@ public:
     QString dnsText() const;
     QString provenanceText() const;
     bool hasData() const { return m_snapshot.has_value(); }
-    QTableView *interfaceTable() const { return m_ifTable; }
+    InterfaceList *interfaceList() const { return m_list; }
+    QPushButton *detailsButton() const { return m_more; }
+    bool detailsShown() const;
 
-    static constexpr int kAutoRefreshMs = 5000;
-    // Below this page width: MAC and MTU columns hide, details use one column.
+    static constexpr int kAutoRefreshMs = 2000;
+    // Below this page width the details use one column.
     static constexpr int kNarrowBelowWidth = 1000;
     bool isNarrow() const { return m_narrow; }
 
@@ -80,7 +83,9 @@ private:
     StatePanel *m_state = nullptr;
     QWidget *m_body = nullptr;
     InterfaceModel *m_interfaces = nullptr;
-    QTableView *m_ifTable = nullptr;
+    InterfaceList *m_list = nullptr;
+    QPushButton *m_more = nullptr;
+    QWidget *m_details = nullptr;
     QLabel *m_detailTitle = nullptr;
     QGridLayout *m_detailGrid = nullptr;
     QLabel *m_gateway4 = nullptr;

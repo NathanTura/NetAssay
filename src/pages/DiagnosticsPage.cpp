@@ -3,6 +3,7 @@
 #include "app/PageRegistry.h"
 #include "core/InputValidator.h"
 #include "ui/Theme.h"
+#include "widgets/MonoLabel.h"
 #include "widgets/PageHeader.h"
 #include "widgets/TableStyle.h"
 #include "widgets/StatePanel.h"
@@ -83,11 +84,9 @@ void addFact(QGridLayout *grid, int row, int col, const QString &key, const QStr
 {
     auto *k = new QLabel(key, grid->parentWidget());
     k->setObjectName(QStringLiteral("methodKey"));
-    auto *v = new QLabel(value, grid->parentWidget());
+    auto *v = new MonoLabel(grid->parentWidget());
+    v->setText(value);
     v->setObjectName(QStringLiteral("methodValue"));
-    v->setFont(Theme::monoFont(13));
-    v->setContentsMargins(0, 2, 0, 0); // the monospaced face sits higher in its line
-    v->setMinimumHeight(v->fontMetrics().height() + 5);
     v->setTextInteractionFlags(Qt::TextSelectableByMouse);
     grid->addWidget(k, row, col * 2, Qt::AlignTop);
     grid->addWidget(v, row, col * 2 + 1, Qt::AlignTop);

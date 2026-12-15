@@ -2,6 +2,7 @@
 
 #include "core/Measurement.h"
 #include "services/MonitorService.h"
+#include "services/NetworkService.h"
 
 #include <QWidget>
 #include <optional>
@@ -16,6 +17,8 @@ struct OverviewData
     bool online = false; // the last ping was answered
     QString target;      // what the ping was sent to
     int hops = 0;        // routers seen by the last traceroute to the same target
+
+    QList<TrafficSample> traffic; // of eth0
 
     QList<HostStats> hosts;
 

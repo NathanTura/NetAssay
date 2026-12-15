@@ -5,6 +5,8 @@
 #include <QWidget>
 
 class PacketModel;
+class PacketTimeline;
+class QAction;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -37,8 +39,9 @@ public:
     QLineEdit *displayFilter() const { return m_displayFilter; }
     QLineEdit *captureFilter() const { return m_captureFilter; }
     QPushButton *captureButton() const { return m_capture; }
-    QPushButton *wiresharkButton() const { return m_wireshark; }
-    QPushButton *exportButton() const { return m_export; }
+    QPushButton *optionsButton() const { return m_options; }
+    PacketTimeline *timeline() const { return m_timeline; }
+    bool filterShown() const;
     PacketModel *model() const { return m_model; }
     QTableView *table() const { return m_table; }
     QTreeWidget *tree() const { return m_tree; }
@@ -70,8 +73,13 @@ private:
     QLineEdit *m_captureFilter = nullptr;
     QPushButton *m_capture = nullptr;
     QPushButton *m_open = nullptr;
-    QPushButton *m_export = nullptr;
-    QPushButton *m_wireshark = nullptr;
+    QPushButton *m_options = nullptr;
+    QWidget *m_optionRow = nullptr;
+    QWidget *m_filterRow = nullptr;
+    QPushButton *m_file = nullptr;
+    QAction *m_export = nullptr;
+    QAction *m_wireshark = nullptr;
+    PacketTimeline *m_timeline = nullptr;
     QLabel *m_fileLabel = nullptr;
     QLineEdit *m_displayFilter = nullptr;
     QPushButton *m_apply = nullptr;

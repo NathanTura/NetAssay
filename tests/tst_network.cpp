@@ -5,12 +5,14 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QTableView>
+#include <QPushButton>
 #include <QtTest>
 
 #include "models/InterfaceModel.h"
 #include "models/MeasurementRecordModel.h"
 #include "pages/DashboardPage.h"
 #include "pages/NetworkPage.h"
+#include "widgets/TrafficGraph.h"
 #include "services/NetworkService.h"
 #include "widgets/StatePanel.h"
 #include "widgets/StatusStamp.h"
@@ -239,18 +241,48 @@ private slots:
         QCOMPARE(page.snapshotStamp()->state(), MeasurementState::Failed);
     }
 
-    void narrowPageHidesMacAndMtu()
+    void interfacesAreDrawnAndDetailsOpenOnRequest()
     {
         NetworkPage page(nullptr);
         page.applySnapshot(recordedSnapshot(), okResult());
         page.resize(1200, 800);
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));
-        QVERIFY(!page.interfaceTable()->isColumnHidden(InterfaceModel::Mac));
+        InterfaceList *list = page.interfaceList();
+        QCOMPARE(list->count(), int(recordedSnapshot().interfaces.size()));
+        QVERIFY(list->description(list->current()).startsWith(QStringLiteral("eth0, up"))); // not loopback
+        QVERIFY(!page.detailsShown());
+        page.detailsButton()->click();
+        QVERIFY(page.detailsShown());
+        QSignalSpy changed(list, &InterfaceList::currentChanged);
+        QTest::mouseClick(list, Qt::LeftButton, {}, QPoint(40, 20));
+        QCOMPARE(list->current(), 0);
+        QCOMPARE(changed.count(), 1);
+        QTest::keyClick(list, Qt::Key_Down);
+        QCOMPARE(list->current(), 1);
         page.resize(650, 600);
         QTRY_VERIFY(page.isNarrow());
-        QVERIFY(page.interfaceTable()->isColumnHidden(InterfaceModel::Mac));
-        QVERIFY(page.interfaceTable()->isColumnHidden(InterfaceModel::Mtu));
+        page.grab();
+    }
+
+    void trafficHistoryHoldsOnlyFreshRates()
+    {
+        NetworkService service(nullptr);
+        NetworkSnapshot s = recordedSnapshot();
+        service.remember(s); // the first reading has no rate
+        QVERIFY(service.traffic().isEmpty());
+        for (NetInterface &i : s.interfaces) {
+            i.rxBitsPerSecond = 8000;
+            i.txBitsPerSecond = 4000;
+        }
+        s.rateIntervalSeconds = 2;
+        for (int i = 0; i < NetworkService::kHistory + 5; ++i)
+            service.remember(s);
+        QCOMPARE(service.traffic().value(QStringLiteral("eth0")).size(), NetworkService::kHistory);
+        QCOMPARE(TrafficGraph::scaleFor(service.traffic().value(QStringLiteral("eth0"))), 10000.0);
+        s.rateIntervalSeconds = 120; // after a pause: an average over two minutes is not "now"
+        service.remember(s);
+        QVERIFY(service.traffic().isEmpty());
     }
 
     // ---- Dashboard rows 01-03 -----------------------------------------------------

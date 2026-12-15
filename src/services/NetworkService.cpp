@@ -194,6 +194,23 @@ NetworkService::NetworkService(WslRunner *runner, QObject *parent)
 {
 }
 
+void NetworkService::remember(const NetworkSnapshot &snapshot)
+{
+    // After a pause the average over the whole gap is no live rate: start again.
+    if (!snapshot.rateIntervalSeconds || *snapshot.rateIntervalSeconds > kMaxGapSeconds) {
+        m_traffic.clear();
+        return;
+    }
+    for (const NetInterface &i : snapshot.interfaces) {
+        if (!i.rxBitsPerSecond || !i.txBitsPerSecond)
+            continue;
+        QList<TrafficSample> &list = m_traffic[i.name];
+        list << TrafficSample{snapshot.collectedAt, *i.rxBitsPerSecond, *i.txBitsPerSecond};
+        if (list.size() > kHistory)
+            list.removeFirst();
+    }
+}
+
 void NetworkService::refresh()
 {
     if (m_refreshing)
@@ -217,6 +234,7 @@ void NetworkService::refresh()
         }
         if (m_last)
             computeRates(*snapshot, *m_last);
+        remember(*snapshot);
         m_last = snapshot;
         emit refreshed(*snapshot, result);
     });

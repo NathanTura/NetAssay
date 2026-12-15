@@ -19,6 +19,7 @@ class UtilitiesPage;
 class NetworkPage;
 class Rail;
 class QStackedWidget;
+class QTimer;
 struct EnvironmentInfo;
 struct ScriptResult;
 
@@ -84,4 +85,6 @@ private:
     void runDashboardPing();
     BackendContext *m_backend = nullptr;
     bool m_firstValuesRequested = false;
+    QTimer *m_live = nullptr;
+    static constexpr int kLiveMs = 2000;
 };

@@ -13,6 +13,9 @@
 
 #include "models/PacketModel.h"
 #include "pages/PacketPage.h"
+#include "widgets/PacketTimeline.h"
+
+#include <QLineEdit>
 #include "services/PacketService.h"
 #include "widgets/StatePanel.h"
 
@@ -127,6 +130,28 @@ private slots:
         list.truncated = true;
         page.showPackets(list);
         QVERIFY(page.statusText().contains(QStringLiteral("first 4 matching")));
+    }
+
+    void controlsAppearWhenTheyAreNeeded()
+    {
+        PacketPage page(nullptr);
+        page.resize(1000, 700);
+        page.show();
+        QVERIFY(!page.filterShown()); // no file: nothing to filter
+        QVERIFY(!page.captureFilter()->isVisible());
+        page.optionsButton()->click();
+        QVERIFY(page.captureFilter()->isVisible());
+        const PacketList list = packets();
+        page.showPackets(list);
+        QVERIFY(page.filterShown());
+        int sum = 0;
+        for (const int n : page.timeline()->bars())
+            sum += n;
+        QCOMPARE(sum, int(list.packets.size())); // every packet is in exactly one bar
+        QTest::mouseClick(page.timeline(), Qt::LeftButton, {}, QPoint(page.timeline()->width() - 2, 20));
+        QVERIFY(page.table()->currentIndex().row() > 0);
+        page.timeline()->setPackets({list.packets.first()});
+        QVERIFY(page.timeline()->isHidden());
     }
 
     void wrongFilterKeepsTheListAndShowsTsharksMessage()

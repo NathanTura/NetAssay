@@ -3,6 +3,7 @@
 #include "core/WslRunner.h"
 
 #include <QDateTime>
+#include <QHash>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -54,6 +55,14 @@ struct NetInterface
     // Filled by computeRates() from two real samples; empty until then.
     std::optional<double> rxBitsPerSecond;
     std::optional<double> txBitsPerSecond;
+};
+
+// The average rate between two counter readings.
+struct TrafficSample
+{
+    QDateTime time;
+    double rxBitsPerSecond = 0;
+    double txBitsPerSecond = 0;
 };
 
 struct Route
@@ -116,7 +125,14 @@ public:
     bool isRefreshing() const { return m_refreshing; }
     const std::optional<NetworkSnapshot> &last() const { return m_last; }
 
+    // Rates of each interface since the app was started, oldest first.
+    const QHash<QString, QList<TrafficSample>> &traffic() const { return m_traffic; }
+    // Adds the rates of a snapshot (public for tests).
+    void remember(const NetworkSnapshot &snapshot);
+
     static constexpr int kTimeoutMs = 20000;
+    static constexpr int kHistory = 60;       // samples kept per interface
+    static constexpr int kMaxGapSeconds = 15; // older neighbours say nothing about "now"
 
 signals:
     void refreshStarted();
@@ -127,4 +143,5 @@ private:
     WslRunner *m_runner;
     bool m_refreshing = false;
     std::optional<NetworkSnapshot> m_last;
+    QHash<QString, QList<TrafficSample>> m_traffic;
 };

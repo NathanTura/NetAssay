@@ -3,6 +3,7 @@
 #include "app/PageRegistry.h"
 #include "ui/Theme.h"
 #include "widgets/PageHeader.h"
+#include "widgets/ReadingWidth.h"
 #include "widgets/SpeedDial.h"
 #include "widgets/TableStyle.h"
 #include "widgets/StatePanel.h"
@@ -209,8 +210,7 @@ SpeedTestPage::SpeedTestPage(SpeedTestService *service, QWidget *parent)
                           "It uses one connection, so a very fast line can measure below its full speed. Other "
                           "programs and devices on the same connection lower the result. The traffic goes from Ubuntu "
                           "through Windows, and the result describes the path to this one server at this moment."));
-    how->setMaximumWidth(820);
-    b->addWidget(how);
+    addWithReadingWidth(b, how);
     b->addStretch(1);
 
     connect(m_limit, &QSpinBox::valueChanged, this, &SpeedTestPage::updateDataNote);

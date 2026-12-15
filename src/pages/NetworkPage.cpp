@@ -3,7 +3,10 @@
 #include "app/PageRegistry.h"
 #include "models/InterfaceModel.h"
 #include "ui/Theme.h"
+#include "widgets/MonoLabel.h"
 #include "widgets/PageHeader.h"
+#include "widgets/ReadingWidth.h"
+#include "widgets/TrafficGraph.h"
 #include "widgets/TableStyle.h"
 #include "widgets/StatePanel.h"
 #include "widgets/StatusStamp.h"
@@ -42,15 +45,10 @@ QLabel *keyLabel(const QString &text, QWidget *parent)
 
 QLabel *valueLabel(QWidget *parent, bool mono = true)
 {
-    auto *l = new QLabel(parent);
+    QLabel *l = mono ? new MonoLabel(parent) : new QLabel(parent);
     l->setObjectName(QStringLiteral("methodValue"));
     l->setTextInteractionFlags(Qt::TextSelectableByMouse);
     l->setWordWrap(true);
-    if (mono) {
-        l->setFont(Theme::monoFont(13));
-        l->setContentsMargins(0, 2, 0, 0); // the monospaced face sits higher in its line
-        l->setMinimumHeight(l->fontMetrics().height() + 5);
-    }
     return l;
 }
 
@@ -98,7 +96,7 @@ NetworkPage::NetworkPage(NetworkService *service, QWidget *parent)
     auto *tl = new QHBoxLayout(toolbar);
     tl->setContentsMargins(32, 12, 32, 4);
     tl->setSpacing(14);
-    m_auto = new QCheckBox(QStringLiteral("Refresh every 5 s while this page is open"), toolbar);
+    m_auto = new QCheckBox(QStringLiteral("Live, every 2 seconds"), toolbar);
     m_auto->setObjectName(QStringLiteral("autoRefresh"));
     m_auto->setChecked(true);
     tl->addWidget(m_auto);
@@ -133,28 +131,11 @@ NetworkPage::NetworkPage(NetworkService *service, QWidget *parent)
     b->setContentsMargins(0, 0, 0, 0);
     b->setSpacing(0);
 
-    // Interfaces.
-    b->addWidget(caption(QStringLiteral("Interfaces"), m_body));
-    b->addSpacing(10);
+    // Interfaces, drawn with their live traffic.
     m_interfaces = new InterfaceModel(this);
-    m_ifTable = makeTable(m_interfaces, m_body, QStringLiteral("Network interfaces"));
-    // IPv4 takes the spare width (and elides, full list in the tooltip).
-    m_ifTable->horizontalHeader()->setStretchLastSection(false);
-    m_ifTable->horizontalHeader()->setSectionResizeMode(InterfaceModel::Ipv4, QHeaderView::Stretch);
-    b->addWidget(m_ifTable);
-    b->addSpacing(18);
-
-    // Selected interface details.
-    m_detailTitle = caption(QString(), m_body);
-    b->addWidget(m_detailTitle);
-    b->addSpacing(8);
-    auto *detail = new QWidget(m_body);
-    m_detailGrid = new QGridLayout(detail);
-    m_detailGrid->setContentsMargins(0, 0, 0, 0);
-    m_detailGrid->setHorizontalSpacing(16);
-    m_detailGrid->setVerticalSpacing(5);
-    b->addWidget(detail);
-    b->addSpacing(22);
+    m_list = new InterfaceList(m_body);
+    b->addWidget(m_list);
+    b->addSpacing(20);
 
     // Gateway and DNS.
     b->addWidget(caption(QStringLiteral("Gateway and DNS"), m_body));
@@ -182,19 +163,38 @@ NetworkPage::NetworkPage(NetworkService *service, QWidget *parent)
     m_note = new QLabel(m_body);
     m_note->setObjectName(QStringLiteral("methodText"));
     m_note->setWordWrap(true);
-    m_note->setMaximumWidth(820);
-    b->addWidget(m_note);
+    addWithReadingWidth(b, m_note);
     b->addSpacing(22);
 
-    // Routes.
-    b->addWidget(caption(QStringLiteral("Routes"), m_body));
-    b->addSpacing(10);
+    // Everything else, on request.
+    m_more = new QPushButton(QStringLiteral("Show all details"), m_body);
+    m_more->setProperty("variant", QStringLiteral("secondary"));
+    m_more->setCheckable(true);
+    b->addWidget(m_more, 0, Qt::AlignLeft);
+    m_details = new QWidget(m_body);
+    auto *d = new QVBoxLayout(m_details);
+    d->setContentsMargins(0, 20, 0, 0);
+    d->setSpacing(0);
+    m_detailTitle = caption(QString(), m_details);
+    d->addWidget(m_detailTitle);
+    d->addSpacing(8);
+    auto *detail = new QWidget(m_details);
+    m_detailGrid = new QGridLayout(detail);
+    m_detailGrid->setContentsMargins(0, 0, 0, 0);
+    m_detailGrid->setHorizontalSpacing(16);
+    m_detailGrid->setVerticalSpacing(5);
+    d->addWidget(detail);
+    d->addSpacing(22);
+    d->addWidget(caption(QStringLiteral("Routes"), m_details));
+    d->addSpacing(8);
     m_routes = new RouteModel(this);
-    m_routeTable = makeTable(m_routes, m_body, QStringLiteral("Routing table"));
+    m_routeTable = makeTable(m_routes, m_details, QStringLiteral("Routing table"));
     m_routeTable->setSelectionMode(QAbstractItemView::NoSelection);
     m_routeTable->setFocusPolicy(Qt::NoFocus);
-    b->addWidget(m_routeTable);
-    b->addSpacing(16);
+    d->addWidget(m_routeTable);
+    m_details->hide();
+    b->addWidget(m_details);
+    b->addSpacing(14);
 
     m_provenance = new QLabel(m_body);
     m_provenance->setObjectName(QStringLiteral("recordFoot"));
@@ -205,11 +205,11 @@ NetworkPage::NetworkPage(NetworkService *service, QWidget *parent)
     body->addStretch(1);
     m_body->hide();
 
-    connect(m_ifTable->selectionModel(), &QItemSelectionModel::currentRowChanged, this,
-            [this](const QModelIndex &current) {
-                if (current.isValid())
-                    showInterfaceDetails(current.row());
-            });
+    connect(m_list, &InterfaceList::currentChanged, this, &NetworkPage::showInterfaceDetails);
+    connect(m_more, &QPushButton::toggled, this, [this](bool on) {
+        m_details->setVisible(on);
+        m_more->setText(on ? QStringLiteral("Hide details") : QStringLiteral("Show all details"));
+    });
 
     m_timer = new QTimer(this);
     m_timer->setInterval(kAutoRefreshMs);
@@ -258,10 +258,8 @@ void NetworkPage::resizeEvent(QResizeEvent *event)
     if (narrow == m_narrow)
         return;
     m_narrow = narrow;
-    m_ifTable->setColumnHidden(InterfaceModel::Mac, narrow);
-    m_ifTable->setColumnHidden(InterfaceModel::Mtu, narrow);
-    if (m_ifTable->currentIndex().isValid())
-        showInterfaceDetails(m_ifTable->currentIndex().row());
+    if (m_list->current() >= 0)
+        showInterfaceDetails(m_list->current());
 }
 
 void NetworkPage::hideEvent(QHideEvent *event)
@@ -272,8 +270,8 @@ void NetworkPage::hideEvent(QHideEvent *event)
 
 void NetworkPage::showRefreshing()
 {
-    m_refresh->setEnabled(false);
-    if (!m_snapshot) {
+    if (!m_snapshot) { // later readings come every two seconds: nothing may flicker
+        m_refresh->setEnabled(false);
         m_state->setKind(StatePanel::Kind::Loading);
         m_state->setTitle(QStringLiteral("Reading network configuration…"));
         m_state->setBody(QStringLiteral("Running backend/network/interfaces.sh inside Ubuntu."));
@@ -294,21 +292,13 @@ void NetworkPage::applySnapshot(const NetworkSnapshot &snapshot, const ScriptRes
 {
     m_snapshot = snapshot;
     m_refresh->setEnabled(m_service != nullptr);
-    m_state->hide();
-    m_body->show();
 
-    const int previousRow = m_ifTable->currentIndex().isValid() ? m_ifTable->currentIndex().row() : 0;
     m_interfaces->setSnapshot(snapshot);
-    fitTable(m_ifTable, m_interfaces->rowCount());
     m_routes->setRoutes(snapshot.routes);
     fitTable(m_routeTable, m_routes->rowCount());
-    if (m_interfaces->rowCount() > 0) {
-        const int row = qBound(0, previousRow, m_interfaces->rowCount() - 1);
-        if (m_ifTable->currentIndex().row() != row)
-            m_ifTable->selectRow(row);
-        else
-            showInterfaceDetails(row);
-    }
+    m_list->setInterfaces(snapshot.interfaces, m_service ? m_service->traffic() : QHash<QString, QList<TrafficSample>>());
+    if (m_list->current() >= 0)
+        showInterfaceDetails(m_list->current());
 
     // Gateway and DNS.
     m_gateway4->setText(snapshot.gateway4.isEmpty()
@@ -346,6 +336,13 @@ void NetworkPage::applySnapshot(const NetworkSnapshot &snapshot, const ScriptRes
     if (snapshot.rateIntervalSeconds)
         foot += QStringLiteral(" · rates from two samples %1 s apart").arg(*snapshot.rateIntervalSeconds, 0, 'f', 1);
     m_provenance->setText(foot);
+
+    if (m_body->isHidden()) {
+        // Shown only when it is complete, so it is laid out once with its real heights.
+        m_state->hide();
+        m_body->layout()->invalidate();
+        m_body->show();
+    }
 }
 
 void NetworkPage::applyFailure(const ScriptResult &result)
@@ -484,6 +481,11 @@ void NetworkPage::fitTable(QTableView *table, int rows)
     table->setFixedHeight(table->horizontalHeader()->sizeHint().height() + qMax(rows, 1) * kRowHeight
                           + 2 * table->frameWidth()
                           + (table->horizontalScrollBar()->isVisible() ? table->horizontalScrollBar()->height() : 0));
+}
+
+bool NetworkPage::detailsShown() const
+{
+    return !m_details->isHidden();
 }
 
 QString NetworkPage::statusText() const
