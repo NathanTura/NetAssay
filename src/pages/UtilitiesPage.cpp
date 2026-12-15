@@ -251,7 +251,8 @@ void UtilitiesPage::showSystemInfo(const SystemInfo &s)
         v->setObjectName(QStringLiteral("systemValue"));
         v->setProperty("key", key);
         v->setFont(Theme::monoFont(13));
-        v->setProperty("mono", true);
+        v->setContentsMargins(0, 2, 0, 0); // the monospaced face sits higher in its line
+        v->setMinimumHeight(v->fontMetrics().height() + 5);
         v->setWordWrap(true);
         v->setTextInteractionFlags(Qt::TextSelectableByMouse);
         m_systemGrid->addWidget(k, row, 0, Qt::AlignTop);

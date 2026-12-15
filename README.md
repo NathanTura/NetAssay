@@ -6,7 +6,7 @@ A network utility manager for Windows 11, written in C++ with Qt 6. The measurin
 
 | Page | What it does | Tools |
 |---|---|---|
-| Dashboard | Ten key measurements with value, command, time and status | all of the below |
+| Dashboard | Graphical overview of the connection, and ten key measurements with value, command, time and status | all of the below |
 | Network | Interfaces, addresses, gateway, DNS, routes, traffic counters | `ip`, `/etc/resolv.conf` |
 | Connections | Listening ports and active sockets, with filter and search | `ss` |
 | Host monitor | Watches a list of hosts: online state, latency, availability | `ping` |

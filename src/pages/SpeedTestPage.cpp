@@ -3,6 +3,7 @@
 #include "app/PageRegistry.h"
 #include "ui/Theme.h"
 #include "widgets/PageHeader.h"
+#include "widgets/SpeedDial.h"
 #include "widgets/TableStyle.h"
 #include "widgets/StatePanel.h"
 #include "widgets/StatusStamp.h"
@@ -12,10 +13,10 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
-#include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSpinBox>
+#include <QStyle>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -32,6 +33,15 @@ QString mb(qint64 bytes)
 QString mbps(double v)
 {
     return QStringLiteral("%1 Mbps").arg(v, 0, 'f', v < 10 ? 2 : 1);
+}
+
+enum class Look { Measured, Nothing, Failed };
+void setValue(QLabel *value, const QString &text, Look look = Look::Measured)
+{
+    value->setText(text);
+    value->setProperty("look", look == Look::Measured ? QVariant() : QVariant(look == Look::Failed ? QStringLiteral("failed") : QStringLiteral("nothing")));
+    value->style()->unpolish(value);
+    value->style()->polish(value);
 }
 
 QLabel *label(const char *objectName, QWidget *parent, const QString &text = {}, bool wrap = true)
@@ -56,7 +66,6 @@ SpeedTestPage::SpeedTestPage(SpeedTestService *service, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     auto *header = new PageHeader(info.title, info.description, this);
-    m_run = header->addAction(QStringLiteral("Run test"), QStringLiteral("Run backend/speedtest/speedtest.sh"));
     layout->addWidget(header);
 
     auto *scroll = new QScrollArea(this);
@@ -70,9 +79,71 @@ SpeedTestPage::SpeedTestPage(SpeedTestService *service, QWidget *parent)
     b->setContentsMargins(32, 18, 32, 28);
     b->setSpacing(0);
 
+    // The dial: start, live speed, stop.
+    m_run = new SpeedDial(contents);
+    b->addWidget(m_run, 0, Qt::AlignHCenter);
+    b->addSpacing(8);
+    m_progressLabel = label("methodText", contents);
+    m_progressLabel->setAlignment(Qt::AlignCenter);
+    b->addWidget(m_progressLabel);
+    b->addSpacing(18);
+
+    m_state = new StatePanel(StatePanel::Kind::Empty, contents);
+    m_state->setTitle(QStringLiteral("Not tested"));
+    m_state->setBody(QStringLiteral("Press Go. A test only runs when you ask, because it uses internet data."));
+    m_state->hide(); // the dial says it; shown for errors
+    b->addWidget(m_state, 0, Qt::AlignHCenter);
+
+    // Results, side by side.
+    m_result = new QWidget(contents);
+    m_result->setMaximumWidth(760);
+    auto *rl = new QVBoxLayout(m_result);
+    rl->setContentsMargins(0, 0, 0, 0);
+    rl->setSpacing(10);
+    auto *columns = new QHBoxLayout;
+    columns->setSpacing(24);
+    const auto addColumn = [&](const QString &name, QLabel *&value, QLabel *&detail) {
+        auto *column = new QVBoxLayout;
+        column->setSpacing(2);
+        auto *key = label("methodKey", m_result, name, false);
+        value = label("speedValue", m_result, {}, false);
+        value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        detail = label("sectionNote", m_result);
+        for (QLabel *l : {key, value, detail}) {
+            l->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+            column->addWidget(l);
+        }
+        column->addStretch(1);
+        columns->addLayout(column, 1);
+    };
+    addColumn(QStringLiteral("Download"), m_down, m_downDetail);
+    addColumn(QStringLiteral("Upload"), m_up, m_upDetail);
+    addColumn(QStringLiteral("Latency"), m_latency, m_latencyDetail);
+    rl->addLayout(columns);
+    auto *statusRow = new QHBoxLayout;
+    statusRow->setSpacing(10);
+    m_stamp = new StatusStamp(MeasurementState::NotTested, m_result);
+    m_resultTitle = label("sectionNote", m_result, {}, false);
+    statusRow->addStretch(1);
+    statusRow->addWidget(m_stamp);
+    statusRow->addWidget(m_resultTitle);
+    statusRow->addStretch(1);
+    rl->addSpacing(4);
+    rl->addLayout(statusRow);
+    m_provenance = label("recordFoot", m_result);
+    m_provenance->setAlignment(Qt::AlignCenter);
+    rl->addWidget(m_provenance);
+    auto *resultRow = new QHBoxLayout;
+    resultRow->addStretch(1);
+    resultRow->addWidget(m_result, 20);
+    resultRow->addStretch(1);
+    b->addLayout(resultRow);
+    b->addSpacing(20);
+
     // Options and what they cost.
     auto *options = new QHBoxLayout;
     options->setSpacing(10);
+    options->addStretch(1);
     options->addWidget(label("methodKey", contents, QStringLiteral("Data limit each way"), false));
     m_limit = new QSpinBox(contents);
     m_limit->setRange(SpeedTestService::kMinMb, SpeedTestService::kMaxMb);
@@ -92,61 +163,10 @@ SpeedTestPage::SpeedTestPage(SpeedTestService *service, QWidget *parent)
     b->addLayout(options);
     b->addSpacing(8);
     m_dataNote = label("sectionNote", contents);
+    m_dataNote->setAlignment(Qt::AlignCenter);
     b->addWidget(m_dataNote);
-    b->addSpacing(18);
-
-    // Progress while running.
-    m_progressBox = new QWidget(contents);
-    auto *pl = new QVBoxLayout(m_progressBox);
-    pl->setContentsMargins(0, 0, 0, 18);
-    pl->setSpacing(8);
-    m_progressLabel = label("methodTitle", m_progressBox);
-    m_bar = new QProgressBar(m_progressBox);
-    m_bar->setTextVisible(false);
-    m_bar->setAccessibleName(QStringLiteral("Transfer progress"));
-    pl->addWidget(m_progressLabel);
-    pl->addWidget(m_bar);
-    m_progressBox->hide();
-    b->addWidget(m_progressBox);
-
-    m_state = new StatePanel(StatePanel::Kind::Empty, contents);
-    m_state->setTitle(QStringLiteral("Not tested"));
-    m_state->setBody(QStringLiteral("Press Run test. It only runs when you ask, because it uses internet data."));
-    b->addWidget(m_state);
-
-    // Latest result.
-    m_result = new QWidget(contents);
-    auto *rl = new QVBoxLayout(m_result);
-    rl->setContentsMargins(0, 0, 0, 0);
-    rl->setSpacing(12);
-    auto *titleRow = new QHBoxLayout;
-    titleRow->setSpacing(12);
-    m_stamp = new StatusStamp(MeasurementState::NotTested, m_result);
-    m_resultTitle = label("methodTitle", m_result);
-    titleRow->addWidget(m_stamp);
-    titleRow->addWidget(m_resultTitle, 1);
-    rl->addLayout(titleRow);
-    auto *grid = new QGridLayout;
-    grid->setHorizontalSpacing(18);
-    grid->setVerticalSpacing(8);
-    grid->setColumnStretch(2, 1);
-    auto addRow = [&](int row, const QString &name, QLabel *&value, QLabel *&detail) {
-        value = label("methodTitle", m_result, {}, false);
-        value->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        detail = label("methodText", m_result);
-        grid->addWidget(label("methodKey", m_result, name, false), row, 0, Qt::AlignVCenter);
-        grid->addWidget(value, row, 1, Qt::AlignVCenter);
-        grid->addWidget(detail, row, 2, Qt::AlignVCenter);
-    };
-    addRow(0, QStringLiteral("Download"), m_down, m_downDetail);
-    addRow(1, QStringLiteral("Upload"), m_up, m_upDetail);
-    addRow(2, QStringLiteral("Latency"), m_latency, m_latencyDetail);
-    rl->addLayout(grid);
-    m_provenance = label("recordFoot", m_result);
-    rl->addWidget(m_provenance);
-    m_result->hide();
-    b->addWidget(m_result);
-    b->addSpacing(22);
+    b->addSpacing(26);
+    showNothing();
 
     // History.
     auto *historyRow = new QHBoxLayout;
@@ -207,7 +227,7 @@ SpeedTestPage::SpeedTestPage(SpeedTestService *service, QWidget *parent)
         return;
     }
 
-    connect(m_run, &QPushButton::clicked, this, [this] {
+    connect(m_run, &QAbstractButton::clicked, this, [this] {
         if (m_service->isRunning())
             m_service->stop();
         else
@@ -215,12 +235,21 @@ SpeedTestPage::SpeedTestPage(SpeedTestService *service, QWidget *parent)
     });
     connect(m_service, &SpeedTestService::started, this, [this] {
         setRunning(true);
-        m_progressLabel->setText(QStringLiteral("Measuring latency…"));
-        m_bar->setRange(0, 0); // no byte count yet: indeterminate, not an invented percentage
+        m_progressLabel->setText(QStringLiteral("Measuring latency\u2026"));
     });
     connect(m_service, &SpeedTestService::latencyMeasured, this, [this](double ms) {
-        m_progressLabel->setText(
-            QStringLiteral("Latency %1 ms. Estimating the download speed…").arg(ms, 0, 'f', 1));
+        setValue(m_latency, QStringLiteral("%1 ms").arg(ms, 0, 'f', 1));
+        m_run->setMode(SpeedDial::Mode::Working, QStringLiteral("Download"));
+        m_progressLabel->setText(QStringLiteral("Estimating the download speed\u2026"));
+    });
+    connect(m_service, &SpeedTestService::transferMeasured, this, [this](const QString &phase, const SpeedTransfer &t) {
+        if (phase == QLatin1String("download")) {
+            setValue(m_down, mbps(t.mbps));
+            m_run->setMode(SpeedDial::Mode::Working, QStringLiteral("Upload"));
+            m_progressLabel->setText(QStringLiteral("Estimating the upload speed\u2026"));
+        } else {
+            setValue(m_up, mbps(t.mbps));
+        }
     });
     connect(m_service, &SpeedTestService::progress, this, &SpeedTestPage::showProgress);
     connect(m_service, &SpeedTestService::finished, this, &SpeedTestPage::showResult);
@@ -240,14 +269,34 @@ SpeedTestPage::SpeedTestPage(SpeedTestService *service, QWidget *parent)
 
 void SpeedTestPage::setRunning(bool running)
 {
-    m_run->setText(running ? QStringLiteral("Stop") : QStringLiteral("Run test"));
     m_limit->setEnabled(!running);
     m_seconds->setEnabled(!running);
-    m_progressBox->setVisible(running);
-    if (running) {
-        m_state->hide();
-        m_result->hide();
+    m_samples.clear();
+    if (!running) {
+        m_run->setMode(SpeedDial::Mode::Ready);
+        m_progressLabel->setText(QStringLiteral("From Ubuntu in WSL to speed.cloudflare.com, over one connection"));
+        return;
     }
+    m_state->hide();
+    m_result->show();
+    m_run->setMode(SpeedDial::Mode::Working, QStringLiteral("Latency"));
+    for (QLabel *value : {m_down, m_up, m_latency})
+        setValue(value, QStringLiteral("\u2013"), Look::Nothing); // filled in as each part is done
+    for (QLabel *detail : {m_downDetail, m_upDetail, m_latencyDetail, m_provenance})
+        detail->clear();
+    m_stamp->setState(MeasurementState::Pending);
+    m_resultTitle->clear();
+}
+
+void SpeedTestPage::showNothing()
+{
+    for (QLabel *value : {m_down, m_up, m_latency})
+        setValue(value, QStringLiteral("Not tested"), Look::Nothing);
+    for (QLabel *detail : {m_downDetail, m_upDetail, m_latencyDetail, m_provenance})
+        detail->clear();
+    m_stamp->setState(MeasurementState::NotTested);
+    m_resultTitle->clear();
+    m_progressLabel->setText(QStringLiteral("From Ubuntu in WSL to speed.cloudflare.com, over one connection"));
 }
 
 void SpeedTestPage::updateDataNote()
@@ -261,8 +310,16 @@ void SpeedTestPage::updateDataNote()
 void SpeedTestPage::showProgress(const SpeedProgress &p)
 {
     const bool down = p.phase == QLatin1String("download");
-    m_bar->setRange(0, 1000);
-    m_bar->setValue(p.plannedBytes > 0 ? int(1000.0 * p.bytes / p.plannedBytes) : 0);
+    // The speed of the last 1.5 seconds, from bytes really moved.
+    if (!m_samples.isEmpty() && (p.bytes < m_samples.last().first || p.elapsedMs < m_samples.last().second))
+        m_samples.clear(); // the other direction has begun
+    m_samples << std::pair{p.bytes, p.elapsedMs};
+    while (m_samples.size() > 2 && p.elapsedMs - m_samples.at(1).second >= 1500)
+        m_samples.removeFirst();
+    const auto [bytes, ms] = m_samples.size() > 1 ? m_samples.first() : std::pair<qint64, qint64>{0, 0};
+    m_run->setMode(SpeedDial::Mode::Transfer, down ? QStringLiteral("Download") : QStringLiteral("Upload"));
+    if (p.elapsedMs > ms)
+        m_run->setSpeed((p.bytes - bytes) * 8.0 / (p.elapsedMs - ms) / 1000.0);
     m_progressLabel->setText(QStringLiteral("%1: %2 of %3")
                                  .arg(down ? QStringLiteral("Downloading") : QStringLiteral("Uploading"),
                                       mb(p.bytes), mb(p.plannedBytes)));
@@ -281,11 +338,11 @@ void SpeedTestPage::showResult(const SpeedTestResult &r)
     auto show = [&r](const std::optional<SpeedTransfer> &t, const QString &phase, QLabel *value, QLabel *detail) {
         if (!t) {
             const QString why = r.errorFor(phase);
-            value->setText(QStringLiteral("Failed"));
+            setValue(value, QStringLiteral("Failed"), Look::Failed);
             detail->setText(why.isEmpty() ? QStringLiteral("No figure was measured.") : why);
             return;
         }
-        value->setText(mbps(t->mbps));
+        setValue(value, mbps(t->mbps));
         detail->setText(QStringLiteral("%1 in %2 s%3")
                             .arg(mb(t->bytes))
                             .arg(t->seconds, 0, 'f', 2)
@@ -296,8 +353,10 @@ void SpeedTestPage::showResult(const SpeedTestResult &r)
     };
     show(r.download, QStringLiteral("download"), m_down, m_downDetail);
     show(r.upload, QStringLiteral("upload"), m_up, m_upDetail);
-    m_latency->setText(r.latencyMs ? QStringLiteral("%1 ms").arg(*r.latencyMs, 0, 'f', 1)
-                                   : QStringLiteral("Unavailable"));
+    if (r.latencyMs)
+        setValue(m_latency, QStringLiteral("%1 ms").arg(*r.latencyMs, 0, 'f', 1));
+    else
+        setValue(m_latency, QStringLiteral("Unavailable"), Look::Nothing);
     m_latencyDetail->setText(QStringLiteral("to %1").arg(r.serverText()));
     m_provenance->setText(QStringLiteral("Server %1 at %2 · measured with curl · test took %3 s · used %4")
                               .arg(r.serverText(), r.serverIp)
@@ -308,6 +367,7 @@ void SpeedTestPage::showResult(const SpeedTestResult &r)
 void SpeedTestPage::showFailure(const ScriptResult &result)
 {
     setRunning(false);
+    showNothing();
     m_result->hide();
     m_state->show();
     const bool stopped = result.outcome == ScriptResult::Outcome::Cancelled;

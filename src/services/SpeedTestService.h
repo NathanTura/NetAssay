@@ -73,6 +73,7 @@ signals:
     void started();
     void latencyMeasured(double medianMs);
     void progress(const SpeedProgress &progress);
+    void transferMeasured(const QString &phase, const SpeedTransfer &transfer); // one direction is done
     void finished(const SpeedTestResult &result);
     void failed(const ScriptResult &result); // includes Cancelled
     void historyChanged();

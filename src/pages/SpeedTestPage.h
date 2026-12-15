@@ -5,11 +5,11 @@
 #include <QWidget>
 
 class QLabel;
-class QProgressBar;
 class QPushButton;
 class QSpinBox;
 class QTableWidget;
 class StatePanel;
+class SpeedDial;
 class StatusStamp;
 
 // Speed test (Phase 9): download, upload and latency from
@@ -25,7 +25,7 @@ public:
     void showResult(const SpeedTestResult &result);
     void showFailure(const ScriptResult &result);
 
-    QPushButton *runButton() const { return m_run; }
+    SpeedDial *runButton() const { return m_run; }
     QSpinBox *limitBox() const { return m_limit; }
     QTableWidget *historyTable() const { return m_history; }
     StatePanel *statePanel() const { return m_state; }
@@ -40,16 +40,16 @@ public:
 private:
     void setRunning(bool running);
     void updateDataNote();
+    void showNothing(); // "Not tested" in all three places
     void rebuildHistory();
 
     SpeedTestService *m_service;
-    QPushButton *m_run = nullptr;
+    SpeedDial *m_run = nullptr;
+    QList<std::pair<qint64, qint64>> m_samples; // bytes and time, for the live speed
     QSpinBox *m_limit = nullptr;
     QSpinBox *m_seconds = nullptr;
     QLabel *m_dataNote = nullptr;
-    QWidget *m_progressBox = nullptr;
     QLabel *m_progressLabel = nullptr;
-    QProgressBar *m_bar = nullptr;
     StatePanel *m_state = nullptr;
     QWidget *m_result = nullptr;
     StatusStamp *m_stamp = nullptr;

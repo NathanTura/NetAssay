@@ -86,7 +86,8 @@ void addFact(QGridLayout *grid, int row, int col, const QString &key, const QStr
     auto *v = new QLabel(value, grid->parentWidget());
     v->setObjectName(QStringLiteral("methodValue"));
     v->setFont(Theme::monoFont(13));
-    v->setProperty("mono", true);
+    v->setContentsMargins(0, 2, 0, 0); // the monospaced face sits higher in its line
+    v->setMinimumHeight(v->fontMetrics().height() + 5);
     v->setTextInteractionFlags(Qt::TextSelectableByMouse);
     grid->addWidget(k, row, col * 2, Qt::AlignTop);
     grid->addWidget(v, row, col * 2 + 1, Qt::AlignTop);

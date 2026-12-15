@@ -17,6 +17,9 @@ class MethodPanel;
 class PageHeader;
 class QLabel;
 class QSplitter;
+class QTabWidget;
+class Overview;
+class SessionRecord;
 class QVariantAnimation;
 class QScrollArea;
 class QTableView;
@@ -41,6 +44,13 @@ public:
 
     // The state of the connection in one sentence, from rows 04-06.
     QString summaryText() const;
+
+    // Two views: the overview drawn from the results, and the full record.
+    Overview *overview() const { return m_overview; }
+    void showOverview();
+    void showRecord();
+    // Hosts, tests and report sections of the overview come from here.
+    void setRecord(const SessionRecord *record);
 
     // Rows that have no value yet show "Pending" while their command runs.
     void markRunning(const QList<int> &rows);
@@ -103,6 +113,7 @@ public:
 
 signals:
     void refreshRequested();
+    void pageRequested(const QString &pageId); // a part of the overview was clicked
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -113,6 +124,7 @@ private:
     void updateLayoutForWidth();
     void updateColumns();
     void updateSummary();
+    void updateOverview();
     void updateErrorSpans();
     void updateInspector(); // shows the selected row
     void applyInspector(bool animate);
@@ -121,6 +133,10 @@ private:
     PageHeader *m_header = nullptr;
     MeasurementRecordModel *m_model = nullptr;
     QTableView *m_table = nullptr;
+    QTabWidget *m_tabs = nullptr;
+    Overview *m_overview = nullptr;
+    const SessionRecord *m_record = nullptr;
+    QTimer *m_overviewTimer = nullptr;
     QSplitter *m_split = nullptr;
     QScrollArea *m_sheetScroll = nullptr;
     MethodPanel *m_method = nullptr;

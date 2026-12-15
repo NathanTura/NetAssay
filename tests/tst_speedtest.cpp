@@ -15,6 +15,8 @@
 #include "models/MeasurementRecordModel.h"
 #include "pages/DashboardPage.h"
 #include "pages/SpeedTestPage.h"
+#include "ui/Theme.h"
+#include "widgets/SpeedDial.h"
 #include "services/SpeedTestService.h"
 #include "widgets/StatePanel.h"
 #include "widgets/StatusStamp.h"
@@ -111,6 +113,35 @@ private slots:
         QVERIFY(page.uploadDetail().contains(QStringLiteral("rough figure"))); // 2.5 s is short
         QCOMPARE(page.latencyText(), QStringLiteral("23.6 ms"));
         QCOMPARE(page.historyTable()->rowCount(), 1);
+    }
+
+    void theDialShowsTheLiveSpeed()
+    {
+        QCOMPARE(SpeedDial::position(0), 0.0);
+        QCOMPARE(SpeedDial::position(5), 1.0 / 8);
+        QCOMPARE(SpeedDial::position(1000), 1.0);
+        QCOMPARE(SpeedDial::position(5000), 1.0); // faster than the scale: full, the number still tells
+        SpeedTestPage page(nullptr);
+        QCOMPARE(page.runButton()->mode(), SpeedDial::Mode::Ready);
+        page.showProgress({QStringLiteral("download"), 1'000'000, 10'000'000, 400});
+        QCOMPARE(page.runButton()->mode(), SpeedDial::Mode::Transfer);
+        QCOMPARE(page.runButton()->speed(), 20.0); // 1 MB in 0.4 s
+        page.showProgress({QStringLiteral("download"), 3'000'000, 10'000'000, 800});
+        QCOMPARE(page.runButton()->speed(), 40.0); // 2 MB more in 0.4 s
+        if (qEnvironmentVariableIsSet("ASSAY_SHOT")) { // to look at the running dial
+            Theme::apply(*qApp);
+            page.resize(1055, 780);
+            page.show();
+            QTest::qWait(600);
+            page.grab().save(qEnvironmentVariable("ASSAY_SHOT"));
+        }
+        page.showProgress({QStringLiteral("upload"), 500'000, 4'000'000, 400});
+        QCOMPARE(page.runButton()->speed(), 10.0); // starts afresh
+        ScriptResult stopped;
+        stopped.outcome = ScriptResult::Outcome::Cancelled;
+        page.showFailure(stopped);
+        QCOMPARE(page.runButton()->mode(), SpeedDial::Mode::Ready);
+        QCOMPARE(page.downloadText(), QStringLiteral("Not tested"));
     }
 
     void partialResultShowsTheReasonNotAZero()

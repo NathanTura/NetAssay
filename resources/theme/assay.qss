@@ -105,11 +105,6 @@ QLabel#methodValue, QLabel#systemValue {
     color: {{ink}};
     font-size: 13px;
 }
-/* The monospaced face sits higher in its line than the text beside it. */
-QLabel[mono="true"] {
-    padding-top: 2px;
-    qproperty-indent: 0;
-}
 QLabel#methodText,
 QLabel#legendText,
 QLabel#stateBody,
@@ -158,6 +153,21 @@ QLabel#summaryTitle {
     color: {{ink}};
     font-size: 15px;
     font-weight: 600;
+}
+QLabel#speedValue {
+    color: {{ink}};
+    font-family: "{{display}}";
+    font-size: 24px;
+    font-weight: 600;
+}
+QLabel#speedValue[look="nothing"] {
+    color: {{muted}};
+    font-size: 16px;
+    font-weight: 400;
+}
+QLabel#speedValue[look="failed"] {
+    color: {{failed}};
+    font-size: 18px;
 }
 QLabel#measuredValue {
     color: {{ink}};

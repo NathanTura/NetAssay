@@ -9,6 +9,8 @@
 #include "services/DiagnosticsService.h"
 #include <QPushButton>
 #include "pages/DashboardPage.h"
+#include "services/SessionRecord.h"
+#include "widgets/Overview.h"
 #include "pages/MethodPanel.h"
 #include "widgets/StatusLegend.h"
 #include "widgets/StatusStamp.h"
@@ -98,6 +100,7 @@ private slots:
     void quantityColumnIsNeverTruncated()
     {
         DashboardPage page;
+        page.showRecord();
         page.resize(1196, 800); // page width inside a 1440 px window
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));
@@ -112,6 +115,7 @@ private slots:
     void tableIsExactlyAsTallAsItsRows()
     {
         DashboardPage page;
+        page.showRecord();
         page.resize(1196, 860);
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));
@@ -153,6 +157,7 @@ private slots:
             QSKIP("needs real fonts; covered by tst_dashboard_widths");
         Theme::apply(*qApp);
         DashboardPage page;
+        page.showRecord();
         page.resize(1196, 800);
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));
@@ -218,6 +223,7 @@ private slots:
     void theInspectorShowsTheWholeErrorAndCanBeClosed()
     {
         DashboardPage page;
+        page.showRecord();
         page.resize(1200, 800);
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));
@@ -250,9 +256,69 @@ private slots:
         QVERIFY(page.methodPanel()->isVisible() && page.methodPanel()->isCompact());
     }
 
+    void theOverviewDrawsOnlyWhatWasMeasured()
+    {
+        DashboardPage page;
+        SessionRecord record;
+        page.setRecord(&record);
+        const auto words = [&page](const char *id) { return page.overview()->block(QString::fromLatin1(id))->description(); };
+        QVERIFY(words("network").contains(QStringLiteral("internet Not tested")));
+        QCOMPARE(words("monitor"), QStringLiteral("No host is being monitored"));
+        QCOMPARE(words("connections"), QStringLiteral("Listening ports: Not tested"));
+        QCOMPARE(words("speedtest"), QStringLiteral("Download Not tested, upload Not tested"));
+        QCOMPARE(words("diagnostics"), QStringLiteral("No test was run in this session"));
+        QVERIFY(words("reports").startsWith(QStringLiteral("0 of 10")));
+
+        PingResult ping;
+        ping.transmitted = ping.received = 4;
+        ping.reachable = true;
+        ping.avgMs = 23.4;
+        ping.collectedAt = QDateTime::currentDateTimeUtc();
+        page.applyPing(ping);
+        QTRY_VERIFY(words("network").endsWith(QStringLiteral("internet reached, 23.4 ms, 0% loss")));
+
+        HostStats host(QStringLiteral("1.1.1.1"));
+        HostCheck up;
+        up.time = QDateTime::currentDateTimeUtc();
+        up.online = up.resolved = true;
+        up.rttMs = 20;
+        HostCheck lost = up;
+        lost.online = false;
+        lost.rttMs.reset();
+        host.add(up);
+        host.add(lost);
+        host.add(up);
+        record.setMonitoredHosts({host});
+        ScriptResult failed;
+        failed.outcome = ScriptResult::Outcome::ScriptError;
+        failed.script = QStringLiteral("diagnostics/ping.sh");
+        failed.args = {QStringLiteral("no.invalid"), QStringLiteral("4")};
+        failed.message = QStringLiteral("Name or service not known");
+        record.add(failed);
+        QTRY_COMPARE(words("diagnostics"), QStringLiteral("Ping no.invalid: Name or service not known"));
+        QCOMPARE(words("monitor"), QStringLiteral("1.1.1.1 online, 2 of 3 checks answered"));
+
+        // Drawing with and without data, wide and narrow; then a click leads to the page.
+        page.resize(1050, 700);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QCOMPARE(page.overview()->columns(), 3);
+        page.grab();
+        page.resize(680, 560);
+        QTRY_COMPARE(page.overview()->columns(), 2);
+        page.grab();
+        QSignalSpy asked(&page, &DashboardPage::pageRequested);
+        QTest::mouseClick(page.overview()->block(QStringLiteral("monitor")), Qt::LeftButton);
+        QTest::keyClick(page.overview()->block(QStringLiteral("connections")), Qt::Key_Return);
+        QCOMPARE(asked.count(), 2);
+        QCOMPARE(asked.at(0).first().toString(), QStringLiteral("monitor"));
+        QCOMPARE(asked.at(1).first().toString(), QStringLiteral("connections"));
+    }
+
     void keyboardMovesThroughRows()
     {
         DashboardPage page;
+        page.showRecord();
         page.resize(1300, 800);
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));

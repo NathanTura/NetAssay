@@ -60,6 +60,10 @@ qt_add_library(netman_core STATIC
     widgets/Rail.h
     widgets/Rail.cpp
     widgets/LatencyChart.h
+    widgets/Overview.h
+    widgets/Overview.cpp
+    widgets/SpeedDial.h
+    widgets/SpeedDial.cpp
     widgets/LatencyChart.cpp
 
     models/MeasurementRecordModel.h

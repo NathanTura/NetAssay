@@ -99,7 +99,7 @@ private:
     QPushButton *m_undoButton = nullptr;
     QAction *m_redoAction = nullptr;
     QSplitter *m_top = nullptr;
-    bool m_wide = false;
+    bool m_wide = true; // as the sizes set at the start
     QScrollArea *m_inspectorScroll = nullptr;
     QWidget *m_inspector = nullptr;
     QComboBox *m_from = nullptr;

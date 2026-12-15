@@ -10,6 +10,9 @@
 #include "services/ConnectionsService.h"
 #include "services/SpeedTestService.h"
 #include "ui/Theme.h"
+#include "services/Report.h"
+#include "services/SessionRecord.h"
+#include "widgets/Overview.h"
 #include "widgets/PageHeader.h"
 #include "widgets/StatusLegend.h"
 #include "widgets/StatusStamp.h"
@@ -25,6 +28,8 @@
 #include <QTimer>
 #include <QScrollArea>
 #include <QSplitter>
+#include <QSet>
+#include <QTabWidget>
 #include <QTableView>
 #include <QVBoxLayout>
 
@@ -52,11 +57,52 @@ DashboardPage::DashboardPage(QWidget *parent)
     connect(m_refresh, &QPushButton::clicked, this, &DashboardPage::refreshRequested);
     layout->addWidget(m_header);
 
-    m_split = new QSplitter(Qt::Horizontal, this);
+    m_tabs = new QTabWidget(this);
+    m_tabs->setObjectName(QStringLiteral("toolTabs"));
+    layout->addWidget(m_tabs, 1);
+
+    // ---- First view: the overview ------------------------------------------
+    auto *overviewScroll = new QScrollArea(m_tabs);
+    overviewScroll->setWidgetResizable(true);
+    overviewScroll->setFrameShape(QFrame::NoFrame);
+    auto *overviewSheet = new QWidget;
+    overviewSheet->setObjectName(QStringLiteral("pageScrollContents"));
+    overviewScroll->setWidget(overviewSheet);
+    auto *ol = new QVBoxLayout(overviewSheet);
+    ol->setContentsMargins(22, 18, 22, 18); // the blocks add 10 for their hover ground
+    ol->setSpacing(0);
+    // The state of the connection in words, taken from the record.
+    auto *summary = new QHBoxLayout;
+    summary->setSpacing(10);
+    summary->setContentsMargins(10, 0, 10, 0);
+    m_summarySymbol = new QLabel(overviewSheet);
+    m_summarySymbol->setFixedSize(16, 22);
+    m_summaryTitle = new QLabel(overviewSheet);
+    m_summaryTitle->setObjectName(QStringLiteral("summaryTitle"));
+    m_summaryTitle->setWordWrap(true);
+    m_summaryDetail = new QLabel(overviewSheet);
+    m_summaryDetail->setObjectName(QStringLiteral("sectionNote"));
+    m_summaryDetail->setWordWrap(true);
+    auto *words = new QVBoxLayout;
+    words->setSpacing(1);
+    words->addWidget(m_summaryTitle);
+    words->addWidget(m_summaryDetail);
+    summary->addWidget(m_summarySymbol, 0, Qt::AlignTop);
+    summary->addLayout(words, 1);
+    ol->addLayout(summary);
+    ol->addSpacing(10);
+
+    m_overview = new Overview(overviewSheet);
+    ol->addWidget(m_overview);
+    ol->addStretch(1);
+    m_tabs->addTab(overviewScroll, QStringLiteral("Overview"));
+
+    // ---- Second view: the measurement record, with its inspector --------------
+    m_split = new QSplitter(Qt::Horizontal, m_tabs);
     m_split->setObjectName(QStringLiteral("contentSplitter"));
     m_split->setChildrenCollapsible(false);
     m_split->setHandleWidth(1);
-    layout->addWidget(m_split, 1);
+    m_tabs->addTab(m_split, QStringLiteral("Measurements"));
 
     // ---- Left: the measurement record (scrolls as a whole when short) -----
     auto *sheetScroll = new QScrollArea(m_split);
@@ -70,28 +116,8 @@ DashboardPage::DashboardPage(QWidget *parent)
     sheetScroll->setWidget(sheet);
 
     auto *sheetLayout = new QVBoxLayout(sheet);
-    sheetLayout->setContentsMargins(32, 8, 32, 20);
+    sheetLayout->setContentsMargins(32, 12, 32, 20);
     sheetLayout->setSpacing(0);
-
-    // The state of the connection in words, taken from the rows below.
-    auto *summary = new QHBoxLayout;
-    summary->setSpacing(10);
-    m_summarySymbol = new QLabel(sheet);
-    m_summarySymbol->setFixedSize(16, 22);
-    m_summaryTitle = new QLabel(sheet);
-    m_summaryTitle->setObjectName(QStringLiteral("summaryTitle"));
-    m_summaryTitle->setWordWrap(true);
-    m_summaryDetail = new QLabel(sheet);
-    m_summaryDetail->setObjectName(QStringLiteral("sectionNote"));
-    m_summaryDetail->setWordWrap(true);
-    auto *words = new QVBoxLayout;
-    words->setSpacing(1);
-    words->addWidget(m_summaryTitle);
-    words->addWidget(m_summaryDetail);
-    summary->addWidget(m_summarySymbol, 0, Qt::AlignTop);
-    summary->addLayout(words, 1);
-    sheetLayout->addLayout(summary);
-    sheetLayout->addSpacing(14);
 
     m_model = new MeasurementRecordModel(dashboardQuantities(), this);
     m_table = new QTableView(sheet);
@@ -172,12 +198,112 @@ DashboardPage::DashboardPage(QWidget *parent)
     updateProvenance();
     applyInspector(false);
 
+    connect(m_overview, &Overview::pageRequested, this, &DashboardPage::pageRequested);
+    // Several results often arrive together: draw once for all of them.
+    m_overviewTimer = new QTimer(this);
+    m_overviewTimer->setSingleShot(true);
+    m_overviewTimer->setInterval(120);
+    connect(m_overviewTimer, &QTimer::timeout, this, &DashboardPage::updateOverview);
+    connect(m_model, &MeasurementRecordModel::summaryChanged, m_overviewTimer, qOverload<>(&QTimer::start));
+    updateOverview();
+    // The details belong to the record.
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
+        m_details->setVisible(index == 1);
+        if (index == 1)
+            QTimer::singleShot(0, this, [this] { applyInspector(false); });
+    });
+    m_details->hide();
+
     // Freshness: OK values older than their limit become STALE on screen.
     m_staleTimer = new QTimer(this);
     m_staleTimer->setInterval(kStaleCheckMs);
     connect(m_staleTimer, &QTimer::timeout, this,
             [this] { m_model->markStale(QDateTime::currentDateTimeUtc()); });
     m_staleTimer->start();
+}
+
+void DashboardPage::showOverview() { m_tabs->setCurrentIndex(0); }
+void DashboardPage::showRecord() { m_tabs->setCurrentIndex(1); }
+
+void DashboardPage::setRecord(const SessionRecord *record)
+{
+    m_record = record;
+    connect(record, &SessionRecord::changed, m_overviewTimer, qOverload<>(&QTimer::start));
+    updateOverview();
+}
+
+void DashboardPage::updateOverview()
+{
+    OverviewData d;
+    d.address = m_model->measurement(kAddressRow);
+    d.gateway = m_model->measurement(kGatewayRow);
+    d.dns = m_model->measurement(kDnsRow);
+    d.reach = m_model->measurement(kReachRow);
+    d.latency = m_model->measurement(kLatencyRow);
+    d.loss = m_model->measurement(kLossRow);
+    d.sockets = m_model->measurement(kListeningRow);
+    d.download = m_model->measurement(kDownloadRow);
+    d.upload = m_model->measurement(kUploadRow);
+    d.online = d.reach.value.toString().startsWith(QLatin1String("Yes"));
+    d.target = pingTarget();
+    if (m_record) {
+        d.hosts = m_record->monitoredHosts();
+        if (const auto good = m_record->latest(QStringLiteral("connections/sockets.sh")).good) {
+            if (const auto snapshot = SocketSnapshot::fromEnvelope(good->envelope, nullptr)) {
+                QMap<int, OverviewData::Port> ports;
+                for (const SocketEntry &e : snapshot->sockets) {
+                    if (!e.listening || !e.localPort)
+                        continue;
+                    OverviewData::Port &port = ports[*e.localPort];
+                    port.number = *e.localPort;
+                    (e.protocol == QLatin1String("tcp") ? port.tcp : port.udp) = true;
+                }
+                d.ports = ports.values();
+            }
+        }
+
+        // The newest result of each test.
+        QSet<QString> seen;
+        const QList<ScriptResult> &tests = m_record->tests();
+        for (auto it = tests.crbegin(); it != tests.crend(); ++it) {
+            const bool ping = it->script.endsWith(QLatin1String("ping.sh"));
+            const bool trace = it->script.endsWith(QLatin1String("traceroute.sh"));
+            const QString target = it->args.value(ping || trace ? 0 : 1);
+            OverviewData::Test t;
+            t.what = (ping ? QStringLiteral("Ping %1") : trace ? QStringLiteral("Traceroute %1") : QStringLiteral("DNS %1")).arg(target);
+            if (seen.contains(t.what))
+                continue;
+            seen.insert(t.what);
+            t.state = MeasurementState::Failed;
+            t.result = it->message;
+            if (it->ok() && ping) {
+                if (const auto r = PingResult::fromEnvelope(it->envelope, nullptr)) {
+                    t.state = r->reachable ? MeasurementState::Ok : MeasurementState::Failed;
+                    t.result = QStringLiteral("%1 of %2 replies").arg(r->received).arg(r->transmitted);
+                    if (r->avgMs)
+                        t.result += QStringLiteral(", %1 ms").arg(*r->avgMs, 0, 'f', *r->avgMs < 1 ? 2 : 1);
+                }
+            } else if (it->ok() && trace) {
+                if (const auto r = TraceResult::fromEnvelope(it->envelope, nullptr)) {
+                    t.state = r->reached ? MeasurementState::Ok : MeasurementState::Failed;
+                    t.result = QStringLiteral("%1 hops, %2").arg(r->hops.size()).arg(r->reached ? QStringLiteral("reached") : QStringLiteral("not reached"));
+                    if (r->reached && target == pingTarget())
+                        d.hops = int(r->hops.size()) - 1; // the last hop is the target itself
+                }
+            } else if (it->ok()) {
+                if (const auto r = DnsResult::fromEnvelope(it->envelope, nullptr)) {
+                    const QStringList found = r->mode == QLatin1String("reverse") ? r->names : r->addresses;
+                    t.state = found.isEmpty() ? MeasurementState::Failed : MeasurementState::Ok;
+                    t.result = r->nxdomain ? QStringLiteral("The name does not exist")
+                                           : found.isEmpty() ? QStringLiteral("No answer") : found.join(QStringLiteral(", "));
+                }
+            }
+            d.tests << t;
+        }
+        for (const ReportSection &section : Report::build(*m_record, QDateTime::currentDateTimeUtc()).sections)
+            d.report << std::pair{section.title, section.state};
+    }
+    m_overview->setData(d);
 }
 
 QString DashboardPage::provenanceText() const

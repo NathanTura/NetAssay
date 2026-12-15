@@ -46,7 +46,7 @@ class Handler(BaseHTTPRequestHandler):
         small = left <= 250_000  # the probe always passes
         while left > 0:
             left -= len(self.rfile.read(min(CHUNK, left)))
-            time.sleep(0.01 if MODE == "normal" or small else 1)
+            time.sleep(1 if MODE == "slowup" and not small else 0.01)
         self.reply(200)
 
 

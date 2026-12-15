@@ -97,10 +97,16 @@ Legend: [x] done and tested · [~] in progress · [ ] not started · [!] blocked
 - [x] Reports page: preview, measure again, save, open
 - [x] Tests: tst_reports, +1 integration
 - [ ] Review the page and the HTML report on screen during the visual pass
-## Phase 14 — Integration and testing
+## Phase 14 — Integration and testing  ✅ passed
+- [x] tst_integration: real window and backend, missing Ubuntu, missing backend, closing during work
+- [x] Every script checked without its tool; crash on closing, start-up race and leftover pings fixed
 ## Phase 15 — Documentation and demo
 
-## Visual modernisation pass (after the functional phases)
-Until then: no screenshots or layout checks (user decision 2026-12-15); test function only.
-User feedback 2026-12-15: the current look reads like an old Windows 7 desktop UI. Decision: finish functionality first, then a dedicated visual pass (rounded corners, more whitespace, larger type, softer surfaces, custom toggles, lighter tables; consider a dark theme).
-- Number boxes and drop-downs: the stock arrows render badly (Speed test, Diagnostics, Connections).
+## Visual redesign  ✅ done
+- [x] New colours, type, icons, controls, sidebar, page headers and tables on every page
+- [x] Dashboard: graphical overview from real results, measurement table with a collapsible inspector
+- [x] Speed test: round Go button that becomes a live dial
+- [x] Speed test fix: the server refuses most sizes between 10 and 20 MB; the test then uses 10 MB
+- [x] Renamed to AssayNet (the data folder keeps its old name)
+- [ ] (later) dark theme
+- [ ] (later) speed test over several connections

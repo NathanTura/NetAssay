@@ -162,6 +162,9 @@ void SpeedTestService::handleLine(const QJsonObject &line)
         emit progress({str(line, "phase"), line.value(QStringLiteral("bytes")).toInteger(),
                        line.value(QStringLiteral("planned_bytes")).toInteger(),
                        line.value(QStringLiteral("elapsed_ms")).toInteger()});
+    } else if (type == QLatin1String("download") || type == QLatin1String("upload")) {
+        if (const auto transfer = SpeedTransfer::fromJson(line))
+            emit transferMeasured(type, *transfer);
     } else if (type == QLatin1String("finished")) {
         const auto result = SpeedTestResult::fromJson(line, nullptr);
         if (!result)

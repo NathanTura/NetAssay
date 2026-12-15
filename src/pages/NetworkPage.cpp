@@ -48,7 +48,8 @@ QLabel *valueLabel(QWidget *parent, bool mono = true)
     l->setWordWrap(true);
     if (mono) {
         l->setFont(Theme::monoFont(13));
-        l->setProperty("mono", true);
+        l->setContentsMargins(0, 2, 0, 0); // the monospaced face sits higher in its line
+        l->setMinimumHeight(l->fontMetrics().height() + 5);
     }
     return l;
 }

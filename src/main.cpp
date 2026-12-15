@@ -13,7 +13,9 @@
 
 #include "app/MainWindow.h"
 #include "pages/DiagnosticsPage.h"
+#include "pages/DashboardPage.h"
 #include "pages/SpeedTestPage.h"
+#include "widgets/SpeedDial.h"
 #include "pages/PacketPage.h"
 #include "pages/TopologyPage.h"
 #include "topology/TopologyView.h"
@@ -87,7 +89,8 @@ int main(int argc, char *argv[])
                                          QStringLiteral("Developer: show topology example <n> (1-3) and ping from PC1 to "
                                                         "PC2. The saved workspace is not used."),
                                          QStringLiteral("n"));
-    parser.addOptions({screenshotOpt, pageOpt, sizeOpt, distroOpt, pingOpt, monitorOpt, monitorSecondsOpt, speedOpt, openOpt, filterOpt, captureOpt, topologyOpt});
+    const QCommandLineOption recordOpt(QStringLiteral("record"), QStringLiteral("Developer: open the Dashboard on its Measurements view."));
+    parser.addOptions({screenshotOpt, pageOpt, sizeOpt, distroOpt, pingOpt, monitorOpt, monitorSecondsOpt, speedOpt, openOpt, filterOpt, captureOpt, topologyOpt, recordOpt});
     parser.process(app);
 
     Theme::apply(app);
@@ -154,6 +157,9 @@ int main(int argc, char *argv[])
             });
         }
     }
+
+    if (parser.isSet(recordOpt))
+        window.dashboard()->showRecord();
 
     if (parser.isSet(topologyOpt)) {
         TopologyPage *page = window.topologyPage();

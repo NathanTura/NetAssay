@@ -17,6 +17,8 @@
 #include "services/BackendContext.h"
 #include "services/EnvironmentService.h"
 #include "services/NetworkService.h"
+#include "services/MonitorService.h"
+#include "services/SessionRecord.h"
 #include "services/DiagnosticsService.h"
 #include "services/ConnectionsService.h"
 #include "services/SpeedTestService.h"
@@ -167,6 +169,14 @@ void MainWindow::connectBackend()
     const QString command = QStringLiteral("wsl.exe -d %1").arg(m_backend->runner()->config().distro);
     m_rail->setBackendStatus(command, QStringLiteral("Not checked yet"));
     m_rail->setCheckAvailable(true, true);
+
+    m_dashboard->setRecord(m_backend->record());
+    // Every check of a monitored host updates its marks on the overview.
+    connect(m_backend->monitor(), &MonitorService::hostUpdated, m_backend->record(), &SessionRecord::changed);
+    connect(m_backend->monitor(), &MonitorService::hostsChanged, m_backend->record(), &SessionRecord::changed);
+    connect(m_dashboard, &DashboardPage::pageRequested, this, [this](const QString &id) {
+        showPage(PageRegistry::indexOf(id));
+    });
 
     EnvironmentService *env = m_backend->environment();
     connect(m_rail, &Rail::checkRequested, this, &MainWindow::checkEnvironment);
