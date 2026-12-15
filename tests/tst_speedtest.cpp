@@ -17,6 +17,7 @@
 #include "pages/SpeedTestPage.h"
 #include "ui/Theme.h"
 #include "widgets/SpeedDial.h"
+#include "widgets/SpeedHistory.h"
 #include "services/SpeedTestService.h"
 #include "widgets/StatePanel.h"
 #include "widgets/StatusStamp.h"
@@ -155,6 +156,21 @@ private slots:
         QCOMPARE(page.downloadText(), QStringLiteral("28.8 Mbps"));
         QCOMPARE(page.stamp()->state(), MeasurementState::Failed);
         QCOMPARE(page.historyTable()->item(0, 2)->text(), QStringLiteral("Failed"));
+    }
+
+    void thePastIsDrawnFromTheSecondTestOn()
+    {
+        SpeedHistory chart;
+        const auto full = *SpeedTestResult::fromJson(recordedLines().last(), nullptr);
+        const auto partial = *SpeedTestResult::fromJson(withoutUpload(), nullptr);
+        chart.setResults({full});
+        QVERIFY(chart.isHidden());
+        chart.setResults({full, partial, full});
+        QCOMPARE(chart.shownCount(), 3);
+        chart.resize(700, 150);
+        chart.grab();
+        chart.setResults(QList<SpeedTestResult>(60, full));
+        QCOMPARE(chart.shownCount(), SpeedHistory::kMost);
     }
 
     void historySurvivesARestart()

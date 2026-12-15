@@ -87,7 +87,7 @@ private slots:
         QApplication::sendEvent(page.view()->viewport(), &drop);
         QCOMPARE(page.network().devices().size(), 1);
         QCOMPARE(page.network().devices().first().type, DeviceType::Router);
-        QVERIFY(QLineF(page.network().devices().first().pos, page.view()->mapToScene(at)).length() < 2);
+        QVERIFY(QLineF(page.network().devices().first().pos, page.view()->mapToScene(at)).length() < TopologyView::kGrid); // on the nearest dot
     }
 
     void connectingWithTheMouse()
@@ -268,6 +268,32 @@ private slots:
         QCOMPARE(page.network().toJson(), before);
     }
 
+    void severalDevicesAreSelectedMovedAndDeletedTogether()
+    {
+        TopologyPage page;
+        page.resize(1200, 800);
+        page.show();
+        page.addDevice(DeviceType::Pc, {-100, 0});
+        page.addDevice(DeviceType::Pc, {100, 0});
+        page.addDevice(DeviceType::Switch, {0, 300});
+        page.view()->fitAll();
+        QWidget *port = page.view()->viewport();
+        const QPoint a = viewPos(page, idOf(page, "PC1")) - QPoint(60, 50);
+        const QPoint b = viewPos(page, idOf(page, "PC2")) + QPoint(60, 60);
+        QTest::mousePress(port, Qt::LeftButton, {}, a);
+        QTest::mouseMove(port, (a + b) / 2);
+        QTest::mouseMove(port, b);
+        QTest::mouseRelease(port, Qt::LeftButton, {}, b);
+        QCOMPARE(page.view()->selectedDevices().size(), 2);
+        QVERIFY(!page.view()->picture().isNull());
+        QCOMPARE(page.view()->selectedDevices().size(), 2); // the picture left it alone
+        page.deleteSelected();
+        QCOMPARE(page.network().devices().size(), 1);
+        page.undo();
+        QCOMPARE(page.network().devices().size(), 3);
+        QVERIFY(TopologyPage().view()->picture().isNull());
+    }
+
     void keyboardAloneIsEnough()
     {
         TopologyPage page;
@@ -275,7 +301,7 @@ private slots:
         page.view()->selectDevice(idOf(page, "PC1"));
         const qreal x = page.network().device(idOf(page, "PC1"))->pos.x();
         QTest::keyClick(page.view(), Qt::Key_Right);
-        QCOMPARE(page.network().device(idOf(page, "PC1"))->pos.x(), x + 10);
+        QCOMPARE(page.network().device(idOf(page, "PC1"))->pos.x(), x + TopologyView::kGrid);
         QTest::keyClick(page.view(), Qt::Key_Space);
         QCOMPARE(page.view()->selectedDevice(), idOf(page, "Laptop1"));
     }

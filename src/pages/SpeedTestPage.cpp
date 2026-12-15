@@ -5,6 +5,7 @@
 #include "widgets/PageHeader.h"
 #include "widgets/ReadingWidth.h"
 #include "widgets/SpeedDial.h"
+#include "widgets/SpeedHistory.h"
 #include "widgets/TableStyle.h"
 #include "widgets/StatePanel.h"
 #include "widgets/StatusStamp.h"
@@ -178,6 +179,9 @@ SpeedTestPage::SpeedTestPage(SpeedTestService *service, QWidget *parent)
     historyRow->addWidget(m_clear);
     b->addLayout(historyRow);
     b->addSpacing(8);
+    m_chart = new SpeedHistory(contents);
+    b->addWidget(m_chart);
+    b->addSpacing(6);
     m_history = new QTableWidget(0, 6, contents);
     m_history->setHorizontalHeaderLabels({QStringLiteral("When"), QStringLiteral("Download"),
                                           QStringLiteral("Upload"), QStringLiteral("Latency"),
@@ -385,6 +389,7 @@ void SpeedTestPage::rebuildHistory()
     m_clear->setEnabled(!history.isEmpty());
     m_history->setVisible(!history.isEmpty());
     m_history->setRowCount(int(history.size()));
+    m_chart->setResults(history);
     const QString failed = QStringLiteral("Failed");
     for (int row = 0; row < history.size(); ++row) {
         const SpeedTestResult &r = history.at(row);

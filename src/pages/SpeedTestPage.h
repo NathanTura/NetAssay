@@ -10,6 +10,7 @@ class QSpinBox;
 class QTableWidget;
 class StatePanel;
 class SpeedDial;
+class SpeedHistory;
 class StatusStamp;
 
 // Speed test (Phase 9): download, upload and latency from
@@ -28,6 +29,7 @@ public:
     SpeedDial *runButton() const { return m_run; }
     QSpinBox *limitBox() const { return m_limit; }
     QTableWidget *historyTable() const { return m_history; }
+    SpeedHistory *historyChart() const { return m_chart; }
     StatePanel *statePanel() const { return m_state; }
     StatusStamp *stamp() const { return m_stamp; }
     QString downloadText() const;
@@ -62,6 +64,7 @@ private:
     QLabel *m_latencyDetail = nullptr;
     QLabel *m_provenance = nullptr;
     QLabel *m_historyTitle = nullptr;
+    SpeedHistory *m_chart = nullptr;
     QTableWidget *m_history = nullptr;
     QPushButton *m_clear = nullptr;
 };

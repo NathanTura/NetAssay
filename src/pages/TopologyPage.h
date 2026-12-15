@@ -86,6 +86,7 @@ private:
     void fillLink(QVBoxLayout *layout, const Topo::Link &l);
     void openFile();
     void saveFile();
+    void savePicture();
 
     Topo::Network m_network;
     Topo::Simulator m_simulator;

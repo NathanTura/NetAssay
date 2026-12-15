@@ -100,18 +100,18 @@ void DeviceButton::mouseMoveEvent(QMouseEvent *event)
     setDown(false);
     auto *mime = new QMimeData;
     mime->setData(QLatin1String(kDeviceMime), QByteArray::number(int(m_type)));
-    QPixmap picture(QSize(48, 36) * devicePixelRatio());
+    QPixmap picture(QSize(72, 54) * devicePixelRatio());
     picture.setDevicePixelRatio(devicePixelRatio());
     picture.fill(Qt::transparent);
     {
         QPainter p(&picture);
         p.setRenderHint(QPainter::Antialiasing);
-        paintDeviceSymbol(&p, m_type, QRectF(1, 1, 46, 34), Theme::colors().ink, Theme::colors().surface);
+        paintDeviceSymbol(&p, m_type, QRectF(1, 1, 70, 52));
     }
     auto *drag = new QDrag(this);
     drag->setMimeData(mime);
     drag->setPixmap(picture);
-    drag->setHotSpot({24, 18});
+    drag->setHotSpot({36, 27});
     drag->exec(Qt::CopyAction);
 }
 
@@ -162,6 +162,7 @@ TopologyPage::TopologyPage(QWidget *parent)
     menu->addAction(QStringLiteral("New (empty workspace)"), this, [this] { setNetwork({}); });
     menu->addAction(QStringLiteral("Open…"), this, &TopologyPage::openFile);
     menu->addAction(QStringLiteral("Save a copy…"), this, &TopologyPage::saveFile);
+    menu->addAction(QStringLiteral("Save as picture…"), this, &TopologyPage::savePicture);
     menu->addSeparator();
     QMenu *exampleMenu = menu->addMenu(QStringLiteral("Examples"));
     const QList<Example> all = examples();
@@ -450,17 +451,32 @@ void TopologyPage::connectDevices(int a, int b)
 
 void TopologyPage::deleteSelected()
 {
-    const int device = m_view->selectedDevice();
+    const QList<int> devices = m_view->selectedDevices();
     const int link = m_view->selectedLink();
-    if (!device && !link)
+    if (devices.isEmpty() && !link)
         return;
     remember();
-    if (device)
-        m_network.removeDevice(device);
-    else
+    for (const int id : devices)
+        m_network.removeDevice(id);
+    if (devices.isEmpty())
         m_network.removeLink(link);
     changed(true);
     rebuildInspector();
+}
+
+void TopologyPage::savePicture()
+{
+    const QImage image = m_view->picture();
+    if (image.isNull()) {
+        setMessage(QStringLiteral("The workspace is empty, so there is nothing to draw."), true);
+        return;
+    }
+    const QString file = QFileDialog::getSaveFileName(this, QStringLiteral("Save as picture"), QStringLiteral("network.png"),
+                                                      QStringLiteral("PNG picture (*.png)"));
+    if (file.isEmpty())
+        return;
+    const bool ok = image.save(file);
+    setMessage(ok ? QStringLiteral("Saved to %1").arg(QDir::toNativeSeparators(file)) : QStringLiteral("The picture could not be saved."), !ok);
 }
 
 void TopologyPage::updateTargets()
@@ -552,7 +568,7 @@ void TopologyPage::rebuildInspector()
         title->setObjectName(QStringLiteral("methodTitle"));
         layout->addWidget(title);
         layout->addWidget(note(QStringLiteral("Click a device or a cable to see and change its settings.\n\n"
-                                              "Drag devices to move them. Ctrl and the mouse wheel zoom.\n\n"
+                                              "Drag devices to move them, or drag over empty canvas to select several. Ctrl and the mouse wheel zoom.\n\n"
                                               "Keyboard: Space goes to the next device, the arrow keys move it, Delete "
                                               "removes it."), panel));
     }

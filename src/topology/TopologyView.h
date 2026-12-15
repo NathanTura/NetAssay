@@ -4,6 +4,7 @@
 
 #include <QGraphicsView>
 #include <QHash>
+#include <QImage>
 
 class QVariantAnimation;
 
@@ -22,6 +23,8 @@ class TopologyView : public QGraphicsView
     Q_OBJECT
 
 public:
+    static constexpr int kGrid = 20;
+
     explicit TopologyView(QWidget *parent = nullptr);
 
     // Redraws everything; keeps the selection where the item still exists.
@@ -32,6 +35,9 @@ public:
     bool connectMode() const { return m_connectMode; }
 
     int selectedDevice() const; // 0 when none
+    QList<int> selectedDevices() const;
+    // The whole drawing as a picture, without selection and grid. Null when empty.
+    QImage picture();
     int selectedLink() const;
     void selectDevice(int id);
     void selectLink(int id);
@@ -68,6 +74,7 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void drawForeground(QPainter *painter, const QRectF &rect) override;
+    void drawBackground(QPainter *painter, const QRectF &rect) override;
 
 private:
     int deviceAt(const QPoint &viewPos) const;
@@ -96,6 +103,6 @@ private:
 };
 
 // Draws the symbol of a device type; also used on the palette buttons.
-void paintDeviceSymbol(QPainter *painter, DeviceType type, const QRectF &box, const QColor &ink, const QColor &fill);
+void paintDeviceSymbol(QPainter *painter, DeviceType type, const QRectF &box);
 
 } // namespace Topo

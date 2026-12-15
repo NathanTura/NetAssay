@@ -13,6 +13,7 @@
 #include <QStyleOptionGraphicsItem>
 #include <QVariantAnimation>
 
+#include <cmath>
 #include <functional>
 
 namespace Topo {
@@ -26,8 +27,15 @@ enum ItemKind { DeviceKind = QGraphicsItem::UserType + 1, LinkKind, PacketKind }
 
 QPointF inside(const QPointF &p)
 {
-    return {qBound(kWorkspace.left() + 60, p.x(), kWorkspace.right() - 60),
-            qBound(kWorkspace.top() + 40, p.y(), kWorkspace.bottom() - 70)};
+    return {qBound(kWorkspace.left() + 100, p.x(), kWorkspace.right() - 100),
+            qBound(kWorkspace.top() + 60, p.y(), kWorkspace.bottom() - 100)};
+}
+
+// Devices sit on the dots of the canvas, so rows and columns line up by themselves.
+QPointF snapped(const QPointF &p)
+{
+    return inside({std::round(p.x() / TopologyView::kGrid) * TopologyView::kGrid,
+                   std::round(p.y() / TopologyView::kGrid) * TopologyView::kGrid});
 }
 
 } // namespace
@@ -75,20 +83,20 @@ public:
                        m_link.up ? Qt::SolidLine : Qt::DashLine));
         p->drawLine(m_line);
         const qreal length = m_line.length();
-        if (length < 120)
+        if (length < 160)
             return;
         // Link state at both ends (shape as well as colour), and the port names.
         const QPointF unit = (m_line.p2() - m_line.p1()) / length;
         const QColor state = m_link.up ? c.ok : c.failed;
-        p->setFont(Theme::monoFont(11));
+        p->setFont(Theme::monoFont(12));
         for (const bool first : {true, false}) {
-            const QPointF at = first ? m_line.p1() + unit * 46 : m_line.p2() - unit * 46;
+            const QPointF at = first ? m_line.p1() + unit * 64 : m_line.p2() - unit * 64;
             p->setPen(QPen(state, 1.5));
             p->setBrush(m_link.up ? QBrush(state) : QBrush(c.sheet));
             p->drawEllipse(at, 3.5, 3.5);
             const QString name = first ? m_portA : m_portB;
-            const QPointF label = at + QPointF(-unit.y(), unit.x()) * (qAbs(unit.x()) > 0.5 ? (unit.x() > 0 ? -11 : 11) : 22);
-            const QRectF box(label - QPointF(20, 8), QSizeF(40, 16));
+            const QPointF label = at + QPointF(-unit.y(), unit.x()) * (qAbs(unit.x()) > 0.5 ? (unit.x() > 0 ? -13 : 13) : 24);
+            const QRectF box(label - QPointF(24, 9), QSizeF(48, 18));
             p->setPen(c.ink2);
             p->drawText(box, Qt::AlignCenter, name);
         }
@@ -109,7 +117,7 @@ public:
     {
         setFlags(ItemIsSelectable | ItemIsMovable | ItemSendsGeometryChanges);
         setCursor(Qt::OpenHandCursor);
-        setPos(inside(d.pos));
+        setPos(inside(d.pos)); // where the file says, also off the grid
         if (d.isHost()) {
             m_address = d.ports.first().ip ? QStringLiteral("%1/%2").arg(ipText(*d.ports.first().ip)).arg(d.ports.first().prefix)
                                            : QStringLiteral("no address");
@@ -131,39 +139,47 @@ public:
         m_mark = mark;
         update();
     }
-    QRectF boundingRect() const override { return {-75, -34, 150, 88}; }
+    QRectF boundingRect() const override { return {-90, -40, 180, 114}; }
     QPainterPath shape() const override
     {
         QPainterPath path;
-        path.addRect(-34, -28, 68, 76);
+        path.addRect(-46, -36, 92, 106);
         return path;
     }
     void paint(QPainter *p, const QStyleOptionGraphicsItem *, QWidget *) override
     {
         const Theme::Palette &c = Theme::colors();
         p->setRenderHint(QPainter::Antialiasing);
-        const QRectF box(-34, -28, 68, 52);
-        p->fillRect(box, c.sheet); // hides the cable behind the symbol
+        const QRectF box(-46, -36, 92, 66);
+        p->setPen(Qt::NoPen);
+        p->setBrush(c.sheet); // hides the cable behind the symbol
+        p->drawRoundedRect(box, 8, 8);
         if (isSelected() || m_mark != None) {
-            p->fillRect(box, c.selection);
             p->setPen(QPen(m_mark == Failed ? c.failed : c.accent, 2, m_mark == Source ? Qt::DashLine : Qt::SolidLine));
-            p->setBrush(Qt::NoBrush);
-            p->drawRect(box);
+            p->setBrush(m_mark == Failed ? c.failedTint : c.selection);
+            p->drawRoundedRect(box, 8, 8);
         }
-        paintDeviceSymbol(p, m_type, QRectF(-24, -20, 48, 36), c.ink, c.surface);
+        paintDeviceSymbol(p, m_type, QRectF(-36, -30, 72, 54));
+        // Name and address on their own ground, so cables and dots never cross the text.
+        const QFont nameFont = Theme::uiFont(14, QFont::DemiBold);
+        const QFont addressFont = Theme::monoFont(12);
+        const double w = qMax(QFontMetricsF(nameFont).horizontalAdvance(m_name), QFontMetricsF(addressFont).horizontalAdvance(m_address)) + 10;
+        p->setPen(Qt::NoPen);
+        p->setBrush(c.sheet);
+        p->drawRect(QRectF(-w / 2, 32, w, m_address.isEmpty() ? 20 : 38));
         p->setPen(c.ink);
-        p->setFont(Theme::uiFont(13, QFont::DemiBold));
-        p->drawText(QRectF(-75, 24, 150, 17), Qt::AlignCenter, m_name);
+        p->setFont(nameFont);
+        p->drawText(QRectF(-90, 32, 180, 20), Qt::AlignCenter, m_name);
         p->setPen(c.ink2);
-        p->setFont(Theme::monoFont(11));
-        p->drawText(QRectF(-75, 40, 150, 14), Qt::AlignCenter, m_address);
+        p->setFont(addressFont);
+        p->drawText(QRectF(-90, 52, 180, 17), Qt::AlignCenter, m_address);
     }
 
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override
     {
         if (change == ItemPositionChange)
-            return inside(value.toPointF());
+            return snapped(value.toPointF());
         if (change == ItemPositionHasChanged && onMoved)
             onMoved();
         return QGraphicsItem::itemChange(change, value);
@@ -201,41 +217,63 @@ public:
 
 } // namespace
 
-void paintDeviceSymbol(QPainter *p, DeviceType type, const QRectF &box, const QColor &ink, const QColor &fill)
+void paintDeviceSymbol(QPainter *p, DeviceType type, const QRectF &box)
 {
+    // Computers are outlined, network devices are filled: the two kinds can be
+    // told apart at a glance and from a distance.
+    const Theme::Palette &c = Theme::colors();
     p->save();
     p->translate(box.topLeft());
-    p->scale(box.width() / 48.0, box.height() / 36.0);
-    p->setPen(QPen(ink, 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
-    p->setBrush(fill);
+    p->scale(box.width() / 72.0, box.height() / 54.0);
+    const QPen outline(c.ink, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    const QPen onFill(c.onAccent, 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    p->setPen(outline);
+    p->setBrush(c.surface);
+    const auto screen = [&](const QRectF &r) {
+        p->setPen(Qt::NoPen);
+        p->setBrush(c.selection);
+        p->drawRoundedRect(r, 1.5, 1.5);
+        p->setPen(outline);
+        p->setBrush(c.surface);
+    };
     switch (type) {
     case DeviceType::Pc:
-        p->drawRect(QRectF(6, 2, 36, 24));
-        p->drawLine(QPointF(24, 26), QPointF(24, 33));
-        p->drawLine(QPointF(15, 34), QPointF(33, 34));
+        p->drawLine(QPointF(36, 38), QPointF(36, 48));
+        p->drawLine(QPointF(24, 49), QPointF(48, 49));
+        p->drawRoundedRect(QRectF(9, 4, 54, 35), 3, 3);
+        screen({13.5, 8.5, 45, 26});
         break;
     case DeviceType::Laptop:
-        p->drawRect(QRectF(9, 4, 30, 21));
-        p->drawPolygon(QPolygonF({{9, 25}, {39, 25}, {45, 33}, {3, 33}}));
+        p->drawRoundedRect(QRectF(14, 6, 44, 31), 3, 3);
+        screen({18.5, 10.5, 35, 22});
+        p->drawPolygon(QPolygonF({{13, 37}, {59, 37}, {67, 48}, {5, 48}}));
         break;
     case DeviceType::Server:
-        p->drawRect(QRectF(12, 1, 24, 34));
-        for (const qreal y : {9.0, 16.0, 23.0})
-            p->drawLine(QPointF(17, y), QPointF(31, y));
+        p->drawRoundedRect(QRectF(20, 2, 32, 50), 3, 3);
+        for (const double y : {11.0, 19.0, 27.0})
+            p->drawLine(QPointF(27, y), QPointF(45, y));
+        p->setPen(Qt::NoPen);
+        p->setBrush(c.accent);
+        p->drawEllipse(QPointF(36, 42), 3, 3);
         break;
     case DeviceType::Switch:
-        p->drawRect(QRectF(2, 10, 44, 17));
-        p->setBrush(ink);
         p->setPen(Qt::NoPen);
-        for (int i = 0; i < 5; ++i)
-            p->drawRect(QRectF(8 + i * 7, 16, 4, 5));
+        p->setBrush(c.accent);
+        p->drawRoundedRect(QRectF(2, 14, 68, 27), 4, 4);
+        p->setBrush(c.onAccent);
+        for (int i = 0; i < 6; ++i)
+            p->drawRect(QRectF(10 + i * 9.2, 24, 6, 8));
         break;
     case DeviceType::Router:
-        p->drawPolygon(QPolygonF({{14, 1}, {34, 1}, {45, 11}, {45, 25}, {34, 35}, {14, 35}, {3, 25}, {3, 11}}));
-        p->drawLine(QPointF(12, 13), QPointF(35, 13));
-        p->drawPolyline(QPolygonF({{30, 8}, {36, 13}, {30, 18}}));
-        p->drawLine(QPointF(13, 24), QPointF(36, 24));
-        p->drawPolyline(QPolygonF({{18, 19}, {12, 24}, {18, 29}}));
+        p->setPen(Qt::NoPen);
+        p->setBrush(c.accent);
+        p->drawPolygon(QPolygonF({{23, 1}, {49, 1}, {64, 15}, {64, 39}, {49, 53}, {23, 53}, {8, 39}, {8, 15}}));
+        p->setPen(onFill);
+        p->setBrush(Qt::NoBrush);
+        p->drawLine(QPointF(19, 20), QPointF(52, 20));
+        p->drawPolyline(QPolygonF({{45, 13}, {52, 20}, {45, 27}}));
+        p->drawLine(QPointF(20, 35), QPointF(53, 35));
+        p->drawPolyline(QPolygonF({{27, 28}, {20, 35}, {27, 42}}));
         break;
     }
     p->restore();
@@ -249,7 +287,7 @@ TopologyView::TopologyView(QWidget *parent)
 {
     scene()->setParent(this);
     scene()->setSceneRect(kWorkspace);
-    setBackgroundBrush(Theme::colors().sheet);
+    setDragMode(RubberBandDrag); // a drag over empty canvas selects several devices
     setAcceptDrops(true);
     setMouseTracking(true);
     setTransformationAnchor(AnchorUnderMouse);
@@ -327,6 +365,60 @@ int TopologyView::selectedDevice() const
     return 0;
 }
 
+QList<int> TopologyView::selectedDevices() const
+{
+    QList<int> ids;
+    for (QGraphicsItem *i : scene()->selectedItems()) {
+        if (i->type() == DeviceKind)
+            ids << static_cast<DeviceItem *>(i)->id();
+    }
+    return ids;
+}
+
+QImage TopologyView::picture()
+{
+    stopPlaying();
+    QRectF all;
+    for (const DeviceItem *d : std::as_const(m_devices))
+        all |= d->sceneBoundingRect();
+    if (all.isEmpty())
+        return {};
+    all.adjust(-30, -30, 30, 50);
+    const QList<QGraphicsItem *> selected = scene()->selectedItems();
+    m_rebuilding = true; // the selection is put back: nobody needs to hear of it
+    scene()->clearSelection();
+    constexpr qreal kScale = 2;
+    QImage image((all.size() * kScale).toSize(), QImage::Format_RGB32);
+    image.fill(Theme::colors().sheet);
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    scene()->render(&p, image.rect(), all);
+    p.setFont(Theme::uiFont(26));
+    p.setPen(Theme::colors().muted);
+    p.drawText(image.rect().adjusted(30, 0, 0, -20), Qt::AlignLeft | Qt::AlignBottom, QStringLiteral("Simulated network"));
+    p.end();
+    for (QGraphicsItem *i : selected)
+        i->setSelected(true);
+    m_rebuilding = false;
+    return image;
+}
+
+void TopologyView::drawBackground(QPainter *painter, const QRectF &rect)
+{
+    const Theme::Palette &c = Theme::colors();
+    painter->fillRect(rect, c.sheet);
+    // Every second dot when zoomed out, so the grid never turns into a grey veil.
+    const int step = transform().m11() < 0.65 ? 2 * kGrid : kGrid;
+    QList<QPointF> dots;
+    for (double x = std::floor(rect.left() / step) * step; x <= rect.right(); x += step) {
+        for (double y = std::floor(rect.top() / step) * step; y <= rect.bottom(); y += step)
+            dots << QPointF(x, y);
+    }
+    QPen pen(c.rule, 1.6, Qt::SolidLine, Qt::RoundCap);
+    painter->setPen(pen);
+    painter->drawPoints(dots.constData(), int(dots.size()));
+}
+
 int TopologyView::selectedLink() const
 {
     for (QGraphicsItem *i : scene()->selectedItems()) {
@@ -382,10 +474,10 @@ QPointF TopologyView::freeSpot() const
     const QPointF centre = mapToScene(viewport()->rect().center());
     for (int ring = 0; ring < 8; ++ring) {
         for (int step = 0; step < qMax(1, ring * 6); ++step) {
-            const QPointF p = inside(centre + QLineF::fromPolar(ring * 95.0, ring ? step * 60.0 / ring : 0).p2());
+            const QPointF p = snapped(centre + QLineF::fromPolar(ring * 130.0, ring ? step * 60.0 / ring : 0).p2());
             bool free = true;
             for (const DeviceItem *d : m_devices)
-                free = free && (qAbs(d->pos().x() - p.x()) > 85 || qAbs(d->pos().y() - p.y()) > 85);
+                free = free && (qAbs(d->pos().x() - p.x()) > 120 || qAbs(d->pos().y() - p.y()) > 115);
             if (free)
                 return p;
         }
@@ -399,6 +491,7 @@ void TopologyView::setConnectMode(bool on)
 {
     m_connectMode = on;
     setConnectSource(0);
+    setDragMode(on ? NoDrag : RubberBandDrag);
     viewport()->setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor);
     for (DeviceItem *d : std::as_const(m_devices))
         d->setCursor(on ? Qt::CrossCursor : Qt::OpenHandCursor);
@@ -529,8 +622,8 @@ void TopologyView::keyPressEvent(QKeyEvent *event)
     case Qt::Key_Down:
         if (DeviceItem *d = m_devices.value(selectedDevice())) {
             const int k = event->key();
-            d->moveBy(k == Qt::Key_Left ? -10 : k == Qt::Key_Right ? 10 : 0,
-                      k == Qt::Key_Up ? -10 : k == Qt::Key_Down ? 10 : 0);
+            d->moveBy(k == Qt::Key_Left ? -kGrid : k == Qt::Key_Right ? kGrid : 0,
+                      k == Qt::Key_Up ? -kGrid : k == Qt::Key_Down ? kGrid : 0);
             reportMoves();
             return;
         }
@@ -599,7 +692,7 @@ void TopologyView::dropEvent(QDropEvent *event)
     if (!ok || type < int(DeviceType::Pc) || type > int(DeviceType::Router))
         return;
     event->acceptProposedAction();
-    emit deviceDropped(DeviceType(type), inside(mapToScene(event->position().toPoint())));
+    emit deviceDropped(DeviceType(type), snapped(mapToScene(event->position().toPoint())));
 }
 
 // ---- Playing a ping -----------------------------------------------------------------------

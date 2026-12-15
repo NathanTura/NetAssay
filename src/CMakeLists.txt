@@ -68,6 +68,8 @@ qt_add_library(netman_core STATIC
     widgets/PacketTimeline.cpp
     widgets/Overview.h
     widgets/Overview.cpp
+    widgets/SpeedHistory.h
+    widgets/SpeedHistory.cpp
     widgets/SpeedDial.h
     widgets/SpeedDial.cpp
     widgets/LatencyChart.cpp

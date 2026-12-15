@@ -437,13 +437,13 @@ Network officeNetwork()
 {
     Network n;
     const char *dns = "192.168.2.53";
-    const int pc1 = addHost(n, DeviceType::Pc, {-340, -110}, "192.168.1.10", "192.168.1.1", dns);
-    const int laptop = addHost(n, DeviceType::Laptop, {-340, 110}, "192.168.1.11", "192.168.1.1", dns);
-    const int sw1 = n.addDevice(DeviceType::Switch, {-160, 0});
+    const int pc1 = addHost(n, DeviceType::Pc, {-380, -120}, "192.168.1.10", "192.168.1.1", dns);
+    const int laptop = addHost(n, DeviceType::Laptop, {-380, 120}, "192.168.1.11", "192.168.1.1", dns);
+    const int sw1 = n.addDevice(DeviceType::Switch, {-200, 0});
     const int r1 = n.addDevice(DeviceType::Router, {0, 0});
-    const int sw2 = n.addDevice(DeviceType::Switch, {160, 0});
-    const int pc2 = addHost(n, DeviceType::Pc, {340, -110}, "192.168.2.10", "192.168.2.1", dns);
-    const int server = addHost(n, DeviceType::Server, {340, 110}, dns, "192.168.2.1", dns);
+    const int sw2 = n.addDevice(DeviceType::Switch, {200, 0});
+    const int pc2 = addHost(n, DeviceType::Pc, {380, -120}, "192.168.2.10", "192.168.2.1", dns);
+    const int server = addHost(n, DeviceType::Server, {380, 120}, dns, "192.168.2.1", dns);
     n.device(server)->dnsServer = true;
     n.device(r1)->ports[0].ip = parseIp(QStringLiteral("192.168.1.1"));
     n.device(r1)->ports[1].ip = parseIp(QStringLiteral("192.168.2.1"));
@@ -459,10 +459,10 @@ Network officeNetwork()
 Network twoRouters()
 {
     Network n;
-    const int pc1 = addHost(n, DeviceType::Pc, {-330, 0}, "10.0.1.10", "10.0.1.1", "");
-    const int r1 = n.addDevice(DeviceType::Router, {-110, 0});
-    const int r2 = n.addDevice(DeviceType::Router, {110, 0});
-    const int pc2 = addHost(n, DeviceType::Pc, {330, 0}, "10.0.2.10", "10.0.2.1", "");
+    const int pc1 = addHost(n, DeviceType::Pc, {-340, 0}, "10.0.1.10", "10.0.1.1", "");
+    const int r1 = n.addDevice(DeviceType::Router, {-120, 0});
+    const int r2 = n.addDevice(DeviceType::Router, {120, 0});
+    const int pc2 = addHost(n, DeviceType::Pc, {340, 0}, "10.0.2.10", "10.0.2.1", "");
     n.connectDevices(pc1, r1); // R1 g0/0
     n.connectDevices(r1, r2);  // R1 g0/1 - R2 g0/0
     n.connectDevices(r2, pc2); // R2 g0/1

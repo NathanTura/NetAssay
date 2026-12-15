@@ -41,6 +41,7 @@ struct Palette
     QColor accent;
     QColor accentHover;
     QColor accentPressed;
+    QColor onAccent; // text and symbols on the accent
     QColor selection;
 
     // Status, used only for status; each has a quiet background.
