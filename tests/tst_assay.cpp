@@ -305,6 +305,61 @@ private slots:
         }
     }
 
+    void topologySimulationsAreShownOnlyOnRequestAndCanBeUndone()
+    {
+        MainWindow w;
+        w.resize(1280, 800);
+        w.show();
+        w.setAssayOpen(true);
+        AssayPanel *a = w.assay();
+        QVERIFY(a->simulationButtons().isEmpty()); // only on the Topology page
+        w.showPage(PageRegistry::indexOf(QStringLiteral("topology")));
+        QCOMPARE(a->simulationButtons().size(), Topo::examples().size()); // an empty drawing: examples first
+        a->simulationButtons().first()->click();
+        QCOMPARE(w.topologyPage()->network().devices().size(), 7);
+        a->refreshQuestions();
+        QCOMPARE(a->simulationButtons().size(), 7);
+
+        const QJsonObject drawn = w.topologyPage()->network().toJson();
+        const auto newestAction = [a] {
+            QPushButton *found = nullptr;
+            for (QPushButton *b : a->findChildren<QPushButton *>()) {
+                if (b->text() == QLatin1String("Show it on the drawing"))
+                    found = b;
+            }
+            return found;
+        };
+        for (int i = 0; i < a->simulationButtons().size(); ++i) {
+            a->simulationButtons().at(i)->click();
+            QVERIFY(a->answers().last().text.contains(QStringLiteral("simulated")));
+            QVERIFY(a->answers().last().basis.contains(QStringLiteral("simulated")));
+            QCOMPARE(w.topologyPage()->network().toJson(), drawn); // asking changes nothing
+        }
+        // "Break a cable": shown on request, as one step to undo.
+        a->clear();
+        QTest::qWait(10);
+        a->simulationButtons().at(2)->click();
+        QPushButton *show = newestAction();
+        QVERIFY(show);
+        show->click();
+        QVERIFY(!show->isEnabled());
+        QVERIFY(w.topologyPage()->network().toJson() != drawn);
+        QVERIFY(w.topologyPage()->resultIsFailure());
+        w.topologyPage()->undo();
+        QCOMPARE(w.topologyPage()->network().toJson(), drawn);
+
+        // An answer about a drawing that was edited since is not forced onto it.
+        a->simulationButtons().at(3)->click();
+        show = newestAction();
+        w.topologyPage()->addDevice(Topo::DeviceType::Pc, {0, 300});
+        const QJsonObject edited = w.topologyPage()->network().toJson();
+        show->click();
+        QCOMPARE(show->text(), QStringLiteral("The drawing has changed"));
+        QCOMPARE(w.topologyPage()->network().toJson(), edited);
+        w.showPage(0);
+        QVERIFY(a->simulationButtons().isEmpty());
+    }
+
     void personalValuesCanBeLeftOut()
     {
         MainWindow w;

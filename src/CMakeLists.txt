@@ -43,6 +43,8 @@ qt_add_library(netman_core STATIC
     topology/Network.cpp
     topology/Simulator.h
     topology/Simulator.cpp
+    topology/Simulations.h
+    topology/Simulations.cpp
     topology/TopologyView.h
     topology/TopologyView.cpp
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHash>
 #include <QPointF>
 #include <QSize>
 #include <QString>
@@ -31,6 +32,8 @@ void setDistro(const QString &distro);
 QByteArray windowGeometry();
 QByteArray splitterState();
 QString lastPage();
+QHash<QString, double> dashboardShares(); // where the dividers of the Dashboard are
+void setDashboardShares(const QHash<QString, double> &shares);
 QSize assaySize(); // of the assistant's card; invalid until it was resized
 void setAssaySize(const QSize &size);
 QPointF assayPlace(); // of her button: 0,0 is the upper left corner, 1,1 the lower right one

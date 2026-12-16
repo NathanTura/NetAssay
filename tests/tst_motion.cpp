@@ -333,6 +333,23 @@ private slots:
         QTRY_COMPARE(overview.words(QStringLiteral("caption")), QStringLiteral("Web works"));
     }
 
+    void packetsKeepPassingOnlyWhileTheConnectionWorks()
+    {
+        const auto flow = [](const PingWatch &w) { return w.page.overview()->words(QStringLiteral("flow")); };
+        PingWatch w;
+        QCOMPARE(flow(w), QStringLiteral("none")); // nothing is known yet
+        w.finish(ping("ping_ok_recorded.json"));
+        QTRY_COMPARE(flow(w), QStringLiteral("flowing"));
+        QTest::qWait(300);
+        QCOMPARE(flow(w), QStringLiteral("flowing")); // it does not end by itself
+        w.page.hide();
+        QCOMPARE(flow(w), QStringLiteral("none"));
+        w.page.show();
+        QTRY_COMPARE(flow(w), QStringLiteral("flowing"));
+        w.finish(ping("ping_noreply_recorded.json"));
+        QTRY_COMPARE(flow(w), QStringLiteral("none"));
+    }
+
     void anOlderValueIsNotShownAsANewAnswer()
     {
         PingWatch w;

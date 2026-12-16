@@ -8,6 +8,8 @@
 #include <QScrollBar>
 #include <QTableView>
 #include <QTableWidget>
+#include <QSplitter>
+#include <QSignalSpy>
 #include <QtTest>
 
 #include "models/MeasurementRecordModel.h"
@@ -473,6 +475,53 @@ private slots:
         QTest::keyClick(page.table(), Qt::Key_Down);
         QCOMPARE(page.table()->currentIndex().row(), 1);
         QCOMPARE(page.methodPanel()->shownTitle(), page.model()->spec(1).quantity);
+    }
+
+    void partsCanBeResizedAndGoBack()
+    {
+        DashboardPage page;
+        page.resize(1150, 800);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        Overview *o = page.overview();
+        QSignalSpy moved(o, &Overview::sharesChanged);
+        const QList<QSplitter *> rows = o->findChildren<QSplitter *>(QStringLiteral("dashboardRows"));
+        QSplitter *columns = o->findChild<QSplitter *>(QStringLiteral("contentSplitter"));
+        QCOMPARE(rows.size(), 2);
+        QVERIFY(columns);
+        QVERIFY(o->shares().isEmpty());
+        const auto drag = [](QSplitter *s, const QPoint &by) {
+            QWidget *h = s->handle(1);
+            const QPoint at = h->rect().center();
+            QTest::mousePress(h, Qt::LeftButton, {}, at);
+            QTest::mouseMove(h, at + by / 2);
+            QTest::mouseMove(h, h->mapFromGlobal(h->mapToGlobal(at) + by - by / 2));
+            QTest::mouseRelease(h, Qt::LeftButton);
+        };
+        for (const auto &[s, by] : {std::pair{rows.at(0), QPoint(0, 70)}, std::pair{columns, QPoint(-90, 0)}, std::pair{rows.at(1), QPoint(0, 40)}}) {
+            const QList<int> before = s->sizes();
+            drag(s, by);
+            QVERIFY2(s->sizes().at(0) != before.at(0), qPrintable(s->objectName()));
+            QTest::mouseDClick(s->handle(1), Qt::LeftButton);
+            QVERIFY2(qAbs(s->sizes().at(0) - before.at(0)) <= 12, qPrintable(QStringLiteral("%1 %2").arg(s->sizes().at(0)).arg(before.at(0))));
+            drag(s, by);
+        }
+        QTRY_COMPARE(moved.count() > 0, true);
+        QCOMPARE(o->shares().size(), 3);
+
+        // The same places again in a new window, also of another size.
+        DashboardPage second;
+        second.resize(1500, 950);
+        second.overview()->setShares(o->shares());
+        second.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&second));
+        const QList<int> a = rows.at(0)->sizes(), b = second.overview()->findChildren<QSplitter *>(QStringLiteral("dashboardRows")).at(0)->sizes();
+        QVERIFY(qAbs(double(a.at(0)) / (a.at(0) + a.at(1)) - double(b.at(0)) / (b.at(0) + b.at(1))) < 0.04);
+        // Never gone, however far it is dragged.
+        drag(rows.at(0), {0, -2000});
+        QVERIFY(rows.at(0)->sizes().at(0) >= 190);
+        drag(rows.at(0), {0, 4000});
+        QVERIFY(rows.at(0)->sizes().at(1) >= 190);
     }
 };
 

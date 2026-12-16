@@ -89,7 +89,15 @@ public:
     // Returns what a page shows now; an empty id means the open page.
     using Source = std::function<PageContext(const QString &pageId)>;
 
+    // Experiments beside the questions, for pages that have some (Topology).
+    struct Simulations
+    {
+        std::function<QList<AssayQuestion>()> offered; // for the open page
+        std::function<AssayAnswer(const AssayQuestion &)> run;
+    };
+
     explicit AssayPanel(Source source, QWidget *parent = nullptr);
+    void setSimulations(const Simulations &simulations) { m_simulations = simulations; }
 
     void refreshQuestions(); // after the page or its selection changed
     void ask(const AssayQuestion &question);
@@ -97,6 +105,7 @@ public:
 
     const QList<AssayAnswer> &answers() const { return m_answers; }
     QList<QPushButton *> questionButtons() const { return m_buttons; }
+    QList<QPushButton *> simulationButtons() const { return m_simulationButtons; }
     QPushButton *clearButton() const { return m_clear; }
     static QString plainText(const AssayAnswer &answer); // what Copy puts on the clipboard
     static QString richText(const QString &answer);      // escaped, with paragraphs and the values in bold
@@ -143,9 +152,12 @@ private:
     void fitQuestions();
     void putEdges();
     void moveHome();
+    void offer(QWidget *host, QList<QPushButton *> &buttons, const QList<AssayQuestion> &questions);
+    void add(const AssayAnswer &answer);
     QWidget *makeEntry(const AssayAnswer &answer);
 
     Source m_source;
+    Simulations m_simulations;
     QList<AssayAnswer> m_answers;
     QString m_offered; // the questions now on the buttons
 
@@ -166,5 +178,8 @@ private:
     QVBoxLayout *m_entries = nullptr;
     QWidget *m_questions = nullptr;
     QList<QPushButton *> m_buttons;
+    QLabel *m_simulationsTitle = nullptr;
+    QWidget *m_simulationsHost = nullptr;
+    QList<QPushButton *> m_simulationButtons;
     QTimer *m_watch = nullptr;
 };

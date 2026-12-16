@@ -755,6 +755,12 @@ QProgressBar::chunk {
 }
 
 /* ---------- Splitters ---------- */
+QSplitter#dashboardRows::handle {
+    background: {{ruleSoft}};
+}
+QSplitter#dashboardRows::handle:hover {
+    background: {{accent}};
+}
 QSplitter#contentSplitter::handle {
     background: transparent;
 }

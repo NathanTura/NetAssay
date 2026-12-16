@@ -603,6 +603,21 @@ void TopologyPage::updateProblems()
     m_tabs->setTabText(1, list.isEmpty() ? QStringLiteral("Problems") : QStringLiteral("Problems (%1)").arg(list.size()));
 }
 
+void TopologyPage::showSimulation(const std::optional<Network> &changed, int from, const QString &target)
+{
+    if (changed)
+        setNetwork(*changed);
+    if (!from)
+        return;
+    m_from->setCurrentIndex(m_from->findData(from));
+    const int known = m_to->findData(target);
+    if (known >= 0)
+        m_to->setCurrentIndex(known);
+    else
+        m_to->setEditText(target); // a name, or an address nobody has now
+    sendPing();
+}
+
 void TopologyPage::sendPing()
 {
     m_connect->setChecked(false);

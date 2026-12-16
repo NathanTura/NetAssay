@@ -1,8 +1,11 @@
 // Phase 11 tests: the simulation engine. Pure C++; no network and no WSL.
 
 #include <QJsonArray>
+#include <QElapsedTimer>
+#include <QRegularExpression>
 #include <QtTest>
 
+#include "topology/Simulations.h"
 #include "topology/Simulator.h"
 
 using namespace Topo;
@@ -326,6 +329,92 @@ private slots:
         links << links.first(); // two cables in one port
         o.insert(QStringLiteral("links"), links);
         QVERIFY(!Network::fromJson(o, &error));
+    }
+
+    void simulationsAreTrueAndLeaveTheDrawingAlone()
+    {
+        const QList<Example> all = examples();
+        for (const Example &e : all) {
+            const QJsonObject drawn = e.network.toJson();
+            const QList<Simulation> offered = simulationsFor(e.network);
+            QVERIFY(offered.size() >= 4);
+            for (const Simulation &one : offered) {
+                const auto r = simulate(one.id, e.network);
+                const QByteArray where = (e.title + QStringLiteral(": ") + one.title).toUtf8();
+                QVERIFY2(r, where.constData());
+                if (qEnvironmentVariableIsSet("ASSAY_PRINT"))
+                    qInfo().noquote() << "\n####" << where << "\n" + r->text;
+                QVERIFY(r->text.contains(QStringLiteral("simulated")));
+                QVERIFY2(!r->text.contains(QRegularExpression(QStringLiteral("%\\d"))), where.constData());
+                QCOMPARE(e.network.toJson(), drawn);
+                if (!r->changed)
+                    continue;
+                QVERIFY2(r->changed->toJson() != drawn, where.constData());
+                if (!r->from)
+                    continue;
+                // The ping that is shown worked before and fails with the fault.
+                Simulator before, after;
+                QVERIFY2(before.ping(e.network, r->from, r->target).ok, where.constData());
+                const PingResult now = after.ping(*r->changed, r->from, r->target);
+                QVERIFY2(!now.ok || one.id == QLatin1String("address"), where.constData());
+            }
+        }
+    }
+
+    void simulationsFindTheImportantPart()
+    {
+        const Network office = examples().at(0).network;
+        const auto cable = simulate(QStringLiteral("cable"), office);
+        QVERIFY(cable->text.contains(QStringLiteral("R1"))); // one of the two cables of the router
+        QVERIFY(cable->text.contains(QStringLiteral("only one way")));
+        const auto router = simulate(QStringLiteral("router"), office);
+        QVERIFY(router->text.contains(QStringLiteral("switched off the router R1")));
+        QVERIFY(router->text.contains(QStringLiteral("same network still reach each other")));
+        const auto dns = simulate(QStringLiteral("dns"), office);
+        QVERIFY(dns->text.contains(QStringLiteral("phone book")));
+        QVERIFY(simulate(QStringLiteral("reach"), office)->text.contains(QStringLiteral("Everyone reaches everyone")));
+        QVERIFY(!simulate(QStringLiteral("reach"), examples().at(2).network)->text.contains(QStringLiteral("Everyone reaches everyone")));
+        QVERIFY(!simulate(QStringLiteral("nonsense"), office));
+        QVERIFY(simulationsFor(Network()).isEmpty());
+        for (const Simulation &one : simulationsFor(examples().at(1).network))
+            QVERIFY(one.id != QLatin1String("dns") && one.id != QLatin1String("address")); // it has neither
+    }
+
+    void aSecondWayIsFound()
+    {
+        // Two hosts on two switches that are joined by two cables.
+        Network n;
+        const int a = n.addDevice(DeviceType::Pc, {}), b = n.addDevice(DeviceType::Pc, {}), s1 = n.addDevice(DeviceType::Switch, {}), s2 = n.addDevice(DeviceType::Switch, {}), s3 = n.addDevice(DeviceType::Switch, {});
+        n.device(a)->ports[0].ip = parseIp(QStringLiteral("10.0.0.1"));
+        n.device(b)->ports[0].ip = parseIp(QStringLiteral("10.0.0.2"));
+        for (const auto &[x, y] : {std::pair{a, s1}, std::pair{b, s2}, std::pair{s1, s2}, std::pair{s1, s3}, std::pair{s3, s2}})
+            QVERIFY(n.connectDevices(x, y).isEmpty());
+        QVERIFY(simulate(QStringLiteral("cable"), n)->text.contains(QStringLiteral("3 of the cables can fail")));
+    }
+
+    void aLargeNetworkIsSimulatedQuickly()
+    {
+        Network n;
+        int sw = 0;
+        for (int i = 0; n.devices().size() < Network::kMaxDevices; ++i) {
+            if (i % 12 == 0) {
+                const int next = n.addDevice(DeviceType::Switch, {});
+                if (sw)
+                    n.connectDevices(sw, next);
+                sw = next;
+                continue;
+            }
+            const int pc = n.addDevice(DeviceType::Pc, {});
+            n.device(pc)->ports[0].ip = *parseIp(QStringLiteral("10.0.0.1")) + quint32(i);
+            n.connectDevices(sw, pc);
+        }
+        for (const Simulation &one : simulationsFor(n)) {
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(simulate(one.id, n));
+            qInfo() << one.id << t.elapsed() << "ms";
+            QVERIFY2(t.elapsed() < 2500, qPrintable(one.id));
+        }
     }
 };
 

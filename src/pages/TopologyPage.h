@@ -59,6 +59,9 @@ public:
     void undo();
     void redo();
     void sendPing();
+    // Plays a ping on the drawing. With `changed` the drawing becomes that network
+    // first, as one step that Undo takes back.
+    void showSimulation(const std::optional<Topo::Network> &changed, int from, const QString &target);
 
     // Files. Return a problem, or empty.
     QString saveTo(const QString &file) const;

@@ -496,7 +496,7 @@ void AssayPanel::resizeEvent(QResizeEvent *event)
 void AssayPanel::fitQuestions()
 {
     const int room = qMax(60, width() - 2 * kShadow - 2 * kSide - 30);
-    for (QPushButton *b : std::as_const(m_buttons)) {
+    for (QPushButton *b : m_buttons + m_simulationButtons) {
         const QString words = b->property("words").toString();
         const QString fitting = b->fontMetrics().elidedText(words, Qt::ElideRight, room);
         b->setText(QString(fitting).replace(QLatin1Char('&'), QStringLiteral("&&")));
@@ -580,14 +580,24 @@ AssayPanel::AssayPanel(Source source, QWidget *parent)
 
     // What can be asked.
     hairline();
-    m_questions = new QWidget(this);
-    auto *chips = new ChipLayout(7);
-    chips->setContentsMargins(kSide, 13, kSide, 4);
-    m_questions->setLayout(chips);
-    QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    policy.setHeightForWidth(true);
-    m_questions->setSizePolicy(policy);
-    layout->addWidget(m_questions);
+    const auto chipHost = [this, layout](int above) {
+        auto *host = new QWidget(this);
+        auto *chips = new ChipLayout(7);
+        chips->setContentsMargins(kSide, above, kSide, 4);
+        host->setLayout(chips);
+        QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        policy.setHeightForWidth(true);
+        host->setSizePolicy(policy);
+        layout->addWidget(host);
+        return host;
+    };
+    m_questions = chipHost(13);
+    m_simulationsTitle = textLabel(QStringLiteral("Simulate"), "assayNote", this);
+    m_simulationsTitle->setContentsMargins(kSide, 5, kSide, 0);
+    m_simulationsTitle->hide();
+    layout->addWidget(m_simulationsTitle);
+    m_simulationsHost = chipHost(6);
+    m_simulationsHost->hide();
     auto *note = textLabel(QStringLiteral("Built-in explanations, no AI. Nothing leaves this PC."), "assayNote", this);
     note->setContentsMargins(kSide, 5, kSide, 12);
     layout->addWidget(note);
@@ -669,43 +679,62 @@ void AssayPanel::refreshQuestions()
     if (m_about->text() != about)
         m_about->setText(about);
 
+    const QList<AssayQuestion> simulations = m_simulations.offered ? m_simulations.offered() : QList<AssayQuestion>();
+
     QStringList key{context.page};
-    for (const AssayQuestion &q : questions)
+    for (const AssayQuestion &q : questions + simulations)
         key << q.id + QLatin1Char('\t') + q.text;
     const QString offered = key.join(QLatin1Char('\n'));
     if (offered == m_offered)
         return; // the buttons stay as they are, and so does the keyboard focus
     m_offered = offered;
+    offer(m_questions, m_buttons, questions);
+    offer(m_simulationsHost, m_simulationButtons, simulations);
+    m_simulationsTitle->setVisible(!simulations.isEmpty());
+    m_simulationsHost->setVisible(!simulations.isEmpty());
+    fitQuestions();
+    for (QWidget *host : {m_questions, m_simulationsHost}) {
+        host->layout()->invalidate();
+        host->updateGeometry();
+    }
+}
 
-    while (m_buttons.size() > questions.size())
-        delete m_buttons.takeLast();
-    while (m_buttons.size() < questions.size()) {
-        auto *b = new QPushButton(m_questions);
+void AssayPanel::offer(QWidget *host, QList<QPushButton *> &buttons, const QList<AssayQuestion> &questions)
+{
+    while (buttons.size() > questions.size())
+        delete buttons.takeLast();
+    while (buttons.size() < questions.size()) {
+        auto *b = new QPushButton(host);
         b->setObjectName(QStringLiteral("assayQuestion"));
         b->setCursor(Qt::PointingHandCursor);
         connect(b, &QPushButton::clicked, this, [this, b] {
             ask({b->property("question").toString(), b->property("words").toString()});
         });
-        m_questions->layout()->addWidget(b);
+        host->layout()->addWidget(b);
         b->show();
-        m_buttons << b;
+        buttons << b;
     }
     for (int i = 0; i < questions.size(); ++i) {
-        QPushButton *b = m_buttons.at(i);
+        QPushButton *b = buttons.at(i);
         b->setProperty("question", questions.at(i).id);
         b->setProperty("words", questions.at(i).text);
         b->setAccessibleName(questions.at(i).text);
     }
-    fitQuestions();
-    m_questions->layout()->invalidate();
-    m_questions->updateGeometry();
 }
 
 void AssayPanel::ask(const AssayQuestion &question)
 {
+    if (m_simulations.run && question.id.startsWith(QLatin1String("simulate:"))) {
+        add(m_simulations.run(question));
+        return;
+    }
     // The values are read at the moment of the question.
     const PageContext context = m_source({});
-    const AssayAnswer answer = Explainer::answer(question, context, context.page == QLatin1String("dashboard") ? context : m_source(QStringLiteral("dashboard")));
+    add(Explainer::answer(question, context, context.page == QLatin1String("dashboard") ? context : m_source(QStringLiteral("dashboard"))));
+}
+
+void AssayPanel::add(const AssayAnswer &answer)
+{
     m_answers << answer;
     m_hello->hide();
     m_clear->show();
@@ -744,6 +773,17 @@ QWidget *AssayPanel::makeEntry(const AssayAnswer &answer)
 
     v->addWidget(textLabel(richText(answer.text), "assayText", entry, Qt::RichText));
     v->addSpacing(9);
+    if (answer.action) {
+        auto *act = new QPushButton(answer.actionText, entry);
+        act->setProperty("variant", QStringLiteral("secondary"));
+        act->setCursor(Qt::PointingHandCursor);
+        connect(act, &QPushButton::clicked, entry, [act, action = answer.action] {
+            act->setEnabled(false);
+            act->setText(action() ? QStringLiteral("Shown on the drawing") : QStringLiteral("The drawing has changed"));
+        });
+        v->addWidget(act, 0, Qt::AlignLeft);
+        v->addSpacing(9);
+    }
     v->addWidget(textLabel(answer.basis, "assayNote", entry));
     v->addSpacing(2);
 

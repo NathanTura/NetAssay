@@ -86,6 +86,7 @@ private:
     void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void placeAssay();
+    void giveAssaySimulations();
     QRect assayRange() const;
     void moveAssay(const QPoint &circle);
     void installShortcuts();

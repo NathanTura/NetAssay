@@ -47,14 +47,6 @@ void text(QPainter &p, const QRectF &box, const QString &s, const QFont &font, c
     p.drawText(box, int(align) | Qt::TextSingleLine, QFontMetricsF(font).elidedText(s, Qt::ElideRight, box.width()));
 }
 
-QFrame *hairline(QWidget *parent)
-{
-    auto *line = new QFrame(parent);
-    line->setObjectName(QStringLiteral("hairline"));
-    line->setFixedHeight(1);
-    return line;
-}
-
 } // namespace
 
 // ---- Section ------------------------------------------------------------------------------------
@@ -120,6 +112,12 @@ constexpr double kShake = 400;
 constexpr double kWords = 100;      // words on the line go or come
 constexpr int kAddress = 360;       // an address appears from left to right
 constexpr int kFrame = 16;
+// While the connection works, packets keep passing: few when Ubuntu is quiet,
+// many when much is sent or received.
+constexpr double kCruise = 2000;    // from one end to the other
+constexpr double kSeldom = 1300;    // between two in one direction, without traffic
+constexpr double kOften = 170;      // and with kBusy or more
+constexpr double kCalmRate = 2e3, kBusyRate = 2e7; // bit/s
 constexpr double kLongestStep = 50; // after a stall it goes on from where it was
 } // namespace PingMotion
 
@@ -188,6 +186,9 @@ public:
         m_frames.setTimerType(Qt::PreciseTimer);
         m_frames.setInterval(PingMotion::kFrame);
         connect(&m_frames, &QTimer::timeout, this, [this] { tick(); });
+        m_flowFrames.setTimerType(Qt::PreciseTimer);
+        m_flowFrames.setInterval(PingMotion::kFrame);
+        connect(&m_flowFrames, &QTimer::timeout, this, [this] { flow(); });
         for (AddressLabel *&label : m_values) {
             label = new AddressLabel(this);
             label->setObjectName(QStringLiteral("pathAddress"));
@@ -240,8 +241,11 @@ public:
         m_values[1]->setAddress(valueOr(m_data.gateway), known(m_data.gateway));
         m_values[2]->setAddress(valueOr(m_data.address), known(m_data.address));
         place();
+        startFlow();
         update();
     }
+    // Packets pass all the time, as long as the connection works.
+    bool isFlowing() const { return m_flowFrames.isActive(); }
     QString words() const
     {
         QString s = QStringLiteral("Internet %1").arg(known(m_data.reach) ? (m_data.online ? QStringLiteral("answers") : QStringLiteral("does not answer"))
@@ -278,12 +282,14 @@ protected:
         m_onScreen = true;
         if (m_pinging && canMove())
             sendPacket();
+        startFlow();
     }
     // Also sent when the window is minimised.
     void hideEvent(QHideEvent *) override
     {
         m_onScreen = false;
         settle();
+        stopFlow();
         for (AddressLabel *label : m_values)
             label->settle();
     }
@@ -311,6 +317,7 @@ protected:
 
         drawLine(p, 0);
         drawLine(p, 1);
+        drawFlow(p);
         drawPacket(p);
 
         const bool newGlobe = m_phase == Phase::Back || (m_phase == Phase::Lost && m_time >= PingMotion::kShakeFrom);
@@ -528,6 +535,84 @@ private:
             m_frames.stop();
     }
 
+    // ---- The steady flow ----
+
+    bool works() const { return m_next.reached && m_data.reach.state != MeasurementState::Failed; }
+    void startFlow()
+    {
+        if (!works() || !canMove()) {
+            stopFlow();
+            return;
+        }
+        if (m_flowFrames.isActive())
+            return;
+        m_flowClock.start();
+        m_flowFrames.start();
+    }
+    void stopFlow()
+    {
+        m_flowFrames.stop();
+        m_packets.clear();
+        m_flowSeen = 0;
+        m_sinceOut = m_sinceIn = 0;
+        update();
+    }
+    // How long until the next one, from the rate that was really measured.
+    double interval(double TrafficSample::*which) const
+    {
+        using namespace PingMotion;
+        const bool current = !m_data.traffic.isEmpty() && m_data.traffic.last().time.secsTo(QDateTime::currentDateTimeUtc()) <= NetworkService::kMaxGapSeconds;
+        const double rate = current ? m_data.traffic.last().*which : 0;
+        const double busy = rate <= kCalmRate ? 0 : qMin(1.0, std::log(rate / kCalmRate) / std::log(kBusyRate / kCalmRate));
+        return kSeldom + (kOften - kSeldom) * std::sqrt(busy);
+    }
+    void flow()
+    {
+        if (!canMove() || !works()) {
+            stopFlow();
+            return;
+        }
+        using namespace PingMotion;
+        const double ms = qMin(double(m_flowClock.restart()), kLongestStep);
+        // The ping has the line for itself.
+        m_flowSeen = qBound(0.0, m_flowSeen + (m_phase == Phase::Idle ? ms : -2 * ms) / 400, 1.0);
+        for (Flying &f : m_packets)
+            f.way += ms / kCruise;
+        m_packets.removeIf([](const Flying &f) { return f.way >= 1; });
+        if ((m_sinceOut += ms) >= interval(&TrafficSample::txBitsPerSecond)) {
+            m_sinceOut = 0;
+            m_packets << Flying{0, true};
+        }
+        if ((m_sinceIn += ms) >= interval(&TrafficSample::rxBitsPerSecond) * 1.07) { // not in step with the others
+            m_sinceIn = 0;
+            m_packets << Flying{0, false};
+        }
+        const double y = lineY();
+        for (int k = 0; k < 2; ++k)
+            update(QRectF(lineStart(k) - 8, y - 8, lineEnd(k) - lineStart(k) + 16, 16).toAlignedRect());
+    }
+    void drawFlow(QPainter &p) const
+    {
+        if (m_flowSeen <= 0)
+            return;
+        const Theme::Palette &c = Theme::colors();
+        const double y = lineY();
+        constexpr double length = 15, thick = 6;
+        for (const Flying &f : m_packets) {
+            const double x = at(f.out ? f.way : 1 - f.way);
+            for (int k = 0; k < 2; ++k) {
+                const double seen = visibleAt(x, lineStart(k), lineEnd(k)) * m_flowSeen;
+                if (seen <= 0)
+                    continue;
+                p.setOpacity(seen);
+                p.setPen(QPen(c.sheet, 2)); // stands out from the line
+                p.setBrush(f.out ? c.upload : c.accent);
+                p.drawRoundedRect(QRectF(x - length / 2, y - thick / 2, length, thick), thick / 2, thick / 2);
+            }
+        }
+        p.setOpacity(1);
+    }
+
     // ---- Where things are. The way is counted from this PC (0) to the internet (1). ----
 
     static double wayOut(double time) { return eased(QEasingCurve::InOutSine, time / PingMotion::kFlight); }
@@ -697,7 +782,7 @@ private:
     }
 
     // Larger in a larger window, within reason.
-    double iconSize() const { return qBound(64.0, height() * 0.34, 104.0); }
+    double iconSize() const { return qBound(64.0, qMin(height() * 0.34, width() * 0.13), 150.0); }
     double top() const { return (height() - iconSize() - 82) / 2; }
     double slot() const { return qMin(260.0, width() / 3.0); }
     // Not pushed to the edges of a very wide window.
@@ -731,6 +816,17 @@ private:
     bool m_pinging = false;
     bool m_resultDue = false;
     bool m_onScreen = false;
+
+    struct Flying
+    {
+        double way = 0; // 0 to 1
+        bool out = true;
+    };
+    QList<Flying> m_packets;
+    QTimer m_flowFrames;
+    QElapsedTimer m_flowClock;
+    double m_flowSeen = 0; // fades in, and out of the way of a ping
+    double m_sinceOut = 0, m_sinceIn = 0;
 
     QTimer m_frames;        // runs only while something moves
     QElapsedTimer m_clock;
@@ -951,21 +1047,31 @@ Overview::Overview(QWidget *parent)
     connect(m_details, &QPushButton::clicked, this, &Overview::detailsRequested);
     connect(m_refresh, &QPushButton::clicked, this, &Overview::refreshRequested);
 
-    auto *pathRow = new QHBoxLayout;
+    // The parts are separated by lines that can be dragged.
+    m_rows = new QSplitter(Qt::Vertical, this);
+    m_rows->setObjectName(QStringLiteral("dashboardRows"));
+    m_rows->setChildrenCollapsible(false);
+    m_rows->setHandleWidth(1);
+    layout->addWidget(m_rows, 1);
+    auto *connection = new QWidget(m_rows);
+    connection->setMinimumHeight(196);
+    auto *pathRow = new QHBoxLayout(connection);
     pathRow->setContentsMargins(kMargin, 18, kMargin, 26);
-    m_path = new PathView(this);
+    m_path = new PathView(connection);
     pathRow->addWidget(m_path);
-    layout->addLayout(pathRow, 4); // the connection is what this page is about
-    layout->addWidget(hairline(this));
+    m_rows->addWidget(connection); // the connection is what this page is about
 
-    m_split = new QSplitter(Qt::Horizontal, this);
+    m_split = new QSplitter(Qt::Horizontal, m_rows);
     m_split->setObjectName(QStringLiteral("contentSplitter"));
     m_split->setChildrenCollapsible(false);
     m_split->setHandleWidth(1);
-    layout->addWidget(m_split, 6);
+    m_rows->addWidget(m_split);
+    m_rows->setStretchFactor(0, 4);
+    m_rows->setStretchFactor(1, 6);
 
     // ---- Main area: network activity ---------------------------------------------
     auto *main = new QWidget(m_split);
+    main->setMinimumSize(320, 190);
     auto *ml = new QVBoxLayout(main);
     ml->setContentsMargins(kMargin, 20, 30, 20);
     ml->setSpacing(14);
@@ -992,29 +1098,100 @@ Overview::Overview(QWidget *parent)
     m_side = new QFrame(m_split);
     m_side->setObjectName(QStringLiteral("sideSurface"));
     auto *sl = new QVBoxLayout(m_side);
-    sl->setContentsMargins(28, 20, kMargin, 20);
-    sl->setSpacing(14);
+    sl->setContentsMargins(0, 0, 0, 0);
+    m_sideRows = new QSplitter(Qt::Vertical, m_side);
+    m_sideRows->setObjectName(QStringLiteral("dashboardRows"));
+    m_sideRows->setChildrenCollapsible(false);
+    m_sideRows->setHandleWidth(1);
+    sl->addWidget(m_sideRows);
+    const auto part = [this](Section *section) {
+        auto *host = new QWidget(m_sideRows);
+        auto *l = new QVBoxLayout(host);
+        section->setParent(host);
+        l->addWidget(section);
+        m_sideRows->addWidget(host);
+        return host;
+    };
     auto *check = new Section(QStringLiteral("Check a website"), m_side);
     m_check = new WebsiteCheck(m_side);
     check->body()->addWidget(m_check);
-    sl->addWidget(check);
-    sl->addWidget(hairline(m_side));
+    check->body()->addStretch(1);
+    part(check);
     auto *recent = new Section(QStringLiteral("Recent activity"), m_side);
     connect(recent->addLink(QStringLiteral("Diagnostics")), &QPushButton::clicked, this, [this] { emit pageRequested(QStringLiteral("diagnostics")); });
     m_activity = new ActivityList(m_side);
     recent->body()->addWidget(m_activity, 1);
-    sl->addWidget(recent, 1);
+    part(recent)->setMinimumHeight(96);
+    m_sideRows->setStretchFactor(0, 0);
+    m_sideRows->setStretchFactor(1, 1);
 
     m_split->addWidget(main);
     m_split->addWidget(m_side);
     m_split->setStretchFactor(0, 5);
     m_split->setStretchFactor(1, 2);
-    m_split->setSizes({640, 340});
+    for (QSplitter *s : {m_rows, m_split, m_sideRows}) {
+        s->handle(1)->setToolTip(QStringLiteral("Drag to resize, double-click for the normal size"));
+        s->handle(1)->installEventFilter(this);
+        connect(s, &QSplitter::splitterMoved, this, [this, s] {
+            const QList<int> sizes = s->sizes();
+            if (const int all = sizes.value(0) + sizes.value(1); all > 0)
+                m_shares[shareOf(s)] = double(sizes.value(0)) / all;
+            m_moved->start();
+        });
+    }
+    m_moved = new QTimer(this); // once, after the mouse came to rest
+    m_moved->setSingleShot(true);
+    m_moved->setInterval(400);
+    connect(m_moved, &QTimer::timeout, this, &Overview::sharesChanged);
 
     connect(Theme::notifier(), &Theme::Notifier::changed, this, [this] { setStatus(m_state, m_title->text(), m_detail->text()); });
     setData({});
     setStatus(MeasurementState::NotTested, QStringLiteral("Not checked yet"), {});
     arrange();
+    for (QSplitter *s : {m_rows, m_split, m_sideRows})
+        applyShare(s);
+}
+
+// Beside and below each other the same divider has two different places.
+QString Overview::shareOf(const QSplitter *s) const
+{
+    return s == m_rows ? QStringLiteral("connection") : s == m_sideRows ? QStringLiteral("website")
+           : isStacked() ? QStringLiteral("activityHeight") : QStringLiteral("activityWidth");
+}
+
+void Overview::applyShare(QSplitter *s)
+{
+    const double share = m_shares.value(shareOf(s), -1);
+    if (share > 0 && share < 1)
+        s->setSizes({qRound(share * 10000), qRound((1 - share) * 10000)});
+    else if (s == m_rows)
+        s->setSizes({4000, 6000});
+    else if (s == m_split)
+        s->setSizes(isStacked() ? QList<int>{4500, 5500} : QList<int>{6500, 3500});
+    else
+        s->setSizes({s->widget(0)->sizeHint().height(), qMax(96, s->height() - s->widget(0)->sizeHint().height())});
+}
+
+void Overview::setShares(const QHash<QString, double> &shares)
+{
+    m_shares = shares;
+    for (QSplitter *s : {m_rows, m_split, m_sideRows})
+        applyShare(s);
+}
+
+bool Overview::eventFilter(QObject *object, QEvent *event)
+{
+    if (event->type() == QEvent::MouseButtonDblClick) {
+        for (QSplitter *s : {m_rows, m_split, m_sideRows}) {
+            if (object == s->handle(1)) {
+                m_shares.remove(shareOf(s));
+                applyShare(s);
+                m_moved->start();
+                return true;
+            }
+        }
+    }
+    return QWidget::eventFilter(object, event);
 }
 
 void Overview::setPinging(bool on) { m_path->setPinging(on); }
@@ -1077,6 +1254,8 @@ QString Overview::words(const QString &part) const
         return m_path->words();
     if (part == QLatin1String("caption"))
         return m_path->caption();
+    if (part == QLatin1String("flow"))
+        return m_path->isFlowing() ? QStringLiteral("flowing") : QStringLiteral("none");
     if (part == QLatin1String("movement"))
         return m_path->movement();
     if (part == QLatin1String("activity"))
@@ -1098,11 +1277,13 @@ void Overview::arrange()
     if (stacked != isStacked()) {
         m_split->setOrientation(stacked ? Qt::Vertical : Qt::Horizontal);
         m_side->setProperty("stacked", stacked);
-        m_side->layout()->setContentsMargins(stacked ? kMargin : 28, 20, kMargin, 20);
+        applyShare(m_split);
         m_side->style()->unpolish(m_side);
         m_side->style()->polish(m_side);
     }
-    // The side surface is for reading short lines: wider does not help it.
-    m_side->setMinimumWidth(stacked ? 0 : 340);
-    m_side->setMaximumWidth(stacked ? QWIDGETSIZE_MAX : 450);
+    for (int i = 0; i < m_sideRows->count(); ++i)
+        m_sideRows->widget(i)->layout()->setContentsMargins(stacked ? kMargin : 28, i ? 16 : 20, kMargin, i ? 20 : 14);
+    m_side->setMinimumWidth(stacked ? 0 : 290);
+    // Until it is dragged: short lines do not get better by being wide.
+    m_side->setMaximumWidth(stacked || m_shares.contains(QStringLiteral("activityWidth")) ? QWIDGETSIZE_MAX : 450);
 }

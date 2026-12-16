@@ -2,6 +2,8 @@
 
 #include "assistant/PageContext.h"
 
+#include <functional>
+
 // Assay's built-in answers. They are written by hand and filled with the values
 // in a PageContext: no AI, no internet, and no value that was not on the page.
 //
@@ -20,6 +22,8 @@ struct AssayAnswer
     QString text;      // everyday words, short paragraphs
     QString technical; // values with status, time and command; may be empty
     QString basis;     // "Network, values from 14:03:22, measured in Ubuntu"
+    QString actionText;           // a button under the answer, when there is one
+    std::function<bool()> action; // false: it is not possible any more
 };
 
 namespace Explainer {

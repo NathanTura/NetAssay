@@ -20,6 +20,7 @@
 #include "assistant/AssayPanel.h"
 #include "assistant/ContextCollector.h"
 #include "pages/TopologyPage.h"
+#include "topology/Simulations.h"
 #include "pages/UtilitiesPage.h"
 #include "pages/ReportsPage.h"
 #include "pages/NetworkPage.h"
@@ -84,6 +85,7 @@ MainWindow::MainWindow(BackendContext *backend, QWidget *parent)
 
     m_assay = new AssayPanel([this](const QString &id) { return contextOf(id); }, ui->centralWidget);
     m_assay->hide();
+    giveAssaySimulations();
     m_assayButton = new AssayButton(ui->centralWidget);
     const auto keepPlace = [this] {
         if (m_remember)
@@ -187,6 +189,8 @@ void MainWindow::restoreWindow()
     m_remember = true;
     m_assay->setWantedSize(AppSettings::assaySize());
     m_assayPlace = AppSettings::assayPlace();
+    m_dashboard->overview()->setShares(AppSettings::dashboardShares());
+    connect(m_dashboard->overview(), &Overview::sharesChanged, this, [this] { AppSettings::setDashboardShares(m_dashboard->overview()->shares()); });
     if (const QByteArray geometry = AppSettings::windowGeometry(); !geometry.isEmpty())
         restoreGeometry(geometry); // Qt moves it back onto a screen if that one is gone
     if (const QByteArray splitter = AppSettings::splitterState(); !splitter.isEmpty())
@@ -199,6 +203,59 @@ PageContext MainWindow::contextOf(const QString &pageId) const
 {
     const int index = pageId.isEmpty() ? ui->pageStack->currentIndex() : PageRegistry::indexOf(pageId);
     return ContextCollector::collect(PageRegistry::pages().at(index).id, ui->pageStack->widget(index));
+}
+
+// On the Topology page Assay can try things out. Everything is worked out on a copy;
+// the drawing changes only when the user wants to see it there, and Undo brings it back.
+void MainWindow::giveAssaySimulations()
+{
+    const QString prefix = QStringLiteral("simulate:"), example = QStringLiteral("example");
+    AssayPanel::Simulations s;
+    s.offered = [this, prefix, example] {
+        QList<AssayQuestion> list;
+        if (ui->pageStack->currentWidget() != m_topology)
+            return list;
+        if (m_topology->network().devices().isEmpty()) {
+            const QList<Topo::Example> all = Topo::examples();
+            for (int i = 0; i < all.size(); ++i)
+                list << AssayQuestion{prefix + example + QString::number(i), all.at(i).title};
+            return list;
+        }
+        for (const Topo::Simulation &one : Topo::simulationsFor(m_topology->network()))
+            list << AssayQuestion{prefix + one.id, one.title};
+        return list;
+    };
+    s.run = [this, prefix, example](const AssayQuestion &q) {
+        AssayAnswer a;
+        a.question = q.text;
+        a.basis = QStringLiteral("Topology, simulated, not a real network");
+        const QString id = q.id.mid(prefix.size());
+        if (id.startsWith(example)) {
+            m_topology->loadExample(id.mid(example.size()).toInt());
+            a.text = QStringLiteral("I drew this example for you. Undo takes it away again.\n\nNow you can let me simulate something in it, such as a broken cable. All of it is simulated and touches no real network.");
+            return a;
+        }
+        const Topo::Network &drawn = m_topology->network();
+        const auto result = Topo::simulate(id, drawn);
+        if (!result) {
+            a.text = QStringLiteral("This drawing does not have what this simulation needs, for example two end devices that reach each other. All of this is simulated.");
+            return a;
+        }
+        a.text = result->text;
+        a.technical = result->technical;
+        if (result->from || result->changed) {
+            a.actionText = QStringLiteral("Show it on the drawing");
+            a.action = [this, r = *result, asked = drawn.toJson()] {
+                if (m_topology->network().toJson() != asked)
+                    return false; // edited since: the answer is about another network
+                showPage(PageRegistry::indexOf(QStringLiteral("topology")));
+                m_topology->showSimulation(r.changed, r.from, r.target);
+                return true;
+            };
+        }
+        return a;
+    };
+    m_assay->setSimulations(s);
 }
 
 bool MainWindow::isAssayOpen() const

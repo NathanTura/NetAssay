@@ -188,7 +188,11 @@ const Device *Network::device(int id) const
     return nullptr;
 }
 
-Device *Network::device(int id) { return const_cast<Device *>(std::as_const(*this).device(id)); }
+Device *Network::device(int id)
+{
+    m_devices.detach(); // a copy of this network must not change with it
+    return const_cast<Device *>(std::as_const(*this).device(id));
+}
 
 const Device *Network::deviceByName(const QString &name) const
 {

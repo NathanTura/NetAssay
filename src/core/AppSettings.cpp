@@ -77,6 +77,23 @@ QByteArray windowGeometry() { return read("window/geometry").toByteArray(); }
 QByteArray splitterState() { return read("window/splitter").toByteArray(); }
 QString lastPage() { return read("window/page").toString(); }
 
+QHash<QString, double> dashboardShares()
+{
+    QHash<QString, double> shares;
+    const QVariantMap saved = read("dashboard/shares").toMap();
+    for (auto it = saved.begin(); it != saved.end(); ++it)
+        shares.insert(it.key(), it.value().toDouble());
+    return shares;
+}
+
+void setDashboardShares(const QHash<QString, double> &shares)
+{
+    QVariantMap map;
+    for (auto it = shares.begin(); it != shares.end(); ++it)
+        map.insert(it.key(), it.value());
+    write("dashboard/shares", map);
+}
+
 QSize assaySize() { return read("assay/size").toSize(); }
 void setAssaySize(const QSize &size) { write("assay/size", size); }
 QPointF assayPlace()

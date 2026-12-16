@@ -60,6 +60,7 @@ One place decides how things move: `src/ui/Motion`. Movement explains a change t
 | Dimmed window | Settings, search | where to look |
 | Packets leave This PC, pass the gateway, reach the internet | Dashboard | a ping is on its way right now; nothing comes back while no answer is known |
 | A packet travels back, draws the line, the time counts up | Dashboard | the answer arrived; amber when some were lost |
+| Small packets keep passing, violet out and blue in | Dashboard | the connection works; more of them when more is sent or received |
 | The packet fades beyond the gateway, the line breaks, the globe shakes once | Dashboard | no answer arrived |
 | Address appears from left to right | Dashboard | it just became known or changed |
 | Leans to the mouse | Go button of the speed test | it can be pressed |
