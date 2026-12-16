@@ -101,6 +101,7 @@ private:
     Topo::TopologyView *m_view = nullptr;
     QPushButton *m_connect = nullptr;
     QPushButton *m_undoButton = nullptr;
+    QPushButton *m_menuButton = nullptr;
     QAction *m_redoAction = nullptr;
     QSplitter *m_top = nullptr;
     bool m_wide = true; // as the sizes set at the start

@@ -37,6 +37,7 @@ protected:
     bool hitButton(const QPoint &pos) const override;
     void enterEvent(QEnterEvent *event) override;
     void leaveEvent(QEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
 
@@ -48,6 +49,7 @@ private:
     double m_target = 0; // the measured speed
     double m_shown = 0;  // moves towards it
     double m_turn = 0;   // 0-1, while working
+    QPointF m_pull; // towards the mouse
     QVariantAnimation *m_move = nullptr;
     QVariantAnimation *m_spin = nullptr;
 };

@@ -44,7 +44,23 @@ Each state has its own shape, so it can be read without colour: tick (OK), movin
 
 ## Motion
 
-Only where something changes: the inspector slides, the dial follows the speed, a packet travels in the simulator. All of it respects the Windows setting for animations.
+One place decides how things move: `src/ui/Motion`. Movement explains a change that really happened, lasts 120 to 420 ms, and nothing waits for it: the page, switch or tab has already changed when it starts. With animations off (in the settings or in Windows) everything jumps to its end state and shows the same information.
+
+| Movement | Where | What it says |
+|---|---|---|
+| Mark glides | Sidebar, line under tabs | where you went |
+| Knob stretches | Switches (`ToggleSwitch`) | on or off |
+| Ring in the button | Refresh, Run, Check, capture, reports | this work is running |
+| Tick with one pulse | Copy, saved files | it succeeded; never shown before that |
+| Hold to fill | Clear history (`HoldButton`) | it cannot be undone; a click asks instead |
+| Grey rows, then uncovered | First load of Network, Connections, Diagnostics | a list will appear here |
+| Grows from its origin | Menus, lists, search | what opened it |
+| Dimmed window | Settings, search | where to look |
+| Dot on the line | Dashboard | a ping is on its way right now |
+| Green line is drawn | Dashboard | an answer came through |
+| Leans to the mouse | Go button of the speed test | it can be pressed |
+
+Left out on purpose: rubber-band scrolling (Windows does not scroll like that), liquid fills (there is nothing to like), effects by speed, and a search field that hides in the Connections page, where it is used all the time.
 
 ## Size
 

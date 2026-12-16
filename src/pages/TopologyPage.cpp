@@ -2,6 +2,8 @@
 
 #include "app/PageRegistry.h"
 #include "topology/TopologyView.h"
+#include "ui/Motion.h"
+#include "widgets/ToggleSwitch.h"
 #include "ui/Theme.h"
 #include "widgets/PageHeader.h"
 
@@ -155,8 +157,8 @@ TopologyPage::TopologyPage(QWidget *parent)
     m_undoButton = compact(QStringLiteral("Undo"), this);
     m_undoButton->setToolTip(QStringLiteral("Undo the last change (Ctrl+Z)"));
     tools->addWidget(m_undoButton);
-    auto *menuButton = compact(QStringLiteral("Menu"), this);
-    auto *menu = new QMenu(menuButton);
+    m_menuButton = compact(QStringLiteral("Menu"), this);
+    auto *menu = new QMenu(m_menuButton);
     m_redoAction = menu->addAction(QStringLiteral("Redo\tCtrl+Y"), this, &TopologyPage::redo);
     menu->addAction(QStringLiteral("Show everything"), this, [this] { m_view->fitAll(); });
     menu->addSeparator();
@@ -169,9 +171,9 @@ TopologyPage::TopologyPage(QWidget *parent)
     const QList<Example> all = examples();
     for (int i = 0; i < all.size(); ++i)
         exampleMenu->addAction(all.at(i).title, this, [this, i] { loadExample(i); });
-    menuButton->setProperty("hasMenu", true);
-    menuButton->setMenu(menu);
-    tools->addWidget(menuButton);
+    m_menuButton->setProperty("hasMenu", true);
+    m_menuButton->setMenu(menu);
+    tools->addWidget(m_menuButton);
     body->addLayout(tools);
 
     // Workspace and inspector.
@@ -550,6 +552,8 @@ void TopologyPage::savePicture()
     if (file.isEmpty())
         return;
     const bool ok = image.save(file);
+    if (ok)
+        Motion::confirm(m_menuButton);
     setMessage(ok ? QStringLiteral("Saved to %1").arg(QDir::toNativeSeparators(file)) : QStringLiteral("The picture could not be saved."), !ok);
 }
 
@@ -757,7 +761,7 @@ void TopologyPage::fillDevice(QVBoxLayout *layout, const Device &d)
         field(QStringLiteral("DNS server"), address(d.dns), QStringLiteral("dns"), QStringLiteral("not set"),
               [this, id, readAddress](const QString &t) { return readAddress(t, m_network.device(id)->dns); });
         if (d.type == DeviceType::Server) {
-            auto *dns = new QCheckBox(QStringLiteral("Runs a DNS service"), panel);
+            auto *dns = new ToggleSwitch(QStringLiteral("Runs a DNS service"), panel);
             dns->setObjectName(QStringLiteral("dnsService"));
             dns->setToolTip(QStringLiteral("Answers with the address of any device in this workspace, by its name"));
             dns->setChecked(d.dnsServer);
@@ -856,7 +860,7 @@ void TopologyPage::fillLink(QVBoxLayout *layout, const Link &l)
     layout->addWidget(kind);
     layout->addWidget(note(QStringLiteral("%1 %2\nto\n%3 %4").arg(a->name, a->ports.at(l.portA).name, b->name,
                                                                   b->ports.at(l.portB).name), panel));
-    auto *up = new QCheckBox(QStringLiteral("Switched on"), panel);
+    auto *up = new ToggleSwitch(QStringLiteral("Switched on"), panel);
     up->setObjectName(QStringLiteral("linkUp"));
     up->setChecked(l.up);
     up->setToolTip(QStringLiteral("Switch a cable off to see how the network copes without it"));
@@ -933,5 +937,7 @@ void TopologyPage::saveFile()
     if (file.isEmpty())
         return;
     const QString problem = saveTo(file);
+    if (problem.isEmpty())
+        Motion::confirm(m_menuButton);
     setMessage(problem.isEmpty() ? QStringLiteral("Saved to %1").arg(QDir::toNativeSeparators(file)) : problem, !problem.isEmpty());
 }

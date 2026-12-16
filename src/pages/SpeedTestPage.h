@@ -4,6 +4,7 @@
 
 #include <QWidget>
 
+class HoldButton;
 class QLabel;
 class QPushButton;
 class QSpinBox;
@@ -66,5 +67,5 @@ private:
     QLabel *m_historyTitle = nullptr;
     SpeedHistory *m_chart = nullptr;
     QTableWidget *m_history = nullptr;
-    QPushButton *m_clear = nullptr;
+    HoldButton *m_clear = nullptr;
 };

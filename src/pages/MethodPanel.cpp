@@ -1,6 +1,7 @@
 #include "pages/MethodPanel.h"
 
 #include "models/MeasurementRecordModel.h"
+#include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "widgets/StatusStamp.h"
 
@@ -122,6 +123,7 @@ MethodPanel::MethodPanel(QWidget *parent)
 
     connect(m_copy, &QPushButton::clicked, this, [this] {
         QGuiApplication::clipboard()->setText(m_command->text());
+        Motion::confirm(m_copy);
         m_copy->setToolTip(QStringLiteral("Copied"));
         QTimer::singleShot(1500, m_copy, [this] { m_copy->setToolTip(QStringLiteral("Copy the command")); });
     });

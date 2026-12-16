@@ -51,6 +51,8 @@ public:
     explicit StatePanel(Kind kind, QWidget *parent = nullptr);
 
     void setKind(Kind kind);
+    // While loading, grey rows stand where a list or table will appear.
+    void setLoadsRows(bool rows) { m_hasShape = rows; }
     Kind kind() const { return m_kind; }
 
     void setTitle(const QString &title);
@@ -69,6 +71,8 @@ public:
 private:
     Kind m_kind;
     StatusStamp *m_stamp = nullptr;
+    class Skeleton *m_skeleton = nullptr;
+    bool m_hasShape = false;
     ProgressRule *m_progress = nullptr;
     QLabel *m_title = nullptr;
     QLabel *m_body = nullptr;

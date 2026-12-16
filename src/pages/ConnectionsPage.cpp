@@ -2,6 +2,7 @@
 
 #include "app/PageRegistry.h"
 #include "models/SocketModel.h"
+#include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "widgets/PageHeader.h"
 #include "widgets/TableStyle.h"
@@ -82,6 +83,7 @@ ConnectionsPage::ConnectionsPage(ConnectionsService *service, QWidget *parent)
     cl->setSpacing(0);
 
     m_state = new StatePanel(StatePanel::Kind::Empty, content);
+    m_state->setLoadsRows(true);
     m_state->setTitle(QStringLiteral("Sockets not read yet"));
     m_state->setBody(QStringLiteral("Opening this page runs ss -H -tunap inside Ubuntu."));
     cl->addWidget(m_state);
@@ -143,6 +145,7 @@ ConnectionsPage::ConnectionsPage(ConnectionsService *service, QWidget *parent)
     connect(m_refresh, &QPushButton::clicked, m_service, &ConnectionsService::refresh);
     connect(m_service, &ConnectionsService::refreshStarted, this, [this] {
         m_refresh->setEnabled(false);
+        Motion::setBusy(m_refresh, true);
         if (!m_hasData) {
             m_state->setKind(StatePanel::Kind::Loading);
             m_state->setTitle(QStringLiteral("Reading sockets…"));
@@ -175,11 +178,15 @@ void ConnectionsPage::resizeEvent(QResizeEvent *event)
 
 void ConnectionsPage::applySnapshot(const SocketSnapshot &s, const ScriptResult &result)
 {
+    const bool first = !m_hasData;
     m_hasData = true;
     m_refresh->setEnabled(m_service != nullptr);
+    Motion::setBusy(m_refresh, false);
     m_state->hide();
     m_body->show();
     m_model->setSnapshot(s);
+    if (first)
+        Motion::reveal(m_body);
     m_tcp->setText(QString::number(s.listeningTcp));
     m_udp->setText(QString::number(s.listeningUdp));
     m_estab->setText(QString::number(s.established));
@@ -206,6 +213,7 @@ void ConnectionsPage::applySnapshot(const SocketSnapshot &s, const ScriptResult 
 void ConnectionsPage::applyFailure(const ScriptResult &result)
 {
     m_refresh->setEnabled(m_service != nullptr);
+    Motion::setBusy(m_refresh, false);
     const QString when = result.finishedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss"));
     if (!m_hasData) {
         m_state->show();

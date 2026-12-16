@@ -21,7 +21,7 @@ NetAssay measures a network with Unix tools that run in Ubuntu on WSL 2. To inst
 | Keys | Action |
 |---|---|
 | Ctrl+1 to Ctrl+9, Ctrl+0 | Open a page |
-| Ctrl+K | Quick jump: type part of a page name, or a host to ping, trace or look up |
+| Ctrl+K, or the magnifying glass | Quick jump: type part of a page name, or a host to ping, trace or look up |
 | Ctrl+, | Settings |
 | Ctrl+Z, Ctrl+Y | Undo and redo in Topology |
 
@@ -98,7 +98,7 @@ Calendar and clock, system information, comparison of two files (choose them or 
 
 ## Settings
 
-The gear beside the name opens the settings: light or dark appearance, the address the Dashboard pings, and the name of the Ubuntu distribution, which takes effect at the next start.
+The gear beside the name opens the settings: light or dark appearance, animations (by default as in Windows), the address the Dashboard pings, and the name of the Ubuntu distribution, which takes effect at the next start.
 
 ## When something fails
 

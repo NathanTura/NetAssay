@@ -35,7 +35,7 @@ protected:
 private:
     void rebuild();
     void collect(); // runs the quick measurements again
-    void save(Format format);
+    bool save(Format format); // true when a file was written
 
     BackendContext *m_backend;
     Report m_report;

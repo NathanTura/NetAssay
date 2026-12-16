@@ -76,6 +76,7 @@ public:
     explicit Overview(QWidget *parent = nullptr);
 
     void setData(const OverviewData &data);
+    void setPinging(bool on); // a ping is on its way right now
     void setStatus(MeasurementState state, const QString &title, const QString &detail);
 
     bool isStacked() const;            // the side surface is underneath

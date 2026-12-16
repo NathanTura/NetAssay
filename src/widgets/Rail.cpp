@@ -1,6 +1,7 @@
 #include "widgets/Rail.h"
 
 #include "core/AppInfo.h"
+#include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "widgets/StatusStamp.h"
 
@@ -33,6 +34,36 @@ void NavList::focusInEvent(QFocusEvent *event)
                       || r == Qt::ShortcutFocusReason;
     QListWidget::focusInEvent(event);
     viewport()->update();
+}
+
+void NavList::glideFrom(int oldRow)
+{
+    const QRect before = visualItemRect(item(oldRow));
+    const QRect now = visualItemRect(currentItem());
+    if (!isVisible() || !before.isValid() || !now.isValid())
+        return;
+    // Kept as a distance from the chosen row, so a new layout meanwhile does no harm.
+    const double distance = before.top() - now.top() + m_offset;
+    Motion::run(this, "glide", Motion::kNormal, [this, distance](double t) {
+        m_offset = distance * (1 - t);
+        viewport()->update();
+    });
+}
+
+void NavList::paintEvent(QPaintEvent *event)
+{
+    if (currentItem()) {
+        const Theme::Palette &c = Theme::colors();
+        QPainter p(viewport());
+        p.setRenderHint(QPainter::Antialiasing);
+        const QRectF ground = QRectF(visualItemRect(currentItem())).adjusted(kInsetX, 1, -kInsetX, -1).translated(0, m_offset);
+        p.setPen(Qt::NoPen);
+        p.setBrush(c.railSelected);
+        p.drawRoundedRect(ground, 5, 5);
+        p.setBrush(c.accent);
+        p.drawRoundedRect(QRectF(ground.left(), ground.center().y() - 8, 3, 16), 1.5, 1.5);
+    }
+    QListWidget::paintEvent(event);
 }
 
 void NavList::keyPressEvent(QKeyEvent *event)
@@ -75,14 +106,10 @@ void NavDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
     const bool focused = (option.state & QStyle::State_HasFocus) && list && list->hasKeyboardFocus();
 
     const QRectF ground = QRectF(r).adjusted(kInsetX, 1, -kInsetX, -1);
-    if (selected || hovered) {
+    if (hovered && !selected) { // the ground of the open page is drawn by NavList, which moves it
         painter->setPen(Qt::NoPen);
-        painter->setBrush(selected ? c.railSelected : c.railHover);
+        painter->setBrush(c.railHover);
         painter->drawRoundedRect(ground, 5, 5);
-    }
-    if (selected) {
-        painter->setBrush(c.accent);
-        painter->drawRoundedRect(QRectF(ground.left(), ground.center().y() - 8, 3, 16), 1.5, 1.5);
     }
 
     const QString iconName = index.data(NavRole::IconName).toString();
@@ -148,6 +175,12 @@ Rail::Rail(QWidget *parent)
     auto *name = new QLabel(AppInfo::displayName(), this);
     name->setObjectName(QStringLiteral("brandName"));
     name->setToolTip(AppInfo::descriptiveName());
+    auto *search = new QPushButton(this);
+    search->setObjectName(QStringLiteral("iconButton"));
+    search->setIcon(Theme::icon(QStringLiteral("search"), &Theme::Palette::railMuted));
+    search->setAccessibleName(QStringLiteral("Search"));
+    search->setToolTip(QStringLiteral("Find a page or test a host (Ctrl+K)"));
+    connect(search, &QPushButton::clicked, this, [this, search] { emit searchRequested(QRect(search->mapToGlobal(QPoint(0, 0)), search->size())); });
     auto *settings = new QPushButton(this);
     settings->setObjectName(QStringLiteral("iconButton"));
     settings->setIcon(Theme::icon(QStringLiteral("settings"), &Theme::Palette::railMuted));
@@ -156,6 +189,8 @@ Rail::Rail(QWidget *parent)
     connect(settings, &QPushButton::clicked, this, &Rail::settingsRequested);
     brand->addWidget(mark);
     brand->addWidget(name, 1);
+    brand->addWidget(search);
+    brand->addSpacing(-7);
     brand->addWidget(settings);
     connect(Theme::notifier(), &Theme::Notifier::changed, this, [this, mark] {
         mark->setPixmap(Theme::brandMark(24, devicePixelRatioF()));
@@ -179,7 +214,9 @@ Rail::Rail(QWidget *parent)
     layout->addWidget(m_nav, 1);
 
     connect(m_nav, &QListWidget::currentItemChanged, this,
-            [this](QListWidgetItem *current, QListWidgetItem *) {
+            [this](QListWidgetItem *current, QListWidgetItem *previous) {
+                if (current && previous)
+                    m_nav->glideFrom(m_nav->row(previous));
                 if (current && !current->data(NavRole::IsHeader).toBool())
                     emit pageRequested(current->data(NavRole::PageIndex).toInt());
             });

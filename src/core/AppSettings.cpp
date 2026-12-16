@@ -40,6 +40,19 @@ void setAppearance(Appearance appearance)
                                                              : QStringLiteral("system"));
 }
 
+Animations animations()
+{
+    const QString v = read("app/animations").toString();
+    return v == QLatin1String("on") ? Animations::On : v == QLatin1String("off") ? Animations::Off : Animations::System;
+}
+
+void setAnimations(Animations animations)
+{
+    write("app/animations", animations == Animations::On    ? QStringLiteral("on")
+                            : animations == Animations::Off ? QStringLiteral("off")
+                                                            : QStringLiteral("system"));
+}
+
 QString defaultPingTarget() { return QStringLiteral("1.1.1.1"); }
 
 QString pingTarget()

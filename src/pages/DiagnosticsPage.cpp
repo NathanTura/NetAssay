@@ -2,6 +2,7 @@
 
 #include "app/PageRegistry.h"
 #include "core/InputValidator.h"
+#include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "widgets/MonoLabel.h"
 #include "pages/MonitorPage.h"
@@ -169,6 +170,7 @@ DiagnosticTab::DiagnosticTab(DiagnosticsService *service, QWidget *parent)
     layout->addSpacing(20);
 
     m_state = new StatePanel(StatePanel::Kind::Empty, contents);
+    m_state->setLoadsRows(true);
     m_state->setTitle(QStringLiteral("Not run yet"));
     m_state->setBody(QStringLiteral("Enter a target and press Run (or Enter)."));
     layout->addWidget(m_state);
@@ -271,6 +273,7 @@ void DiagnosticTab::run()
     }
     m_validation->hide();
     m_run->setEnabled(false);
+    Motion::setBusy(m_run, true);
     m_stop->setEnabled(true);
     m_state->setKind(StatePanel::Kind::Loading);
     m_state->setTitle(runningText());
@@ -299,6 +302,7 @@ void DiagnosticTab::onFinished(const ScriptResult &result)
     m_runningId = 0;
     m_waiting = false;
     m_run->setEnabled(m_service != nullptr);
+    Motion::setBusy(m_run, false);
     m_stop->setEnabled(false);
 
     if (result.outcome == ScriptResult::Outcome::Cancelled) {
@@ -320,6 +324,7 @@ void DiagnosticTab::onFinished(const ScriptResult &result)
     if (result.ok() && showResult(result, &error)) {
         m_state->hide();
         m_resultsHost->show();
+        Motion::reveal(m_resultsHost);
         rememberTarget();
         return;
     }

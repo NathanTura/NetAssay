@@ -1,5 +1,6 @@
 #include "widgets/StatePanel.h"
 
+#include "widgets/Skeleton.h"
 #include "ui/Theme.h"
 #include "widgets/StatusStamp.h"
 
@@ -103,6 +104,10 @@ StatePanel::StatePanel(Kind kind, QWidget *parent)
     m_body->setWordWrap(true);
     layout->addWidget(m_body);
 
+    m_skeleton = new Skeleton(5, this);
+    m_skeleton->hide();
+    layout->addWidget(m_skeleton);
+
     m_detail = new QLabel(this);
     m_detail->setObjectName(QStringLiteral("stateDetail"));
     m_detail->setWordWrap(true);
@@ -133,8 +138,11 @@ void StatePanel::setKind(Kind kind)
 {
     m_kind = kind;
 
-    m_progress->setVisible(kind == Kind::Loading);
-    m_progress->setActive(kind == Kind::Loading);
+    // Content with a known shape shows that shape; anything else a moving line.
+    const bool loading = kind == Kind::Loading;
+    m_skeleton->setVisible(loading && m_hasShape);
+    m_progress->setVisible(loading && !m_hasShape);
+    m_progress->setActive(loading && !m_hasShape);
 
     const QString look = kind == Kind::Error ? QStringLiteral("errorText") : QStringLiteral("stateDetail");
     if (m_detail->objectName() != look) {

@@ -4,6 +4,7 @@
 #include "core/AppSettings.h"
 #include "models/HostMonitorModel.h"
 #include "services/MonitorService.h"
+#include "widgets/ToggleSwitch.h"
 #include "ui/Theme.h"
 #include "widgets/LatencyChart.h"
 #include "widgets/PageHeader.h"
@@ -118,7 +119,7 @@ MonitorPage::MonitorPage(MonitorService *service, QWidget *parent)
     auto *statusRow = new QHBoxLayout;
     m_status = new QLabel(contents);
     m_status->setObjectName(QStringLiteral("sectionNote"));
-    m_notify = new QCheckBox(QStringLiteral("Notify me when a host goes offline"), contents);
+    m_notify = new ToggleSwitch(QStringLiteral("Notify me when a host goes offline"), contents);
     m_notify->setToolTip(QStringLiteral("Shows a Windows notification after two checks in a row without an answer, and when the host is back"));
     statusRow->addWidget(m_status, 1);
     statusRow->addWidget(m_notify);

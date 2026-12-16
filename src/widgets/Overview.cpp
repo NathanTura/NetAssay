@@ -1,5 +1,6 @@
 #include "widgets/Overview.h"
 
+#include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "widgets/StatusStamp.h"
 #include "widgets/TrafficGraph.h"
@@ -16,6 +17,7 @@
 #include <QStyle>
 #include <QToolTip>
 #include <QVBoxLayout>
+#include <QVariantAnimation>
 #include <cmath>
 
 namespace {
@@ -102,9 +104,15 @@ class PathView : public QWidget
 public:
     explicit PathView(QWidget *parent)
         : QWidget(parent)
+        , m_trip(new QVariantAnimation(this))
     {
         setMinimumSize(500, 190);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        m_trip->setStartValue(0.0);
+        m_trip->setEndValue(1.0);
+        m_trip->setDuration(1600);
+        m_trip->setLoopCount(-1);
+        connect(m_trip, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
         for (QLabel *&label : m_values) {
             label = new QLabel(this);
             label->setObjectName(QStringLiteral("pathAddress"));
@@ -112,9 +120,28 @@ public:
             label->setTextInteractionFlags(Qt::TextSelectableByMouse);
         }
     }
+    // A dot goes there and back for as long as a real ping has no answer yet.
+    void setPinging(bool on)
+    {
+        if (on && Motion::enabled())
+            m_trip->start();
+        else
+            m_trip->stop();
+        update();
+    }
     void setData(const OverviewData &data)
     {
+        const bool before = m_data.online || m_data.webOnly;
         m_data = data;
+        if (!before && (data.online || data.webOnly)) {
+            if (isVisible()) // the connection is there (again): the line is drawn once
+                Motion::run(this, "line", Motion::kSlow, [this](double t) {
+                    m_drawn = t;
+                    update();
+                }, {}, QEasingCurve::InOutCubic);
+            else
+                m_drawn = 1;
+        }
         setAccessibleDescription(words());
         m_values[0]->setText(known(m_data.external)                                ? m_data.external.value.toString()
                              : m_data.external.state == MeasurementState::Unavailable ? m_data.external.error
@@ -164,8 +191,26 @@ protected:
         for (int k = 0; k < 2; ++k) {
             const double from = centre(k) + icon / 2 + 22;
             const double to = centre(k + 1) - icon / 2 - 22;
-            p.setPen(QPen(reached ? c.ok : broken && k == 0 ? c.failed : c.rule, 3, reached ? Qt::SolidLine : Qt::DashLine, Qt::RoundCap));
-            p.drawLine(QPointF(from, y), QPointF(to, y));
+            // Drawn from this PC outwards: first to the gateway, then to the internet.
+            const double part = !reached ? 0 : k == 1 ? qMin(1.0, 2 * m_drawn) : qMax(0.0, 2 * m_drawn - 1);
+            if (part < 1) {
+                p.setPen(QPen(broken && k == 0 ? c.failed : c.rule, 3, Qt::DashLine, Qt::RoundCap));
+                p.drawLine(QPointF(from, y), QPointF(to, y));
+            }
+            if (part > 0) {
+                p.setPen(QPen(c.ok, 3, Qt::SolidLine, Qt::RoundCap));
+                p.drawLine(QPointF(to - (to - from) * part, y), QPointF(to, y));
+            }
+            if (m_trip->state() == QAbstractAnimation::Running) {
+                const double t = m_trip->currentValue().toDouble();
+                const double way = t < 0.5 ? QEasingCurve(QEasingCurve::InOutSine).valueForProgress(2 * t) : 1 - QEasingCurve(QEasingCurve::InOutSine).valueForProgress(2 * t - 1);
+                const double x = centre(2) + (centre(0) - centre(2)) * way;
+                if (x >= from && x <= to) {
+                    p.setPen(QPen(c.sheet, 2));
+                    p.setBrush(c.accent);
+                    p.drawEllipse(QPointF(x, y), 6, 6);
+                }
+            }
             if (k > 0)
                 continue;
             QString above, below;
@@ -213,6 +258,8 @@ private:
 
     OverviewData m_data;
     QLabel *m_values[3];
+    QVariantAnimation *m_trip;
+    double m_drawn = 1; // how much of the green line
 };
 
 // ---- Traffic ----------------------------------------------------------------------------------------
@@ -489,6 +536,8 @@ Overview::Overview(QWidget *parent)
     setStatus(MeasurementState::NotTested, QStringLiteral("Not checked yet"), {});
     arrange();
 }
+
+void Overview::setPinging(bool on) { m_path->setPinging(on); }
 
 void Overview::setStatus(MeasurementState state, const QString &title, const QString &detail)
 {

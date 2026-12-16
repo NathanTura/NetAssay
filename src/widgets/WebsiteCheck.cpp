@@ -2,6 +2,7 @@
 
 #include "core/InputValidator.h"
 #include "services/DiagnosticsService.h"
+#include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "widgets/StatusStamp.h"
 
@@ -100,6 +101,7 @@ void WebsiteCheck::submit()
     m_isAddress = InputValidator::isIpv4(host) || InputValidator::isIpv6(host);
     m_status = 0;
     m_button->setEnabled(false);
+    Motion::setBusy(m_button, true);
     setVerdict(QStringLiteral("Checking %1…").arg(host), false);
     const QString waiting = QStringLiteral("Waiting for the name");
     if (m_isAddress)
@@ -174,6 +176,7 @@ void WebsiteCheck::finishIfDone()
             return;
     }
     m_button->setEnabled(true);
+    Motion::setBusy(m_button, false);
     if (!nameIsKnown())
         setVerdict(QStringLiteral("%1 was not found").arg(m_host), true);
     else if (m_status >= 400)

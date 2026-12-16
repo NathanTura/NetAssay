@@ -2,6 +2,7 @@
 
 #include "app/PageRegistry.h"
 #include "models/PacketModel.h"
+#include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "widgets/PacketTimeline.h"
 #include "widgets/PageHeader.h"
@@ -280,12 +281,12 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     connect(m_traffic, &QPushButton::clicked, this, [this] {
         setProblem({});
         m_traffic->setEnabled(false);
-        m_traffic->setText(QStringLiteral("Sending…"));
+        Motion::setBusy(m_traffic, true);
         m_service->sendTestTraffic(m_interface->currentData().toString());
     });
     const auto trafficOver = [this] {
-        m_traffic->setText(QStringLiteral("Send test traffic"));
         m_traffic->setEnabled(true);
+        Motion::setBusy(m_traffic, false);
     };
     connect(m_service, &PacketService::testTrafficDone, this, trafficOver);
     connect(m_service, &PacketService::testTrafficFailed, this, [this, trafficOver](const ScriptResult &r) {
@@ -308,7 +309,10 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     connect(m_service, &PacketService::interfacesListed, this, &PacketPage::showInterfaces);
     connect(m_service, &PacketService::interfacesFailed, this, &PacketPage::showInterfacesFailure);
     connect(m_service, &PacketService::captureStarted, this,
-            [this] { beginLiveList(m_interface->currentData().toString()); });
+            [this] {
+                Motion::setBusy(m_capture, false);
+                beginLiveList(m_interface->currentData().toString());
+            });
     connect(m_service, &PacketService::packetsCaptured, this, &PacketPage::addLivePackets);
     connect(m_service, &PacketService::captureProgress, this, [this](int packets, qint64 bytes, qint64 ms) {
         QString text = QStringLiteral("Capturing on %1: %2 packets in %3 s (%4 KB)")
@@ -385,6 +389,8 @@ void PacketPage::showInterfacesFailure(const ScriptResult &result)
 
 void PacketPage::setCapturing(bool capturing)
 {
+    if (!capturing)
+        Motion::setBusy(m_capture, false);
     m_capture->setText(capturing ? QStringLiteral("Stop") : QStringLiteral("Start capture"));
     m_capture->setEnabled(capturing || m_canCapture);
     m_traffic->setVisible(capturing);
@@ -405,6 +411,7 @@ void PacketPage::toggleCapture()
     setProblem({});
     if (m_service->isCapturing()) {
         m_capture->setEnabled(false);
+        Motion::setBusy(m_capture, true);
         m_status->setText(QStringLiteral("Stopping and saving…"));
         m_service->stopCapture();
         return;
@@ -418,6 +425,7 @@ void PacketPage::toggleCapture()
         return;
     }
     setCapturing(true);
+    Motion::setBusy(m_capture, true); // until dumpcap really listens
     m_status->setText(QStringLiteral("Starting the capture…"));
 }
 
@@ -509,6 +517,7 @@ void PacketPage::exportFile()
     QFile in(source);
     if (in.copy(target)) {
         setProblem({});
+        Motion::confirm(m_file);
         m_status->setText(QStringLiteral("Saved a copy of all packets to %1").arg(QDir::toNativeSeparators(target)));
     } else {
         setProblem(QStringLiteral("The copy failed: %1").arg(in.errorString()));

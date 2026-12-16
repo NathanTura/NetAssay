@@ -74,6 +74,28 @@ private slots:
         Theme::setAppearance(AppSettings::Appearance::Light);
     }
 
+    void animationsCanBeChosenIndependentlyOfWindows()
+    {
+        QCOMPARE(AppSettings::animations(), AppSettings::Animations::System); // the default respects Windows
+        {
+            SettingsDialog d;
+            d.animationsBox()->setCurrentIndex(int(AppSettings::Animations::Off));
+            QVERIFY(!Theme::animationsEnabled()); // at once
+            d.animationsBox()->setCurrentIndex(int(AppSettings::Animations::On));
+            QVERIFY(Theme::animationsEnabled());
+            d.accept();
+        }
+        QCOMPARE(AppSettings::animations(), AppSettings::Animations::On);
+        {
+            SettingsDialog d;
+            d.animationsBox()->setCurrentIndex(int(AppSettings::Animations::Off));
+            d.reject();
+        }
+        QVERIFY(Theme::animationsEnabled()); // cancelled: as before
+        QCOMPARE(AppSettings::animations(), AppSettings::Animations::On);
+        Theme::setAnimations(AppSettings::Animations::System);
+    }
+
     void theDashboardFollowsTheTarget()
     {
         DashboardPage page;

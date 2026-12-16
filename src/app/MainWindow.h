@@ -62,7 +62,7 @@ public:
     // Size, sidebar width and page of the last time (not used by tests and developer options).
     void restoreWindow();
     void openSettings();
-    void openQuickJump();
+    void openQuickJump(const QRect &from = {}); // `from`: the icon that was clicked
 
     // Runs backend/system/env_check.sh (no-op without a backend).
     void checkEnvironment();

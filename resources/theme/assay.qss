@@ -362,10 +362,10 @@ QPushButton#iconButton {
     border: 1px solid transparent;
     border-radius: 5px;
     padding: 0;
-    min-width: 26px;
-    max-width: 26px;
-    min-height: 26px;
-    max-height: 26px;
+    min-width: 30px;
+    max-width: 30px;
+    min-height: 30px;
+    max-height: 30px;
 }
 QPushButton#iconButton:hover {
     background: {{railHover}};
@@ -518,9 +518,10 @@ QTabBar::tab {
 QTabWidget#toolTabs QTabBar::tab:first {
     margin-left: 32px;
 }
+/* The line under the chosen tab is drawn by Motion (it travels). Its place
+   depends on the margins above. */
 QTabBar::tab:selected {
     color: {{ink}};
-    border-bottom: 2px solid {{accent}};
 }
 QTabBar::tab:hover:!selected {
     color: {{ink}};

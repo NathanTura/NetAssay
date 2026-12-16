@@ -27,6 +27,7 @@ add_test(NAME tst_page_widths COMMAND tst_mainwindow everyPageFitsBesideTheRailA
                                         railFitsTheMinimumWindowWithoutScrolling)
 set_tests_properties(tst_page_widths PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=windows")
 netman_add_test(tst_design_system)
+netman_add_test(tst_motion)
 netman_add_test(tst_dashboard)
 add_test(NAME tst_dashboard_widths COMMAND tst_dashboard narrowPageHidesUnitAndCollectedAndFoldsUnits)
 set_tests_properties(tst_dashboard_widths PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=windows")

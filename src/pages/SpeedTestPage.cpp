@@ -1,6 +1,7 @@
 #include "pages/SpeedTestPage.h"
 
 #include "app/PageRegistry.h"
+#include "widgets/HoldButton.h"
 #include "ui/Theme.h"
 #include "widgets/PageHeader.h"
 #include "widgets/ReadingWidth.h"
@@ -173,7 +174,7 @@ SpeedTestPage::SpeedTestPage(SpeedTestService *service, QWidget *parent)
     // History.
     auto *historyRow = new QHBoxLayout;
     m_historyTitle = label("sectionTitle", contents);
-    m_clear = new QPushButton(QStringLiteral("Clear history"), contents);
+    m_clear = new HoldButton(QStringLiteral("Clear history"), contents);
     m_clear->setProperty("variant", QStringLiteral("secondary"));
     historyRow->addWidget(m_historyTitle, 1);
     historyRow->addWidget(m_clear);
@@ -259,7 +260,8 @@ SpeedTestPage::SpeedTestPage(SpeedTestService *service, QWidget *parent)
     connect(m_service, &SpeedTestService::finished, this, &SpeedTestPage::showResult);
     connect(m_service, &SpeedTestService::failed, this, &SpeedTestPage::showFailure);
     connect(m_service, &SpeedTestService::historyChanged, this, &SpeedTestPage::rebuildHistory);
-    connect(m_clear, &QPushButton::clicked, this, [this] {
+    connect(m_clear, &HoldButton::held, m_service, &SpeedTestService::clearHistory);
+    connect(m_clear, &HoldButton::questionNeeded, this, [this] {
         if (QMessageBox::question(this, QStringLiteral("Clear history"),
                                   QStringLiteral("Delete all %1 saved speed test results? This cannot be undone.")
                                       .arg(m_service->history().size()))

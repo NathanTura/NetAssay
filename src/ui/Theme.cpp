@@ -1,5 +1,7 @@
 #include "ui/Theme.h"
 
+#include "ui/Motion.h"
+
 #include <QApplication>
 #include <QGuiApplication>
 #include <QIconEngine>
@@ -111,6 +113,7 @@ Theme::Palette makeDark()
 
 AppSettings::Appearance g_appearance = AppSettings::Appearance::Light; // until apply()
 bool g_dark = false;
+AppSettings::Animations g_animations = AppSettings::Animations::System;
 
 bool windowsIsDark()
 {
@@ -294,8 +297,12 @@ private:
 
 QIcon icon(const QString &name, QColor Palette::*colour) { return QIcon(new PaletteIcon(name, colour)); }
 
+void setAnimations(AppSettings::Animations animations) { g_animations = animations; }
+
 bool animationsEnabled()
 {
+    if (g_animations != AppSettings::Animations::System)
+        return g_animations == AppSettings::Animations::On;
 #ifdef Q_OS_WIN
     BOOL on = TRUE;
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0);
@@ -461,6 +468,7 @@ void apply(QApplication &app, AppSettings::Appearance appearance)
     g_appearance = appearance;
     g_dark = appearance == AppSettings::Appearance::Dark || (appearance == AppSettings::Appearance::System && windowsIsDark());
     paintApplication(app);
+    Motion::install(app);
     static bool connected = false;
     if (!connected) {
         connected = true;

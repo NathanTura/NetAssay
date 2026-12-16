@@ -28,14 +28,18 @@ class NavList : public QListWidget
 public:
     using QListWidget::QListWidget;
     bool hasKeyboardFocus() const { return m_keyboardFocus && hasFocus(); }
+    // The mark of the open page travels from this row to the current one.
+    void glideFrom(int oldRow);
 
 protected:
     void focusInEvent(QFocusEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     bool m_keyboardFocus = false;
+    double m_offset = 0; // of the mark, while it travels
 };
 
 // Paints navigation rows: group headings, and pages with icon and name. The
@@ -94,6 +98,7 @@ signals:
     void pageRequested(int pageIndex);
     void checkRequested();
     void settingsRequested();
+    void searchRequested(const QRect &from); // global place of the icon
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

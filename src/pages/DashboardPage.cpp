@@ -10,6 +10,7 @@
 #include "services/DiagnosticsService.h"
 #include "services/ConnectionsService.h"
 #include "services/SpeedTestService.h"
+#include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "services/SessionRecord.h"
 #include "widgets/Overview.h"
@@ -308,6 +309,27 @@ void DashboardPage::pingTargetChanged()
     for (const int row : {kReachRow, kLatencyRow, kLossRow})
         m_model->setMeasurement(row, {}); // the old figures belong to the old target
     updateInspector();
+}
+
+void DashboardPage::setRefreshing(bool on)
+{
+    Motion::setBusy(m_refresh, on);
+    Motion::setBusy(m_overview->refreshButton(), on);
+}
+
+void DashboardPage::pingStarted()
+{
+    ++m_pings;
+    m_overview->setPinging(true);
+}
+
+void DashboardPage::pingEnded()
+{
+    m_pings = qMax(0, m_pings - 1);
+    if (m_pings > 0)
+        return;
+    m_overview->setPinging(false);
+    setRefreshing(false); // the ping is the last and slowest part of a refresh
 }
 
 bool DashboardPage::isOverviewVisible() const

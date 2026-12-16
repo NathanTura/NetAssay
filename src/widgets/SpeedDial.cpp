@@ -1,7 +1,9 @@
 #include "widgets/SpeedDial.h"
 
+#include "ui/Motion.h"
 #include "ui/Theme.h"
 
+#include <QMouseEvent>
 #include <QPainter>
 #include <QVariantAnimation>
 #include <QtMath>
@@ -19,6 +21,7 @@ SpeedDial::SpeedDial(QWidget *parent)
 {
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::StrongFocus);
+    setMouseTracking(true);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_move->setDuration(350);
     m_move->setEasingCurve(QEasingCurve::OutCubic);
@@ -105,9 +108,25 @@ void SpeedDial::enterEvent(QEnterEvent *event)
     update();
 }
 
+// Ready to start, the button leans a few pixels towards the mouse. The area
+// that can be clicked does not move.
+void SpeedDial::mouseMoveEvent(QMouseEvent *event)
+{
+    QAbstractButton::mouseMoveEvent(event);
+    if (m_mode != Mode::Ready || !isEnabled() || !Motion::enabled())
+        return;
+    m_pull = (event->position() - QRectF(rect()).center()) * 0.045;
+    update();
+}
+
 void SpeedDial::leaveEvent(QEvent *event)
 {
     QAbstractButton::leaveEvent(event);
+    const QPointF from = m_pull;
+    Motion::run(this, "pull", Motion::kNormal, [this, from](double t) {
+        m_pull = from * (1 - t);
+        update();
+    });
     update();
 }
 
@@ -127,6 +146,8 @@ void SpeedDial::paintEvent(QPaintEvent *)
     const QColor line = isEnabled() ? c.accent : c.rule;
 
     if (m_mode == Mode::Ready) {
+        p.save();
+        p.translate(m_pull);
         p.setPen(Qt::NoPen);
         p.setBrush(isDown() ? c.railSelected : underMouse() && isEnabled() ? c.selection : c.sheet);
         p.drawEllipse(ring);
@@ -138,6 +159,7 @@ void SpeedDial::paintEvent(QPaintEvent *)
         p.setPen(isEnabled() ? c.accent : c.muted);
         p.setFont(Theme::uiFont(40, QFont::DemiBold));
         p.drawText(ring, Qt::AlignCenter, QStringLiteral("Go"));
+        p.restore();
     } else {
         p.setPen(QPen(c.neutralTint, 10, Qt::SolidLine, Qt::RoundCap));
         p.setBrush(Qt::NoBrush);

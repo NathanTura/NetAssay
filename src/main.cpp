@@ -105,6 +105,7 @@ int main(int argc, char *argv[])
         QStandardPaths::setTestModeEnabled(true);
 
     const bool developer = parser.isSet(screenshotOpt) || parser.isSet(tourOpt); // same look on every PC
+    Theme::setAnimations(developer ? AppSettings::Animations::Off : AppSettings::animations()); // pictures show the end state
     Theme::apply(app, parser.isSet(darkOpt) ? AppSettings::Appearance::Dark : developer ? AppSettings::Appearance::Light : AppSettings::appearance());
 
     BackendConfig config = BackendConfig::defaults();

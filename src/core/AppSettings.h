@@ -7,11 +7,15 @@
 namespace AppSettings {
 
 enum class Appearance { System, Light, Dark };
+enum class Animations { System, On, Off }; // System: the setting "Animation effects" of Windows
 
 QString path(); // also used by the host monitor and the recent targets
 
 Appearance appearance();
 void setAppearance(Appearance appearance);
+
+Animations animations();
+void setAnimations(Animations animations);
 
 // The address behind "Internet reachability" on the Dashboard.
 QString defaultPingTarget();

@@ -87,8 +87,9 @@ QColor stateTint(MeasurementState state);
 QIcon icon(const QString &name, QColor Palette::*colour);
 QPixmap iconPixmap(const QString &name, const QColor &color, int logicalSize, qreal devicePixelRatio);
 
-// False when Windows is set to show no animations.
+// The choice in the settings; by default what Windows is set to.
 bool animationsEnabled();
+void setAnimations(AppSettings::Animations animations); // takes effect at once
 
 // Gives a window's native title bar the colour of the sidebar (Windows 11).
 void tintTitleBar(QWidget *window);

@@ -60,6 +60,11 @@ public:
     // Hosts, tests and report sections of the overview come from here.
     void setRecord(const SessionRecord *record);
 
+    // What is really going on: shown on the button and on the line to the internet.
+    void setRefreshing(bool on);
+    void pingStarted();
+    void pingEnded();
+
     // True while the overview is on screen: its traffic is then read more often.
     bool isOverviewVisible() const;
     void setTraffic(const QList<TrafficSample> &samples);
@@ -160,6 +165,7 @@ private:
     QLabel *m_provenance = nullptr;
     Measurement m_external;
     bool m_hideExternal = false;
+    int m_pings = 0; // on their way
     QDateTime m_webAnsweredAt; // the last successful web request
     bool webAnsweredWith(const Measurement &reach) const;
     QPushButton *m_details = nullptr;

@@ -49,6 +49,15 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     m_before = int(AppSettings::appearance());
     m_appearance->setCurrentIndex(m_before);
     add(QStringLiteral("Appearance"), m_appearance, QStringLiteral("Changes at once."));
+    m_animations = new QComboBox(this);
+    m_animations->addItems({QStringLiteral("Same as Windows"), QStringLiteral("On"), QStringLiteral("Off")});
+    m_animationsBefore = int(AppSettings::animations());
+    m_animations->setCurrentIndex(m_animationsBefore);
+    Theme::setAnimations(AppSettings::Animations::System); // asks Windows
+    const bool windows = Theme::animationsEnabled();
+    Theme::setAnimations(AppSettings::Animations(m_animationsBefore));
+    add(QStringLiteral("Animations"), m_animations, windows ? QStringLiteral("Windows has animation effects switched on.")
+                                                            : QStringLiteral("Windows has animation effects switched off."));
     m_target = new QLineEdit(AppSettings::pingTarget(), this);
     add(QStringLiteral("Ping target"), m_target, QStringLiteral("The Dashboard pings this address to see whether the internet is reachable. Default: %1.")
                                                      .arg(AppSettings::defaultPingTarget()));
@@ -72,6 +81,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     layout->addLayout(buttons);
 
     connect(m_appearance, &QComboBox::currentIndexChanged, this, [](int index) { Theme::setAppearance(AppSettings::Appearance(index)); });
+    connect(m_animations, &QComboBox::currentIndexChanged, this, [](int index) { Theme::setAnimations(AppSettings::Animations(index)); });
     connect(cancel, &QPushButton::clicked, this, &SettingsDialog::reject);
     connect(save, &QPushButton::clicked, this, &SettingsDialog::accept);
 }
@@ -90,6 +100,7 @@ void SettingsDialog::accept()
         return;
     }
     AppSettings::setAppearance(AppSettings::Appearance(m_appearance->currentIndex()));
+    AppSettings::setAnimations(AppSettings::Animations(m_animations->currentIndex()));
     AppSettings::setDistro(m_distro->text());
     if (m_target->text().trimmed() != AppSettings::pingTarget()) {
         AppSettings::setPingTarget(m_target->text());
@@ -101,5 +112,6 @@ void SettingsDialog::accept()
 void SettingsDialog::reject()
 {
     Theme::setAppearance(AppSettings::Appearance(m_before));
+    Theme::setAnimations(AppSettings::Animations(m_animationsBefore));
     QDialog::reject();
 }

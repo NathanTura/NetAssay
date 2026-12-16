@@ -48,11 +48,19 @@ qt_add_library(netman_core STATIC
 
     ui/Theme.h
     ui/Theme.cpp
+    ui/Motion.h
+    ui/Motion.cpp
 
     widgets/MonoLabel.h
     widgets/ReadingWidth.h
     widgets/WebsiteCheck.h
     widgets/WebsiteCheck.cpp
+    widgets/ToggleSwitch.h
+    widgets/ToggleSwitch.cpp
+    widgets/HoldButton.h
+    widgets/HoldButton.cpp
+    widgets/Skeleton.h
+    widgets/Skeleton.cpp
     widgets/TableStyle.h
     widgets/TableStyle.cpp
     widgets/TableTextSelection.h
@@ -156,6 +164,7 @@ qt_add_resources(netman_core "assay_resources"
         "${PROJECT_SOURCE_DIR}/resources/icons/dark-clear.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/monitor.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/settings.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/search.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/network.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/network-large.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/packets.svg"

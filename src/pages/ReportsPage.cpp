@@ -8,6 +8,8 @@
 #include "services/NetworkService.h"
 #include "services/SessionRecord.h"
 #include "services/UtilitiesService.h"
+#include "ui/Motion.h"
+#include "widgets/ToggleSwitch.h"
 #include "ui/Theme.h"
 #include "widgets/PageHeader.h"
 
@@ -58,7 +60,10 @@ ReportsPage::ReportsPage(BackendContext *backend, QWidget *parent)
     for (const auto &[name, format] : {std::pair{"Save TXT…", Format::Text}, std::pair{"Save JSON…", Format::Json},
                                        std::pair{"Save HTML…", Format::Html}, std::pair{"Save PDF…", Format::Pdf}}) {
         QPushButton *b = button(QString::fromUtf8(name), QStringLiteral("Save the report shown below"));
-        connect(b, &QPushButton::clicked, this, [this, format] { save(format); });
+        connect(b, &QPushButton::clicked, this, [this, format, b] {
+            if (save(format))
+                Motion::confirm(b);
+        });
         m_saveButtons << b;
     }
     m_open = button(QStringLiteral("Open saved"), {});
@@ -76,7 +81,7 @@ ReportsPage::ReportsPage(BackendContext *backend, QWidget *parent)
     privacy->setWordWrap(true);
     auto *privacyRow = new QHBoxLayout;
     privacyRow->addWidget(privacy, 1);
-    m_hide = new QCheckBox(QStringLiteral("Leave out MAC addresses and hostname"), this);
+    m_hide = new ToggleSwitch(QStringLiteral("Leave out MAC addresses and hostname"), this);
     privacyRow->addWidget(m_hide);
     body->addLayout(privacyRow);
     m_preview = new QPlainTextEdit(this);
@@ -150,9 +155,11 @@ void ReportsPage::collect()
     m_backend->network()->refresh();
     m_backend->connections()->refresh();
     m_collect->setEnabled(false);
+    Motion::setBusy(m_collect, true);
     // The ping ends last; its result reaches the report through the session record.
     m_backend->diagnostics()->ping(AppSettings::pingTarget(), 4, [this](const ScriptResult &) {
         m_collect->setEnabled(true);
+        Motion::setBusy(m_collect, false);
         rebuild();
     });
 }
@@ -169,7 +176,7 @@ QString ReportsPage::saveTo(const QString &file, Format format) const
     return {};
 }
 
-void ReportsPage::save(Format format)
+bool ReportsPage::save(Format format)
 {
     const QString extension = format == Format::Text ? QStringLiteral("txt") : format == Format::Json ? QStringLiteral("json")
                               : format == Format::Pdf ? QStringLiteral("pdf") : QStringLiteral("html");
@@ -179,15 +186,16 @@ void ReportsPage::save(Format format)
     const QString file = QFileDialog::getSaveFileName(this, QStringLiteral("Save the report"), QDir(folder).filePath(name),
                                                       QStringLiteral("%1 file (*.%2)").arg(extension.toUpper(), extension));
     if (file.isEmpty())
-        return;
+        return false;
     const QString problem = saveTo(file, format);
     if (!problem.isEmpty()) {
         m_status->setText(problem);
-        return;
+        return false;
     }
     m_savedFile = file;
     m_open->setEnabled(true);
     m_status->setText(QStringLiteral("Saved to %1").arg(QDir::toNativeSeparators(file)));
+    return true;
 }
 
 QString ReportsPage::previewText() const { return m_preview->toPlainText(); }

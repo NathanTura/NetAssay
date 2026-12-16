@@ -2,6 +2,8 @@
 
 #include "app/PageRegistry.h"
 #include "models/DiffModel.h"
+#include "ui/Motion.h"
+#include "widgets/ToggleSwitch.h"
 #include "ui/Theme.h"
 #include "widgets/MonoLabel.h"
 #include "widgets/PageHeader.h"
@@ -286,6 +288,7 @@ void UtilitiesPage::refreshSystem()
         return;
     m_systemAsked = true;
     m_refresh->setEnabled(false);
+    Motion::setBusy(m_refresh, true);
     m_systemStatus->setText(QStringLiteral("Reading\u2026"));
     m_service->readSystemInfo();
 }
@@ -357,6 +360,7 @@ void UtilitiesPage::showSystemInfo(const SystemInfo &s)
                                                   : QStringLiteral("Unavailable"));
 
     m_refresh->setEnabled(m_service != nullptr);
+    Motion::setBusy(m_refresh, false);
     QString status = QStringLiteral("Read at %1").arg(s.collectedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss")));
     if (!s.notes.isEmpty())
         status += QStringLiteral(" \u00b7 ") + s.notes.join(QStringLiteral("; "));
@@ -367,6 +371,7 @@ void UtilitiesPage::showSystemInfo(const SystemInfo &s)
 void UtilitiesPage::showSystemInfoFailure(const ScriptResult &result)
 {
     m_refresh->setEnabled(m_service != nullptr);
+    Motion::setBusy(m_refresh, false);
     m_systemAsked = false; // try again when the tab is opened next time
     m_systemStatus->setText(m_systemGrid->count() > 0
                                 ? QStringLiteral("Reading failed, the values below are old: %1").arg(result.message)
@@ -426,7 +431,7 @@ QWidget *UtilitiesPage::buildCompareTab()
     m_next = secondary(QStringLiteral("Next difference"), tab);
     m_next->setObjectName(QStringLiteral("nextDifference"));
     m_next->setEnabled(false);
-    m_only = new QCheckBox(QStringLiteral("Only differences"), tab);
+    m_only = new ToggleSwitch(QStringLiteral("Only differences"), tab);
     row->addWidget(m_compare);
     row->addWidget(m_next);
     row->addWidget(m_only);
@@ -497,6 +502,7 @@ void UtilitiesPage::compare()
         return;
     }
     m_compare->setEnabled(false);
+    Motion::setBusy(m_compare, true);
     setCompareStatus(QStringLiteral("Comparing\u2026"), false);
     m_service->compare(a, b);
 }
@@ -504,6 +510,7 @@ void UtilitiesPage::compare()
 void UtilitiesPage::showComparison(const FileComparison &c)
 {
     m_compare->setEnabled(m_service != nullptr);
+    Motion::setBusy(m_compare, false);
     m_model->setRows(c.rows);
     m_next->setEnabled(c.modified + c.removed + c.added > 0);
 
@@ -528,6 +535,7 @@ void UtilitiesPage::showComparison(const FileComparison &c)
 void UtilitiesPage::showCompareFailure(const ScriptResult &result)
 {
     m_compare->setEnabled(m_service != nullptr);
+    Motion::setBusy(m_compare, false);
     setCompareStatus(QStringLiteral("The files were not compared: %1").arg(result.message), true);
 }
 

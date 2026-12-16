@@ -2,6 +2,8 @@
 
 #include "app/PageRegistry.h"
 #include "models/InterfaceModel.h"
+#include "ui/Motion.h"
+#include "widgets/ToggleSwitch.h"
 #include "ui/Theme.h"
 #include "widgets/MonoLabel.h"
 #include "widgets/PageHeader.h"
@@ -96,7 +98,7 @@ NetworkPage::NetworkPage(NetworkService *service, QWidget *parent)
     auto *tl = new QHBoxLayout(toolbar);
     tl->setContentsMargins(32, 12, 32, 4);
     tl->setSpacing(14);
-    m_auto = new QCheckBox(QStringLiteral("Live, every 2 seconds"), toolbar);
+    m_auto = new ToggleSwitch(QStringLiteral("Live, every 2 seconds"), toolbar);
     m_auto->setObjectName(QStringLiteral("autoRefresh"));
     m_auto->setChecked(true);
     tl->addWidget(m_auto);
@@ -122,6 +124,7 @@ NetworkPage::NetworkPage(NetworkService *service, QWidget *parent)
 
     // Shown until the first successful read, or when reading fails with no data.
     m_state = new StatePanel(StatePanel::Kind::Empty, contents);
+    m_state->setLoadsRows(true);
     m_state->setTitle(QStringLiteral("Network configuration not read yet"));
     m_state->setBody(QStringLiteral("Press Refresh to run backend/network/interfaces.sh inside Ubuntu."));
     body->addWidget(m_state);
@@ -229,7 +232,10 @@ NetworkPage::NetworkPage(NetworkService *service, QWidget *parent)
         return;
     }
 
-    connect(m_refresh, &QPushButton::clicked, this, &NetworkPage::requestRefresh);
+    connect(m_refresh, &QPushButton::clicked, this, [this] {
+        Motion::setBusy(m_refresh, true); // only when asked for: the live readings do not flicker
+        requestRefresh();
+    });
     connect(m_service, &NetworkService::refreshStarted, this, &NetworkPage::showRefreshing);
     connect(m_service, &NetworkService::refreshed, this, &NetworkPage::applySnapshot);
     connect(m_service, &NetworkService::refreshFailed, this, &NetworkPage::applyFailure);
@@ -272,6 +278,7 @@ void NetworkPage::showRefreshing()
 {
     if (!m_snapshot) { // later readings come every two seconds: nothing may flicker
         m_refresh->setEnabled(false);
+        Motion::setBusy(m_refresh, true);
         m_state->setKind(StatePanel::Kind::Loading);
         m_state->setTitle(QStringLiteral("Reading network configuration…"));
         m_state->setBody(QStringLiteral("Running backend/network/interfaces.sh inside Ubuntu."));
@@ -292,6 +299,7 @@ void NetworkPage::applySnapshot(const NetworkSnapshot &snapshot, const ScriptRes
 {
     m_snapshot = snapshot;
     m_refresh->setEnabled(m_service != nullptr);
+    Motion::setBusy(m_refresh, false);
 
     m_interfaces->setSnapshot(snapshot);
     m_routes->setRoutes(snapshot.routes);
@@ -342,12 +350,14 @@ void NetworkPage::applySnapshot(const NetworkSnapshot &snapshot, const ScriptRes
         m_state->hide();
         m_body->layout()->invalidate();
         m_body->show();
+        Motion::reveal(m_body);
     }
 }
 
 void NetworkPage::applyFailure(const ScriptResult &result)
 {
     m_refresh->setEnabled(m_service != nullptr);
+    Motion::setBusy(m_refresh, false);
     const QString when = result.finishedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss"));
     if (!m_snapshot) {
         m_body->hide();

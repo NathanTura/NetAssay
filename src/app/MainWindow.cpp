@@ -32,6 +32,7 @@
 #include "services/SpeedTestService.h"
 #include "services/PacketService.h"
 #include "core/WslRunner.h"
+#include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "widgets/Overview.h"
 #include "widgets/WebsiteCheck.h"
@@ -148,7 +149,8 @@ void MainWindow::buildNavigationAndPages()
 
     connect(m_rail, &Rail::settingsRequested, this, &MainWindow::openSettings);
     connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma), this), &QShortcut::activated, this, &MainWindow::openSettings);
-    connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), this), &QShortcut::activated, this, &MainWindow::openQuickJump);
+    connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), this), &QShortcut::activated, this, [this] { openQuickJump(); });
+    connect(m_rail, &Rail::searchRequested, this, &MainWindow::openQuickJump);
     connect(m_rail, &Rail::pageRequested, this, [this](int index) {
         ui->pageStack->setCurrentIndex(index);
     });
@@ -181,10 +183,11 @@ void MainWindow::openSettings()
             runDashboardPing();
     });
     Theme::tintTitleBar(&dialog);
+    Motion::stage(this, &dialog);
     dialog.exec();
 }
 
-void MainWindow::openQuickJump()
+void MainWindow::openQuickJump(const QRect &from)
 {
     QList<QuickJump::Entry> entries;
     const QList<PageInfo> &pages = PageRegistry::pages();
@@ -219,8 +222,12 @@ void MainWindow::openQuickJump()
     };
     auto *jump = new QuickJump(entries, forHost, this);
     jump->setAttribute(Qt::WA_DeleteOnClose);
-    jump->move(mapToGlobal(QPoint((width() - jump->width()) / 2, 90)));
+    // From the icon the field opens in its place; from the keyboard in the middle.
+    jump->move(from.isValid() ? from.topLeft() - QPoint(6, 6) : mapToGlobal(QPoint((width() - jump->width()) / 2, 90)));
+    Motion::stage(this, jump);
     jump->show();
+    if (from.isValid())
+        Motion::growFrom(jump, from);
 }
 
 void MainWindow::showEvent(QShowEvent *event)
@@ -369,6 +376,7 @@ void MainWindow::refreshDashboard()
     if (!m_backend)
         return;
     m_firstValuesRequested = true;
+    m_dashboard->setRefreshing(true);
     m_backend->environment()->check();
     m_backend->network()->refresh();
     m_backend->connections()->refresh();
@@ -379,8 +387,10 @@ void MainWindow::refreshDashboard()
 void MainWindow::runDashboardPing()
 {
     m_dashboard->markRunning({DashboardPage::kReachRow, DashboardPage::kLatencyRow, DashboardPage::kLossRow});
+    m_dashboard->pingStarted();
     m_backend->diagnostics()->ping(DashboardPage::pingTarget(), DashboardPage::kPingCount,
                                    [this](const ScriptResult &result) {
+                                       m_dashboard->pingEnded();
                                        if (!result.ok()) {
                                            m_dashboard->applyPingFailure(result);
                                            return;
