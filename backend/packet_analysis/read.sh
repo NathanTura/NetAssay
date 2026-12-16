@@ -12,6 +12,7 @@
 # Exit: 2 bad input or filter, 3 tool missing, 6 unreadable file.
 
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/packets.sh"
 nm_init "packet_analysis/read"
 
 [[ $# -eq 2 || $# -eq 3 ]] || nm_fail "$NM_EXIT_INVALID_INPUT" "INVALID_INPUT" "usage: read.sh <file> <max_rows> [display filter]"
@@ -37,13 +38,7 @@ fi
 total=$(field "Number of packets"); total="${total%% *}"
 duration=$(field "Capture duration"); duration="${duration%% *}"
 
-sep=$'\x1f'      # a control character cannot appear inside a tshark field
-columns=(frame.number frame.time_epoch _ws.col.def_src _ws.col.def_dst tcp.srcport tcp.dstport
-         udp.srcport udp.dstport _ws.col.protocol frame.len tcp.flags.str dns.qry.name
-         dns.flags.response http.request.method http.host http.request.uri http.response.code
-         tls.handshake.extensions_server_name _ws.col.info)
-args=(-n -r "$file" -T fields -E "separator=$sep" -E occurrence=f)
-for c in "${columns[@]}"; do args+=(-e "$c"); done
+args=(-n -r "$file" "${NM_PACKET_FIELDS[@]}")
 shown_filter=""
 if [[ -n "$filter" ]]; then
     args+=(-Y "$filter"); shown_filter=" -Y '$filter'"
@@ -68,21 +63,9 @@ if [[ $rc -ne 0 && $rc -ne 141 ]]; then    # e.g. a capture cut off in the middl
     nm_add_error "FILE_INCOMPLETE" "${message:-tshark stopped early}"; status="partial"
 fi
 
-data=$(jq -Rcs --arg sep "$sep" --argjson limit "$limit" --argjson total "${total:-0}" --arg dur "$duration" \
-    --arg f "$filter" --arg type "$type" '
-  def num: if . == "" or . == null then null else (tonumber? // null) end;
-  def text: if . == "" or . == null then null else . end;
-  # "·······A··S·" -> "SYN, ACK"
-  def flags: if . == "" or . == null then null else . as $f
-    | [["S", "SYN"], ["A", "ACK"], ["P", "PSH"], ["F", "FIN"], ["R", "RST"], ["U", "URG"]]
-    | map(select(.[0] as $l | $f | contains($l)) | .[1]) | join(", ") | if . == "" then "none" else . end end;
-  (split("\n") | map(select(length > 0) | split($sep) | {
-      number: (.[0] | num), time_epoch: (.[1] | num), source: (.[2] | text), destination: (.[3] | text),
-      source_port: ((.[4] | num) // (.[6] | num)), destination_port: ((.[5] | num) // (.[7] | num)),
-      protocol: (.[8] | text), length: (.[9] | num), tcp_flags: (.[10] | flags),
-      dns_name: (.[11] | text), dns_response: (if (.[12] | text) == null then null else (.[12] | IN("1", "True")) end),
-      http_method: (.[13] | text), http_host: (.[14] | text), http_uri: (.[15] | text), http_status: (.[16] | num),
-      tls_server_name: (.[17] | text), info: (.[18] | text)})) as $p
+data=$(jq -Rcs -L "$NM_LIB" --arg sep "$NM_PACKET_SEP" --argjson limit "$limit" --argjson total "${total:-0}" --arg dur "$duration" \
+    --arg f "$filter" --arg type "$type" 'include "packets";
+  (split("\n") | map(select(length > 0) | split($sep) | packet)) as $p
   | {packets: $p[:$limit], truncated: (($p | length) > $limit), display_filter: $f,
      file: {packets: $total, duration_s: ($dur | num), type: $type}}' <<<"$rows")
 [[ -n "$data" ]] || nm_fail "$NM_EXIT_COMMAND_FAILED" "PARSE_FAILED" "could not read tshark's output"

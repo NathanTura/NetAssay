@@ -6,7 +6,9 @@
 //  - the state panel behaves for every kind.
 
 #include <QtMath>
+#include <QClipboard>
 #include <QFile>
+#include <QMenu>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTableWidget>
@@ -17,6 +19,8 @@
 #include "ui/Theme.h"
 #include "widgets/StatePanel.h"
 #include "widgets/StatusStamp.h"
+#include "widgets/TableStyle.h"
+#include "widgets/TableTextSelection.h"
 
 namespace {
 
@@ -50,6 +54,78 @@ class TestDesignSystem : public QObject
     Q_OBJECT
 
 private slots:
+    void tableTextIsSelectedByDraggingAndCopied()
+    {
+        QTableWidget table(3, 2);
+        const QStringList addresses{QStringLiteral("142.251.209.78"), QStringLiteral("2a00:1450:4006:815::200e"), QStringLiteral("1.1.1.1")};
+        for (int r = 0; r < 3; ++r) {
+            table.setItem(r, 0, new QTableWidgetItem(QStringLiteral("A")));
+            table.setItem(r, 1, new QTableWidgetItem(addresses.at(r)));
+        }
+        table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table.setSelectionBehavior(QAbstractItemView::SelectRows);
+        table.setSelectionMode(QAbstractItemView::SingleSelection);
+        TableStyle::apply(&table);
+        table.setColumnWidth(1, 400);
+        table.resize(600, 300);
+        table.show();
+        QClipboard *clipboard = QGuiApplication::clipboard();
+        const TableTextSelection *selection = TableTextSelection::of(&table);
+        QVERIFY(selection);
+
+        const auto at = [&](int row, int x) {
+            const QRect cell = table.visualRect(table.model()->index(row, 1));
+            return QPoint(cell.left() + x, cell.center().y());
+        };
+        const auto drag = [&](QPoint from, QPoint to) {
+            QWidget *view = table.viewport();
+            QTest::mousePress(view, Qt::LeftButton, {}, from);
+            QMouseEvent move(QEvent::MouseMove, QPointF(to), QPointF(view->mapToGlobal(to)), Qt::NoButton, Qt::LeftButton, {});
+            QCoreApplication::sendEvent(view, &move);
+            QTest::mouseRelease(view, Qt::LeftButton, {}, to);
+        };
+
+        drag(at(0, 1), at(0, 390)); // over the whole address
+        QCOMPARE(selection->selectedText(), addresses.at(0));
+        QTest::keyClick(&table, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(clipboard->text(), addresses.at(0));
+        QCOMPARE(table.currentRow(), 0); // the row is selected as before
+
+        const int half = TableStyle::kPadding + QFontMetrics(table.font()).horizontalAdvance(QStringLiteral("142.251"));
+        drag(at(0, half), at(0, 1)); // backwards, over a part of it
+        QCOMPARE(selection->selectedText(), QStringLiteral("142.251"));
+
+        drag(at(0, 1), at(1, 390)); // over two rows: one address per line
+        QCOMPARE(selection->selectedText(), addresses.at(0) + QLatin1Char('\n') + addresses.at(1));
+        QCOMPARE(table.currentRow(), 0);
+        table.grab();
+
+        QTest::mouseClick(table.viewport(), Qt::LeftButton, {}, at(2, 20)); // a click alone selects no text
+        QVERIFY(!selection->hasSelection());
+        QCOMPARE(table.currentRow(), 2);
+        QTest::mouseDClick(table.viewport(), Qt::LeftButton, {}, at(2, 20));
+        QCOMPARE(selection->selectedText(), addresses.at(2));
+
+        // Right-click: the value under the mouse, or its row.
+        const QPoint p = at(1, 20);
+        QContextMenuEvent ask(QContextMenuEvent::Mouse, p, table.viewport()->mapToGlobal(p));
+        QCoreApplication::sendEvent(table.viewport(), &ask);
+        auto *menu = table.findChild<QMenu *>(QStringLiteral("tableCopyMenu"));
+        QVERIFY(menu);
+        menu->actions().at(0)->trigger();
+        QCOMPARE(clipboard->text(), addresses.at(1));
+        menu->actions().at(1)->trigger();
+        QCOMPARE(clipboard->text(), QStringLiteral("A\t") + addresses.at(1));
+        menu->close();
+
+        // A column too narrow for the address still copies all of it.
+        table.setColumnWidth(1, 70);
+        drag(at(1, 1), at(1, 69));
+        QCOMPARE(selection->selectedText(), addresses.at(1));
+        table.setRowCount(0); // nothing left to copy, and no crash
+        QVERIFY(!selection->hasSelection());
+    }
+
     void stylesheetLoadsWithAllTokensReplaced()
     {
         const QString qss = Theme::styleSheet();

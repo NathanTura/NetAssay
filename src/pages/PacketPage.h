@@ -30,6 +30,8 @@ public:
     void showInterfaces(const QList<CaptureInterface> &interfaces);
     void showInterfacesFailure(const ScriptResult &result);
     void showPackets(const PacketList &list);
+    void beginLiveList(const QString &interfaceName); // empty, waiting for the first packet
+    void addLivePackets(const QList<PacketSummary> &packets);
     void showLoadFailure(const ScriptResult &result);
     void showCaptureFailure(const ScriptResult &result);
     void showDetails(int frame, const QList<PacketField> &tree, const QString &hex);
@@ -62,10 +64,12 @@ private:
     void applyFilter();
     void setCapturing(bool capturing);
     void setProblem(const QString &text);
+    void showNothingYet();
 
     PacketService *m_service;
     bool m_asked = false;
     bool m_canCapture = false;
+    bool m_live = false; // the list is being filled by a running capture
     QString m_captureNote; // how the file on screen was captured
     QComboBox *m_interface = nullptr;
     QSpinBox *m_seconds = nullptr;

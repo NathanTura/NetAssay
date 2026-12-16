@@ -29,6 +29,17 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 
+    // The text of a cell and where it is drawn, for selecting it with the mouse.
+    struct Text
+    {
+        QString full;
+        QString shown; // shortened with "…" when the column is too narrow
+        QFont font;
+        QRect box; // exactly around the shown text, full height of the cell
+    };
+    Text textOf(const QStyleOptionViewItem &option, const QModelIndex &index) const;
+    virtual bool hasSelectableText() const { return true; } // false for cells that draw a picture
+
 protected:
     // Selection, hover and the hairline.
     static void paintGround(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index);

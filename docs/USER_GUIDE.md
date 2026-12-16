@@ -52,6 +52,8 @@ Type a name or address and press **Add**, then **Start**. The bars show the last
 | DNS lookup | Which addresses belong to a name, or the other way round? |
 | Port check | Does one port of a host accept connections? |
 
+To copy a result, drag over the text as on a web page and press **Ctrl+C**. Double-click takes one whole address, and dragging down a column takes several. Right-click offers **Copy** and **Copy row**. This works in every table.
+
 The command is shown before you run it. **Stop** ends it.
 
 ### Speed test
@@ -60,7 +62,7 @@ Set the data limit, then press **Go**. The test really transfers that much in ea
 
 ### Packet analysis
 
-1. Choose an interface and press **Start capture**. **Options** sets when it stops.
+1. Choose an interface and press **Start capture**. **Options** sets when it stops. Packets appear while it runs, up to the first 2000; the saved file has all of them.
 2. Or press **Open file…** to read a PCAP or PCAPNG file.
 3. Type a display filter such as `ip.addr == 1.1.1.1`, or press DNS, HTTP, TLS or TCP problems.
 4. Click a packet to see its protocol layers and bytes.

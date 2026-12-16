@@ -2,6 +2,7 @@
 
 #include "ui/Theme.h"
 
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 
@@ -18,12 +19,53 @@ QSize TracePath::sizeHint() const { return {600, (hopCount() + 1) * kRow + 6}; }
 void TracePath::setResult(const TraceResult &result)
 {
     m_result = result;
+    qDeleteAll(m_addresses);
+    m_addresses.clear();
+    for (int i = 0; i < hopCount(); ++i) {
+        const TraceHop &h = m_result.hops.at(i);
+        QLabel *label = nullptr;
+        if (!h.timeout) {
+            const bool last = i == hopCount() - 1 && m_result.reached;
+            label = new QLabel(this);
+            label->setTextFormat(Qt::PlainText);
+            label->setText(h.address);
+            label->setFont(last ? Theme::monoFont(13, QFont::DemiBold) : Theme::monoFont(13));
+            label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            label->setToolTip(description(i));
+            label->show();
+        }
+        m_addresses << label;
+    }
     QStringList words;
     for (int i = 0; i < hopCount(); ++i)
         words << description(i);
     setAccessibleDescription(words.join(QStringLiteral("; ")));
     setFixedHeight(sizeHint().height());
+    placeAddresses();
     update();
+}
+
+// Wide enough for the longest address, which is longer for IPv6.
+double TracePath::addressWidth() const
+{
+    double widest = width() > 520 ? 190 : 140;
+    for (const QLabel *label : m_addresses)
+        if (label)
+            widest = qMax(widest, label->sizeHint().width() + 12.0);
+    return qMax(0.0, qMin(widest, width() - 78 - 84.0));
+}
+
+void TracePath::placeAddresses()
+{
+    for (int i = 0; i < m_addresses.size(); ++i)
+        if (QLabel *label = m_addresses.at(i))
+            label->setGeometry(70, (i + 1) * kRow, qMin(int(addressWidth()), label->sizeHint().width()), kRow);
+}
+
+void TracePath::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    placeAddresses();
 }
 
 QString TracePath::description(int hop) const
@@ -51,9 +93,7 @@ void TracePath::paintEvent(QPaintEvent *)
 
     const double x = 14;
     const auto yOf = [](int row) { return row * kRow + kRow / 2.0; };
-    const bool wide = width() > 520;
-    const double addressWidth = wide ? 190 : 140;
-    const double barLeft = 78 + addressWidth;
+    const double barLeft = 78 + addressWidth();
     const double barWidth = qMax(0.0, width() - barLeft - 84);
 
     // The line first, so that stations lie on it.
@@ -85,7 +125,6 @@ void TracePath::paintEvent(QPaintEvent *)
             text({70, top, 260, kRow}, QStringLiteral("No reply"), Theme::uiFont(13), c.muted);
             continue;
         }
-        text({70, top, addressWidth, kRow}, h.address, last ? Theme::monoFont(13, QFont::DemiBold) : Theme::monoFont(13), c.ink);
         if (h.rttMs) {
             p.setPen(Qt::NoPen);
             p.setBrush(last ? c.accent : QColor(c.accent.red(), c.accent.green(), c.accent.blue(), 150));

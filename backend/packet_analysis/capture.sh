@@ -14,10 +14,16 @@
 # To stop early the app creates "<output>.stop"; dumpcap is then ended politely
 # (SIGINT) so that everything captured so far is kept.
 #
-# Output: NDJSON lines (started, progress, finished) or an error envelope:
+# While dumpcap writes, a second pipeline follows the growing file and decodes it:
+#   tail -f capture.pcapng | tshark -l -n -r - -T fields | jq
+# so packets can be shown as they arrive. It stops after $LIVE_PACKETS packets;
+# the capture itself goes on, and the saved file has them all.
+#
+# Output: NDJSON lines (started, packet, progress, finished) or an error envelope:
 #   exit 3 tool missing, 4 no permission, 6 interface or capture problem.
 
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/packets.sh"
 nm_init "packet_analysis/capture"
 
 bad() { nm_fail "$NM_EXIT_INVALID_INPUT" "$1" "$2"; }
@@ -37,9 +43,14 @@ if [[ "$iface" != "any" && ! -e "/sys/class/net/$iface" ]]; then
     nm_fail "$NM_EXIT_COMMAND_FAILED" "INTERFACE_ERROR" "there is no network interface named $iface"
 fi
 
+LIVE_PACKETS=2000
 work=$(mktemp -d)
-pid=""
-cleanup() { [[ -n "$pid" ]] && kill "$pid" 2>/dev/null; rm -rf "$work"; rm -f "$output.stop"; }
+pid=""; live=""
+cleanup() {
+    [[ -n "$pid" ]] && kill "$pid" 2>/dev/null
+    [[ -n "$live" ]] && pkill -P "$live" 2>/dev/null
+    rm -rf "$work"; rm -f "$output.stop"
+}
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
@@ -54,8 +65,19 @@ started=$(date +%s%N)
 # dumpcap prints "File: ..." once it is really capturing.
 while kill -0 "$pid" 2>/dev/null && ! grep -q '^File:' "$work/log"; do sleep 0.1; done
 if grep -q '^File:' "$work/log"; then
-    printf '%s\n' "$(jq -cn --arg t "$(now)" --arg i "$iface" --argjson s "$seconds" --argjson m "$max" --arg f "$filter" \
-        '{type: "started", time: $t, interface: $i, max_seconds: $s, max_packets: $m, capture_filter: $f}')"
+    printf '%s\n' "$(jq -cn --arg t "$(now)" --arg i "$iface" --argjson s "$seconds" --argjson m "$max" --arg f "$filter" --arg w "$work/capture.pcapng" \
+        '{type: "started", time: $t, work_file: $w, interface: $i, max_seconds: $s, max_packets: $m, capture_filter: $f}')"
+    if nm_has_tool tshark; then
+        # Long texts are shortened so that each packet is written in one piece
+        # and cannot mix with the progress lines. read.sh gives them in full.
+        {
+            tail -c +1 -s 0.2 --pid="$pid" -f "$work/capture.pcapng" 2>/dev/null |
+                tshark -l -n -r - -c "$LIVE_PACKETS" "${NM_PACKET_FIELDS[@]}" 2>/dev/null |
+                jq -Rc --unbuffered -L "$NM_LIB" --arg sep "$NM_PACKET_SEP" 'include "packets";
+                    split($sep) | packet | map_values(if type == "string" then .[:200] else . end) | {type: "packet", packet: .}'
+        } &
+        live=$!
+    fi
 fi
 
 reason="limit"
@@ -71,6 +93,13 @@ while kill -0 "$pid" 2>/dev/null; do
 done
 wait "$pid"; rc=$?
 pid=""
+# The last packets are still being decoded: at most 5 more seconds.
+for ((i = 0; i < 50; i++)); do
+    [[ -n "$live" ]] && kill -0 "$live" 2>/dev/null || break
+    sleep 0.1
+done
+[[ -n "$live" ]] && pkill -P "$live" 2>/dev/null
+live=""
 log=$(tr '\r' '\n' <"$work/log")
 
 if [[ ! -s "$work/capture.pcapng" ]] || ! grep -q '^Packets captured:\|^Packets received/dropped' <<<"$log"; then

@@ -53,6 +53,8 @@ qt_add_library(netman_core STATIC
     widgets/ReadingWidth.h
     widgets/TableStyle.h
     widgets/TableStyle.cpp
+    widgets/TableTextSelection.h
+    widgets/TableTextSelection.cpp
     widgets/StatusStamp.h
     widgets/StatusStamp.cpp
     widgets/StatusLegend.h

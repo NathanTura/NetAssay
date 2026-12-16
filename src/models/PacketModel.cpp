@@ -9,6 +9,15 @@ void PacketModel::setPackets(const QList<PacketSummary> &packets)
     endResetModel();
 }
 
+void PacketModel::appendPackets(const QList<PacketSummary> &packets)
+{
+    if (packets.isEmpty())
+        return;
+    beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + packets.size()) - 1);
+    m_rows << packets;
+    endInsertRows();
+}
+
 int PacketModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_rows.size());

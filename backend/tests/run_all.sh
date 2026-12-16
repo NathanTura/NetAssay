@@ -311,12 +311,20 @@ if command -v tshark >/dev/null && [[ -x "$(command -v dumpcap)" ]]; then
     last=$(tail -n 1 <<<"$out")
     check "the packet count rises during the capture" \
         "$JQ" -se 'map(select(.type == "progress") | .packets) | .[0] == 0 and .[-1] >= 8' <<<"$out"
+    live=$("$JQ" -cs 'map(select(.type == "packet") | .packet)' <<<"$out")
+    check "packets are shown before the capture ends" \
+        "$JQ" -se 'map(.type) | index("packet") as $first | $first != null and (.[$first:] | index("progress")) != null' <<<"$out"
+    check "every packet is decoded live, in order" \
+        "$JQ" -e --argjson n "$("$JQ" .packets <<<"$last")" 'map(.number) == [range(1; $n + 1)]' <<<"$live"
     check "capture exits 0 and saves its packets" \
         bash -c '[[ "$1" == 0 && -s "$2" ]] && "$0" -e ".type == \"finished\" and .packets >= 8 and .reason == \"time limit\"" <<<"$3"' \
         "$JQ" "$rc" "$caps/a.pcapng" "$last"
     out=$(bash "$P/read.sh" "$caps/a.pcapng" 500)
     check "read lists every captured packet" \
         "$JQ" -e --argjson n "$("$JQ" .packets <<<"$last")" '(.data.packets | length) == $n and .data.file.packets == $n and (.data.truncated | not)' <<<"$out"
+    check "the live list agrees with the saved file" \
+        "$JQ" -e --argjson live "$live" '[.data.packets[] | [.number, .source, .destination, .protocol, .length]]
+            == [$live[] | [.number, .source, .destination, .protocol, .length]]' <<<"$out"
     check "ping packets are ICMP between 127.0.0.1 and itself" \
         "$JQ" -e '[.data.packets[] | select(.protocol == "ICMP" and .source == "127.0.0.1")] | length == 4' <<<"$out"
     check "TCP flags are readable" "$JQ" -e 'any(.data.packets[]; .tcp_flags == "SYN, ACK")' <<<"$out"
@@ -350,6 +358,7 @@ if command -v tshark >/dev/null && [[ -x "$(command -v dumpcap)" ]]; then
     (sleep 1.2; ping -c 2 -i 0.2 127.0.0.1 >/dev/null; sleep 0.8; touch "$caps/b.pcapng.stop") &
     out=$(bash "$P/capture.sh" lo 60 500 "$caps/b.pcapng" icmp | tail -n 1)
     check "stopping early keeps what was captured" "$JQ" -e '.reason == "stopped" and .packets == 4 and .duration_s < 30' <<<"$out"
+    check "no decoder is left running" bash -c '! pgrep -f "tail -c [+]1 -s 0.2 --pid"'
     check "the stop file is removed" test ! -e "$caps/b.pcapng.stop"
 
     code() { tail -n 1 <<<"$out" | "$JQ" -r '.errors[0].code'; }

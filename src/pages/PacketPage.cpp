@@ -24,6 +24,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTableView>
@@ -186,8 +187,7 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     auto *sl = new QVBoxLayout(stateContents);
     sl->setContentsMargins(32, 10, 32, 22);
     m_state = new StatePanel(StatePanel::Kind::Empty, stateContents);
-    m_state->setTitle(QStringLiteral("No packets yet"));
-    m_state->setBody(QStringLiteral("Start a capture, or open a PCAP or PCAPNG file."));
+    showNothingYet();
     sl->addWidget(m_state);
     sl->addSpacing(14);
     auto *notes = new QLabel(
@@ -288,13 +288,17 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     connect(m_service, &PacketService::interfacesListed, this, &PacketPage::showInterfaces);
     connect(m_service, &PacketService::interfacesFailed, this, &PacketPage::showInterfacesFailure);
     connect(m_service, &PacketService::captureStarted, this,
-            [this] { m_status->setText(QStringLiteral("Capturing on %1…").arg(m_interface->currentData().toString())); });
+            [this] { beginLiveList(m_interface->currentData().toString()); });
+    connect(m_service, &PacketService::packetsCaptured, this, &PacketPage::addLivePackets);
     connect(m_service, &PacketService::captureProgress, this, [this](int packets, qint64 bytes, qint64 ms) {
-        m_status->setText(QStringLiteral("Capturing on %1: %2 packets in %3 s (%4 KB)")
-                              .arg(m_interface->currentData().toString())
-                              .arg(packets)
-                              .arg(ms / 1000.0, 0, 'f', 1)
-                              .arg(bytes / 1000.0, 0, 'f', 1));
+        QString text = QStringLiteral("Capturing on %1: %2 packets in %3 s (%4 KB)")
+                           .arg(m_interface->currentData().toString())
+                           .arg(packets)
+                           .arg(ms / 1000.0, 0, 'f', 1)
+                           .arg(bytes / 1000.0, 0, 'f', 1);
+        if (m_model->rowCount() >= PacketService::kMaxRows)
+            text += QStringLiteral(" · the list shows the first %1").arg(PacketService::kMaxRows);
+        m_status->setText(text);
     });
     connect(m_service, &PacketService::captureFinished, this, [this](const CaptureSummary &s) {
         setCapturing(false);
@@ -396,9 +400,61 @@ void PacketPage::toggleCapture()
     m_status->setText(QStringLiteral("Starting the capture…"));
 }
 
+void PacketPage::showNothingYet()
+{
+    m_state->setKind(StatePanel::Kind::Empty);
+    m_state->setTitle(QStringLiteral("No packets yet"));
+    m_state->setBody(QStringLiteral("Start a capture, or open a PCAP or PCAPNG file."));
+}
+
+void PacketPage::beginLiveList(const QString &interfaceName)
+{
+    m_live = true;
+    m_model->setPackets({});
+    m_timeline->setPackets({});
+    m_tree->clear();
+    m_tree->setHeaderLabel(QStringLiteral("Protocol tree"));
+    m_hex->clear();
+    m_fileLabel->clear();
+    m_fileLabel->setToolTip({});
+    m_file->setEnabled(false); // there is no finished file yet
+    m_filterRow->hide();
+    m_split->hide();
+    m_state->setKind(StatePanel::Kind::Loading);
+    m_state->setTitle(QStringLiteral("Waiting for the first packet"));
+    m_state->setBody(QStringLiteral("Nothing has passed %1 since the capture started. Packets appear here as they "
+                                    "arrive.").arg(interfaceName));
+    m_stateHost->show();
+    m_status->setText(QStringLiteral("Capturing on %1…").arg(interfaceName));
+}
+
+void PacketPage::addLivePackets(const QList<PacketSummary> &packets)
+{
+    if (!m_live || packets.isEmpty())
+        return;
+    m_stateHost->hide();
+    m_split->show();
+    // Follow the newest packet, unless the user has scrolled up or picked one.
+    const QScrollBar *bar = m_table->verticalScrollBar();
+    const bool follow = bar->value() >= bar->maximum() && !m_table->currentIndex().isValid();
+    m_model->appendPackets(packets);
+    m_timeline->setPackets(m_model->packets());
+    m_timeline->setCurrent(m_table->currentIndex().row());
+    if (follow)
+        m_table->scrollToBottom();
+}
+
 void PacketPage::showCaptureFailure(const ScriptResult &result)
 {
     setCapturing(false);
+    if (m_live) { // what was on screen was not saved
+        m_live = false;
+        m_model->setPackets({});
+        m_timeline->setPackets({});
+        m_split->hide();
+        showNothingYet();
+        m_stateHost->show();
+    }
     m_status->setText(result.outcome == ScriptResult::Outcome::Cancelled
                           ? QStringLiteral("The capture was ended and nothing was saved.")
                           : QStringLiteral("Nothing was captured."));
@@ -460,6 +516,9 @@ void PacketPage::applyFilter()
 
 void PacketPage::showPackets(const PacketList &list)
 {
+    // After a live capture the same packets come again, now from the saved file.
+    const int chosen = m_live && m_table->currentIndex().isValid() ? m_table->currentIndex().row() : 0;
+    m_live = false;
     m_stateHost->hide();
     m_split->show();
     m_tree->clear();
@@ -487,7 +546,7 @@ void PacketPage::showPackets(const PacketList &list)
     parts << list.notes;
     m_status->setText(parts.join(QStringLiteral(" · ")));
     if (n > 0)
-        m_table->selectRow(0);
+        m_table->selectRow(qMin(chosen, n - 1));
 }
 
 void PacketPage::showLoadFailure(const ScriptResult &result)

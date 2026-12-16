@@ -17,6 +17,8 @@
 #include "pages/DashboardPage.h"
 #include "pages/DiagnosticsPage.h"
 #include "widgets/TracePath.h"
+
+#include <QLabel>
 #include "services/DiagnosticsService.h"
 #include "widgets/StatePanel.h"
 
@@ -120,6 +122,18 @@ private slots:
         path.grab();
         path.resize(320, path.sizeHint().height());
         path.grab();
+        // Every address can be selected, and is shown in full.
+        QStringList shown;
+        for (const QLabel *label : path.findChildren<QLabel *>()) {
+            QVERIFY(label->textInteractionFlags() & Qt::TextSelectableByMouse);
+            QVERIFY(label->width() >= label->sizeHint().width());
+            shown << label->text();
+        }
+        QStringList expected;
+        for (const TraceHop &h : r->hops)
+            if (!h.timeout)
+                expected << h.address;
+        QCOMPARE(shown, expected);
     }
 
     void parsesARealTraceroute()

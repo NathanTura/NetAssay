@@ -182,6 +182,7 @@ DiagnosticTab::DiagnosticTab(DiagnosticsService *service, QWidget *parent)
     m_summary = new QLabel(m_resultsHost);
     m_summary->setObjectName(QStringLiteral("methodTitle"));
     m_summary->setWordWrap(true);
+    m_summary->setTextInteractionFlags(Qt::TextSelectableByMouse);
     summaryRow->addWidget(m_stamp, 0, Qt::AlignVCenter);
     summaryRow->addSpacing(8);
     summaryRow->addWidget(m_summary, 1);
@@ -192,6 +193,7 @@ DiagnosticTab::DiagnosticTab(DiagnosticsService *service, QWidget *parent)
     m_provenance = new QLabel(contents);
     m_provenance->setObjectName(QStringLiteral("recordFoot"));
     m_provenance->setWordWrap(true);
+    m_provenance->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_provenance->hide();
     layout->addSpacing(16);
     layout->addWidget(m_provenance);
@@ -567,6 +569,7 @@ DnsTab::DnsTab(DiagnosticsService *service, QWidget *parent)
     m_system = new QLabel(results);
     m_system->setObjectName(QStringLiteral("methodText"));
     m_system->setWordWrap(true);
+    m_system->setTextInteractionFlags(Qt::TextSelectableByMouse);
     v->addWidget(m_system);
     setResultsWidget(results);
     updatePreview();

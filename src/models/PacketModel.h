@@ -16,6 +16,8 @@ public:
     using QAbstractTableModel::QAbstractTableModel;
 
     void setPackets(const QList<PacketSummary> &packets);
+    void appendPackets(const QList<PacketSummary> &packets);
+    const QList<PacketSummary> &packets() const { return m_rows; }
     const PacketSummary &packetAt(int row) const { return m_rows.at(row); }
 
     int rowCount(const QModelIndex &parent = {}) const override;

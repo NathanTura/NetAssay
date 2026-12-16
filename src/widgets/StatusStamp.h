@@ -60,6 +60,7 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option,
                const QModelIndex &index) const override;
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    bool hasSelectableText() const override { return false; }
 
 private:
     int m_stateRole;

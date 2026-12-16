@@ -7,6 +7,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <QXmlStreamReader>
+#include <utility>
 
 namespace {
 
@@ -57,6 +58,31 @@ void readFields(QXmlStreamReader &xml, QList<PacketField> &into)
 
 // ---- Parsing --------------------------------------------------------------------
 
+PacketSummary PacketSummary::fromJson(const QJsonObject &o)
+{
+    PacketSummary p;
+    p.number = o.value(QStringLiteral("number")).toInt();
+    p.timeEpoch = o.value(QStringLiteral("time_epoch")).toDouble();
+    p.source = str(o, "source");
+    p.destination = str(o, "destination");
+    p.sourcePort = optInt(o, "source_port");
+    p.destinationPort = optInt(o, "destination_port");
+    p.protocol = str(o, "protocol");
+    p.length = o.value(QStringLiteral("length")).toInt();
+    p.tcpFlags = str(o, "tcp_flags");
+    p.info = str(o, "info");
+    if (const QString dns = str(o, "dns_name"); !dns.isEmpty())
+        p.name = (o.value(QStringLiteral("dns_response")).toBool() ? QStringLiteral("DNS answer: ")
+                                                                   : QStringLiteral("DNS query: ")) + dns;
+    else if (const QString method = str(o, "http_method"); !method.isEmpty())
+        p.name = QStringLiteral("HTTP %1 %2%3").arg(method, str(o, "http_host"), str(o, "http_uri"));
+    else if (const auto status = optInt(o, "http_status"))
+        p.name = QStringLiteral("HTTP status %1").arg(*status);
+    else if (const QString sni = str(o, "tls_server_name"); !sni.isEmpty())
+        p.name = QStringLiteral("TLS to %1").arg(sni);
+    return p;
+}
+
 std::optional<PacketList> PacketList::fromEnvelope(const QJsonObject &envelope, QString *error)
 {
     const QJsonObject d = envelope.value(QStringLiteral("data")).toObject();
@@ -77,30 +103,8 @@ std::optional<PacketList> PacketList::fromEnvelope(const QJsonObject &envelope, 
     for (const QJsonValue &v : envelope.value(QStringLiteral("errors")).toArray())
         list.notes << str(v.toObject(), "message");
 
-    for (const QJsonValue &v : d.value(QStringLiteral("packets")).toArray()) {
-        const QJsonObject o = v.toObject();
-        PacketSummary p;
-        p.number = o.value(QStringLiteral("number")).toInt();
-        p.timeEpoch = o.value(QStringLiteral("time_epoch")).toDouble();
-        p.source = str(o, "source");
-        p.destination = str(o, "destination");
-        p.sourcePort = optInt(o, "source_port");
-        p.destinationPort = optInt(o, "destination_port");
-        p.protocol = str(o, "protocol");
-        p.length = o.value(QStringLiteral("length")).toInt();
-        p.tcpFlags = str(o, "tcp_flags");
-        p.info = str(o, "info");
-        if (const QString dns = str(o, "dns_name"); !dns.isEmpty())
-            p.name = (o.value(QStringLiteral("dns_response")).toBool() ? QStringLiteral("DNS answer: ")
-                                                                       : QStringLiteral("DNS query: ")) + dns;
-        else if (const QString method = str(o, "http_method"); !method.isEmpty())
-            p.name = QStringLiteral("HTTP %1 %2%3").arg(method, str(o, "http_host"), str(o, "http_uri"));
-        else if (const auto status = optInt(o, "http_status"))
-            p.name = QStringLiteral("HTTP status %1").arg(*status);
-        else if (const QString sni = str(o, "tls_server_name"); !sni.isEmpty())
-            p.name = QStringLiteral("TLS to %1").arg(sni);
-        list.packets << p;
-    }
+    for (const QJsonValue &v : d.value(QStringLiteral("packets")).toArray())
+        list.packets << PacketSummary::fromJson(v.toObject());
     return list;
 }
 
@@ -179,7 +183,9 @@ QString PacketService::startCapture(const QString &interfaceName, int seconds, i
         {QStringLiteral("packet_analysis/capture.sh"), args, (seconds + 45) * 1000},
         [this](const QJsonObject &line) { handleCaptureLine(line); },
         [this](const ScriptResult &result) {
+            sendLivePackets();
             m_captureId = 0;
+            m_liveFile.clear();
             QFile::remove(m_captureFile + QStringLiteral(".stop"));
             if (m_captureDone)
                 return;
@@ -212,13 +218,21 @@ void PacketService::handleCaptureLine(const QJsonObject &line)
 {
     const QString type = str(line, "type");
     if (type == QLatin1String("started")) {
+        m_file.clear(); // the packets on screen are now those of the capture
+        m_liveFile = str(line, "work_file");
+        m_live.clear();
         emit captureStarted();
+    } else if (type == QLatin1String("packet")) {
+        if (m_live.isEmpty()) // busy traffic arrives in groups, not one by one
+            QTimer::singleShot(100, this, &PacketService::sendLivePackets);
+        m_live << PacketSummary::fromJson(line.value(QStringLiteral("packet")).toObject());
     } else if (type == QLatin1String("progress")) {
         emit captureProgress(line.value(QStringLiteral("packets")).toInt(),
                              line.value(QStringLiteral("file_bytes")).toInteger(),
                              line.value(QStringLiteral("elapsed_ms")).toInteger());
     } else if (type == QLatin1String("finished")) {
         m_captureDone = true;
+        sendLivePackets();
         CaptureSummary s;
         s.windowsFile = m_captureFile;
         s.interfaceName = str(line, "interface");
@@ -228,6 +242,14 @@ void PacketService::handleCaptureLine(const QJsonObject &line)
         s.reason = str(line, "reason");
         emit captureFinished(s);
     }
+}
+
+void PacketService::sendLivePackets()
+{
+    if (m_live.isEmpty())
+        return;
+    const QList<PacketSummary> packets = std::exchange(m_live, {});
+    emit packetsCaptured(packets);
 }
 
 void PacketService::openFile(const QString &windowsFile, const QString &displayFilter)
@@ -267,7 +289,7 @@ void PacketService::openFile(const QString &windowsFile, const QString &displayF
 
 void PacketService::loadDetails(int frame)
 {
-    const QString wslFile = WslPath::fromWindows(m_file);
+    const QString wslFile = m_liveFile.isEmpty() ? WslPath::fromWindows(m_file) : m_liveFile;
     if (wslFile.isEmpty())
         return;
     const quint64 generation = ++m_detailGeneration;

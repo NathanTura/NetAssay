@@ -24,6 +24,8 @@ struct PacketSummary
     QString tcpFlags; // "SYN, ACK"; empty when not TCP
     QString name;     // DNS name, HTTP request or TLS server name; empty when none
     QString info;     // TShark's own one-line description
+
+    static PacketSummary fromJson(const QJsonObject &o);
 };
 
 struct PacketList
@@ -88,6 +90,7 @@ signals:
     void interfacesListed(const QList<CaptureInterface> &interfaces);
     void interfacesFailed(const ScriptResult &result);
     void captureStarted();
+    void packetsCaptured(const QList<PacketSummary> &packets); // new ones, while capturing; at most kMaxRows in all
     void captureProgress(int packets, qint64 fileBytes, qint64 elapsedMs);
     void captureFinished(const CaptureSummary &summary);
     void captureFailed(const ScriptResult &result);
@@ -99,11 +102,14 @@ signals:
 
 private:
     void handleCaptureLine(const QJsonObject &line);
+    void sendLivePackets();
 
     WslRunner *m_runner;
     QString m_capturesDir = capturesDir();
     QString m_file;
     QString m_captureFile;
+    QString m_liveFile; // where dumpcap is writing, inside Ubuntu; empty when not capturing
+    QList<PacketSummary> m_live; // decoded but not yet sent to the page
     quint64 m_captureId = 0;
     bool m_captureDone = false;
     quint64 m_openGeneration = 0;

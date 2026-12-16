@@ -1,11 +1,14 @@
 #include "widgets/TableStyle.h"
 
 #include "ui/Theme.h"
+#include "widgets/TableTextSelection.h"
 
 #include <QHeaderView>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QStyle>
 #include <QTableView>
+#include <QTextLayout>
 
 namespace {
 
@@ -60,6 +63,7 @@ void TableStyle::apply(QTableView *table, int rowHeight)
     table->horizontalHeader()->setHighlightSections(false);
     table->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     new RowHover(table);
+    new TableTextSelection(table);
 }
 
 int TableStyle::fullHeight(const QTableView *table, int minimumRows)
@@ -93,9 +97,44 @@ void RowDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, c
     const QVariant colour = index.data(Qt::ForegroundRole);
     painter->setPen(colour.canConvert<QBrush>() ? colour.value<QBrush>().color() : Theme::colors().ink);
     const QRect box = option.rect.adjusted(TableStyle::kPadding, 0, -TableStyle::kPadding / 2, -1);
-    painter->drawText(box, int(opt.displayAlignment) | Qt::TextSingleLine,
-                      opt.fontMetrics.elidedText(opt.text, opt.textElideMode, box.width()));
+    const auto draw = [&] {
+        painter->drawText(box, int(opt.displayAlignment) | Qt::TextSingleLine,
+                          opt.fontMetrics.elidedText(opt.text, opt.textElideMode, box.width()));
+    };
+    draw();
+
+    if (const TableTextSelection *selection = TableTextSelection::of(option.widget)) {
+        const Text text = textOf(option, index);
+        const auto [start, length] = selection->rangeIn(index, int(text.full.size()));
+        if (length > 0) {
+            QTextLayout layout(text.shown, text.font);
+            layout.beginLayout();
+            const QTextLine line = layout.createLine();
+            layout.endLayout();
+            const int end = start + length == text.full.size() ? int(text.shown.size()) : start + length;
+            const double left = text.box.left() + line.cursorToX(qMin(start, int(text.shown.size())));
+            const double right = text.box.left() + line.cursorToX(qMin(end, int(text.shown.size())));
+            const int height = QFontMetrics(text.font).height() + 2;
+            const QRectF mark(left, box.center().y() - height / 2, right - left, height);
+            painter->setClipRect(mark);
+            painter->fillRect(mark, Theme::colors().accent);
+            painter->setPen(Theme::colors().onAccent);
+            draw();
+        }
+    }
     painter->restore();
+}
+
+RowDelegate::Text RowDelegate::textOf(const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    QStyleOptionViewItem opt(option);
+    initStyleOption(&opt, index);
+    const QFontMetrics metrics(opt.font);
+    const QRect space = option.rect.adjusted(TableStyle::kPadding, 0, -TableStyle::kPadding / 2, -1);
+    Text text{opt.text, metrics.elidedText(opt.text, opt.textElideMode, space.width()), opt.font, {}};
+    const QSize size(qMin(metrics.horizontalAdvance(text.shown), space.width()), space.height());
+    text.box = QStyle::alignedRect(opt.direction, opt.displayAlignment, size, space);
+    return text;
 }
 
 QSize RowDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const

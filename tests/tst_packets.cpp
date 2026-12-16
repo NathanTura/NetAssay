@@ -132,6 +132,41 @@ private slots:
         QVERIFY(page.statusText().contains(QStringLiteral("first 4 matching")));
     }
 
+    void packetsAppearWhileTheCaptureRuns()
+    {
+        PacketPage page(nullptr);
+        page.resize(1000, 700);
+        page.show();
+        const PacketList list = packets();
+        page.beginLiveList(QStringLiteral("eth0"));
+        QCOMPARE(page.statePanel()->kind(), StatePanel::Kind::Loading); // not "Not tested"
+        QVERIFY(page.statePanel()->isVisible());
+        QVERIFY(!page.table()->isVisible());
+
+        page.addLivePackets(list.packets.mid(0, 4));
+        QCOMPARE(page.model()->rowCount(), 4);
+        QVERIFY(page.table()->isVisible());
+        QVERIFY(!page.statePanel()->isVisible());
+        QVERIFY(!page.filterShown()); // no finished file to filter yet
+        page.addLivePackets(list.packets.mid(4));
+        QCOMPARE(page.model()->rowCount(), int(list.packets.size()));
+
+        // The saved file replaces the live list and keeps the chosen packet.
+        page.table()->selectRow(5);
+        page.showPackets(list);
+        QCOMPARE(page.model()->rowCount(), int(list.packets.size()));
+        QCOMPARE(page.table()->currentIndex().row(), 5);
+        QVERIFY(page.filterShown());
+
+        // A capture that fails leaves no packets that were never saved.
+        page.beginLiveList(QStringLiteral("eth0"));
+        page.addLivePackets(list.packets);
+        page.showCaptureFailure(failure(QStringLiteral("disk full")));
+        QCOMPARE(page.model()->rowCount(), 0);
+        QCOMPARE(page.statePanel()->kind(), StatePanel::Kind::Empty);
+        QCOMPARE(page.problemText(), QStringLiteral("disk full"));
+    }
+
     void controlsAppearWhenTheyAreNeeded()
     {
         PacketPage page(nullptr);

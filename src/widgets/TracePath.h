@@ -2,7 +2,10 @@
 
 #include "services/DiagnosticsService.h"
 
+#include <QList>
 #include <QWidget>
+
+class QLabel;
 
 // A traceroute as the path it describes: one station per hop from top to
 // bottom, with the round-trip time as a bar. Routers that did not answer are
@@ -26,7 +29,12 @@ public:
 protected:
     void paintEvent(QPaintEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
+    double addressWidth() const;
+    void placeAddresses();
+
     TraceResult m_result;
+    QList<QLabel *> m_addresses; // one per hop, null without a reply; labels, so they can be selected
 };
