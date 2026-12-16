@@ -46,6 +46,8 @@ public:
     QString dnsText() const;
     QString provenanceText() const;
     bool hasData() const { return m_snapshot.has_value(); }
+    const std::optional<NetworkSnapshot> &snapshot() const { return m_snapshot; }
+    QString networkingMode() const { return m_networkingMode; } // empty until Ubuntu was checked
     InterfaceList *interfaceList() const { return m_list; }
     QPushButton *detailsButton() const { return m_more; }
     bool detailsShown() const;

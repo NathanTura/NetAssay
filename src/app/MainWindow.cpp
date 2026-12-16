@@ -17,6 +17,8 @@
 #include "pages/ConnectionsPage.h"
 #include "pages/SpeedTestPage.h"
 #include "pages/PacketPage.h"
+#include "assistant/AssayPanel.h"
+#include "assistant/ContextCollector.h"
 #include "pages/TopologyPage.h"
 #include "pages/UtilitiesPage.h"
 #include "pages/ReportsPage.h"
@@ -79,6 +81,17 @@ MainWindow::MainWindow(BackendContext *backend, QWidget *parent)
     versionLabel->setObjectName(QStringLiteral("versionLabel"));
     statusBar()->setSizeGripEnabled(false);
     statusBar()->addPermanentWidget(versionLabel);
+
+    m_assay = new AssayPanel([this](const QString &id) { return contextOf(id); }, ui->centralWidget);
+    m_assay->hide();
+    m_assayButton = new AssayButton(ui->centralWidget);
+    connect(m_assay, &AssayPanel::closeRequested, this, [this] { setAssayOpen(false); });
+    connect(m_assayButton, &AssayButton::clicked, this, [this] { setAssayOpen(!isAssayOpen()); });
+    connect(new QShortcut(QKeySequence(Qt::Key_F1), this), &QShortcut::activated, this, [this] { setAssayOpen(!isAssayOpen()); });
+    connect(ui->pageStack, &QStackedWidget::currentChanged, m_assay, [this] {
+        if (isAssayOpen())
+            m_assay->refreshQuestions();
+    });
 
     showPage(0);
     m_rail->navList()->setFocus(); // otherwise the first button would look chosen
@@ -150,7 +163,6 @@ void MainWindow::buildNavigationAndPages()
     connect(m_rail, &Rail::settingsRequested, this, &MainWindow::openSettings);
     connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma), this), &QShortcut::activated, this, &MainWindow::openSettings);
     connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), this), &QShortcut::activated, this, [this] { openQuickJump(); });
-    connect(m_rail, &Rail::searchRequested, this, &MainWindow::openQuickJump);
     connect(m_rail, &Rail::pageRequested, this, [this](int index) {
         ui->pageStack->setCurrentIndex(index);
     });
@@ -165,6 +177,50 @@ void MainWindow::restoreWindow()
         ui->mainSplitter->restoreState(splitter);
     if (const int page = PageRegistry::indexOf(AppSettings::lastPage()); page >= 0)
         showPage(page);
+}
+
+PageContext MainWindow::contextOf(const QString &pageId) const
+{
+    const int index = pageId.isEmpty() ? ui->pageStack->currentIndex() : PageRegistry::indexOf(pageId);
+    return ContextCollector::collect(PageRegistry::pages().at(index).id, ui->pageStack->widget(index));
+}
+
+bool MainWindow::isAssayOpen() const
+{
+    return m_assay->isOpen();
+}
+
+void MainWindow::setAssayOpen(bool open)
+{
+    m_assayButton->setChecked(open);
+    if (open == isAssayOpen())
+        return;
+    const bool hadFocus = focusWidget() == m_assay || m_assay->isAncestorOf(focusWidget());
+    if (!open && hadFocus)
+        m_assayButton->setFocus(Qt::OtherFocusReason); // before it hides: Qt would pass the focus on as if by Tab
+    placeAssay();
+    m_assay->setOpen(open, m_assayButton->geometry().center());
+    m_assayButton->raise(); // above the shadow of the card
+    if (open)
+        m_assay->setFocus(Qt::OtherFocusReason); // Esc closes, Tab goes to the questions
+}
+
+void MainWindow::placeAssay()
+{
+    constexpr int kEdge = 20, kGap = 10;
+    const QRect area = ui->centralWidget->rect();
+    constexpr int kAir = (AssayButton::kSize - AssayButton::kCircle) / 2; // shadow of the button
+    m_assayButton->move(area.width() - kEdge - AssayButton::kCircle - kAir, area.height() - kEdge - AssayButton::kCircle - kAir);
+    const int bottom = area.height() - kEdge - AssayButton::kCircle - kGap;
+    const int height = qMin(AssayPanel::kHeight, bottom - 12);
+    m_assay->place(QRect(area.width() - kEdge - AssayPanel::kWidth, bottom - height, AssayPanel::kWidth, height));
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    if (m_assay)
+        placeAssay();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
@@ -187,7 +243,7 @@ void MainWindow::openSettings()
     dialog.exec();
 }
 
-void MainWindow::openQuickJump(const QRect &from)
+void MainWindow::openQuickJump()
 {
     QList<QuickJump::Entry> entries;
     const QList<PageInfo> &pages = PageRegistry::pages();
@@ -197,6 +253,7 @@ void MainWindow::openQuickJump(const QRect &from)
                                     showPage(0);
                                     refreshDashboard();
                                 }};
+    entries << QuickJump::Entry{QStringLiteral("Ask Assay about this page"), QStringLiteral("F1"), [this] { setAssayOpen(true); }};
     entries << QuickJump::Entry{QStringLiteral("Settings"), QStringLiteral("Ctrl+,"), [this] { openSettings(); }};
     entries << QuickJump::Entry{Theme::isDark() ? QStringLiteral("Light appearance") : QStringLiteral("Dark appearance"), {}, [] {
                                     const auto wanted = Theme::isDark() ? AppSettings::Appearance::Light : AppSettings::Appearance::Dark;
@@ -222,12 +279,9 @@ void MainWindow::openQuickJump(const QRect &from)
     };
     auto *jump = new QuickJump(entries, forHost, this);
     jump->setAttribute(Qt::WA_DeleteOnClose);
-    // From the icon the field opens in its place; from the keyboard in the middle.
-    jump->move(from.isValid() ? from.topLeft() - QPoint(6, 6) : mapToGlobal(QPoint((width() - jump->width()) / 2, 90)));
+    jump->move(mapToGlobal(QPoint((width() - jump->width()) / 2, 90)));
     Motion::stage(this, jump);
     jump->show();
-    if (from.isValid())
-        Motion::growFrom(jump, from);
 }
 
 void MainWindow::showEvent(QShowEvent *event)

@@ -283,6 +283,7 @@ void DiagnosticTab::run()
     m_resultsHost->hide();
     m_provenance->hide();
 
+    m_shown.reset();
     const quint64 generation = ++m_generation;
     m_waiting = true;
     m_runningId = start([this, generation](const ScriptResult &r) {
@@ -320,6 +321,7 @@ void DiagnosticTab::onFinished(const ScriptResult &result)
         return;
     }
 
+    m_shown = result;
     QString error;
     if (result.ok() && showResult(result, &error)) {
         m_state->hide();

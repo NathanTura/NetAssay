@@ -52,6 +52,46 @@ QSplitter#mainSplitter::handle:hover {
     background: {{accent}};
 }
 
+/* ---------- Assay, the assistant ---------- */
+/* The card itself is painted by AssayPanel, because it casts a shadow. */
+QScrollArea#assayScroll,
+QWidget#assayContents {
+    background: {{surface}};
+}
+QLabel#assayText {
+    color: {{ink}};
+    font-size: 14px;
+}
+QLabel#assayDetails {
+    background: {{codeBg}};
+    color: {{codeText}};
+    border-radius: 6px;
+    font-size: 12px;
+    padding: 9px 11px;
+}
+QFrame#assayPanel QPushButton#linkButton {
+    padding: 3px 0;
+}
+QPushButton#assayQuestion {
+    background: transparent;
+    color: {{accent}};
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 6px 7px;
+    font-size: 13px;
+    font-weight: 400;
+    text-align: left;
+}
+QPushButton#assayQuestion:hover {
+    background: {{hover}};
+}
+QPushButton#assayQuestion:pressed {
+    background: {{selection}};
+}
+QPushButton#assayQuestion:focus {
+    border-color: {{accent}};
+}
+
 /* ---------- Page header ---------- */
 QWidget#pageHeader {
     background: {{sheet}};

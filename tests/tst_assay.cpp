@@ -1,0 +1,443 @@
+// Assay, the assistant: built-in explanations from recorded real results.
+// No WSL, no internet and no AI is used here.
+
+#include <QClipboard>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLabel>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QStackedWidget>
+#include <QTabWidget>
+#include <QTableView>
+#include <QtTest>
+
+#include "app/MainWindow.h"
+#include "app/PageRegistry.h"
+#include "assistant/AssayPanel.h"
+#include "assistant/ContextCollector.h"
+#include "models/PacketModel.h"
+#include "models/SocketModel.h"
+#include "pages/ConnectionsPage.h"
+#include "pages/DashboardPage.h"
+#include "pages/DiagnosticsPage.h"
+#include "pages/NetworkPage.h"
+#include "pages/PacketPage.h"
+#include "pages/ReportsPage.h"
+#include "pages/SpeedTestPage.h"
+#include "pages/TopologyPage.h"
+#include "pages/UtilitiesPage.h"
+#include "services/SessionRecord.h"
+#include "topology/TopologyView.h"
+#include "ui/Motion.h"
+#include "widgets/SubnetPanel.h"
+#include "widgets/TrafficGraph.h"
+
+namespace {
+
+QByteArray read(const QString &name)
+{
+    QFile f(QStringLiteral(NETMAN_TEST_FIXTURES "/") + name);
+    if (!f.open(QIODevice::ReadOnly))
+        qFatal("missing fixture %s", qPrintable(name));
+    return f.readAll();
+}
+
+ScriptResult good(const char *script, const char *fixture)
+{
+    ScriptResult r;
+    r.outcome = ScriptResult::Outcome::Ok;
+    r.exitCode = 0;
+    r.script = QString::fromLatin1(script);
+    r.envelope = QJsonDocument::fromJson(read(QString::fromLatin1(fixture))).object();
+    r.finishedAt = QDateTime::fromString(r.envelope.value(QStringLiteral("collected_at")).toString(), Qt::ISODate);
+    return r;
+}
+
+ScriptResult bad(const QString &message, ScriptResult::Outcome outcome = ScriptResult::Outcome::ScriptError)
+{
+    ScriptResult r;
+    r.outcome = outcome;
+    r.exitCode = 4;
+    r.script = QStringLiteral("diagnostics/ping.sh");
+    r.message = message;
+    r.finishedAt = QDateTime::currentDateTimeUtc();
+    return r;
+}
+
+std::optional<SpeedTestResult> recordedSpeed()
+{
+    for (const QByteArray &line : read(QStringLiteral("speedtest_recorded.ndjson")).split('\n')) {
+        const QJsonObject o = QJsonDocument::fromJson(line).object();
+        if (o.value(QStringLiteral("type")).toString() == QLatin1String("finished"))
+            return SpeedTestResult::fromJson(o, nullptr);
+    }
+    return std::nullopt;
+}
+
+// Every page filled with recorded real results, as after a session.
+void fill(MainWindow &w)
+{
+    const ScriptResult net = good("network/interfaces.sh", "interfaces_recorded.json");
+    const NetworkSnapshot snapshot = *NetworkSnapshot::fromEnvelope(net.envelope, nullptr);
+    w.networkPage()->setNetworkingMode(QStringLiteral("nat"));
+    w.networkPage()->applySnapshot(snapshot, net);
+    w.dashboard()->applyNetwork(snapshot);
+    const ScriptResult sockets = good("connections/sockets.sh", "sockets_recorded.json");
+    const SocketSnapshot list = *SocketSnapshot::fromEnvelope(sockets.envelope, nullptr);
+    w.connectionsPage()->applySnapshot(list, sockets);
+    w.dashboard()->applySockets(list);
+    const ScriptResult ping = good("diagnostics/ping.sh", "ping_ok_recorded.json");
+    w.dashboard()->applyPing(*PingResult::fromEnvelope(ping.envelope, nullptr));
+    w.diagnosticsPage()->pingTab()->showFinished(ping);
+    w.diagnosticsPage()->tracerouteTab()->showFinished(good("diagnostics/traceroute.sh", "traceroute_recorded.json"));
+    w.diagnosticsPage()->dnsTab()->showFinished(good("diagnostics/dns_lookup.sh", "dns_forward_recorded.json"));
+    w.dashboard()->applySpeedTest(*recordedSpeed());
+    w.speedTestPage()->showResult(*recordedSpeed());
+    QString error;
+    const auto packets = PacketList::fromEnvelope(good("packet_analysis/list.sh", "packets_recorded.json").envelope, &error);
+    if (!packets)
+        qFatal("packets: %s", qPrintable(error));
+    w.packetPage()->showPackets(*packets);
+    w.topologyPage()->loadExample(0);
+    w.utilitiesPage()->showSystemInfo(*SystemInfo::fromEnvelope(good("utilities/system_info.sh", "system_info_recorded.json").envelope, nullptr));
+    SessionRecord record;
+    record.add(net);
+    record.add(sockets);
+    record.add(ping);
+    w.findChild<ReportsPage *>()->showReport(Report::build(record, QDateTime::currentDateTimeUtc()));
+}
+
+// Addresses and values with a unit. Each one must have been on the page.
+QStringList claims(const QString &text)
+{
+    static const QRegularExpression claim(QStringLiteral("\\d+\\.\\d+\\.\\d+\\.\\d+|[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){3,}|\\d+(?:\\.\\d+)? (?:ms|Mbps)|\\d+(?:\\.\\d+)?%"));
+    QStringList list;
+    for (auto it = claim.globalMatch(text); it.hasNext();)
+        list << it.next().captured();
+    return list;
+}
+
+// Constants of the texts themselves: rules of thumb and the address of the standard test.
+const QStringList kGeneral{QStringLiteral("150 ms"), QStringLiteral("25 Mbps"), QStringLiteral("5 Mbps"), QStringLiteral("1.1.1.1")};
+
+QString json(const PageContext &c) { return QString::fromUtf8(QJsonDocument(c.toJson()).toJson()); }
+
+AssayAnswer reply(MainWindow &w, const char *id)
+{
+    return Explainer::answer({QString::fromLatin1(id), QString::fromLatin1(id)}, w.contextOf(), w.contextOf(QStringLiteral("dashboard")));
+}
+
+} // namespace
+
+class TestAssay : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void everyPageHasQuestionsAndAnswersWithoutAnyData()
+    {
+        MainWindow w;
+        for (const PageInfo &page : PageRegistry::pages()) {
+            w.showPage(PageRegistry::indexOf(page.id));
+            const PageContext c = w.contextOf();
+            QCOMPARE(c.page, page.id);
+            QVERIFY(!Explainer::questions(c).isEmpty());
+            for (const AssayQuestion &q : Explainer::questions(c)) {
+                const AssayAnswer a = Explainer::answer(q, c, w.contextOf(QStringLiteral("dashboard")));
+                QVERIFY2(a.text.size() > 20, qPrintable(page.id + QLatin1Char(' ') + q.id));
+                QVERIFY(!a.basis.isEmpty());
+                if (c.origin != PageContext::Origin::Ubuntu)
+                    continue;
+                for (const QString &claim : claims(a.text))
+                    QVERIFY2(kGeneral.contains(claim), qPrintable(page.id + QStringLiteral(" invents ") + claim));
+            }
+        }
+    }
+
+    void everyValueInAnAnswerWasOnThePage()
+    {
+        MainWindow w;
+        fill(w);
+        const bool print = qEnvironmentVariableIsSet("ASSAY_PRINT");
+        const auto check = [&](const QString &where) {
+            const PageContext c = w.contextOf(), d = w.contextOf(QStringLiteral("dashboard"));
+            const QString seen = json(c) + json(d);
+            for (const AssayQuestion &q : Explainer::questions(c)) {
+                const AssayAnswer a = Explainer::answer(q, c, d);
+                if (print)
+                    qInfo().noquote() << "\n########" << where << "\n" << AssayPanel::plainText(a);
+                for (const QString &claim : claims(a.text + a.technical))
+                    QVERIFY2(seen.contains(claim) || kGeneral.contains(claim), qPrintable(where + QStringLiteral(" invents ") + claim));
+                QVERIFY2(!a.text.contains(QRegularExpression(QStringLiteral("%\\d"))), qPrintable(where + q.id)); // unfilled placeholder
+            }
+        };
+        for (const PageInfo &page : PageRegistry::pages()) {
+            w.showPage(PageRegistry::indexOf(page.id));
+            if (page.id == QLatin1String("network")) {
+                for (int i = 0; i < w.networkPage()->interfaceList()->count(); ++i) {
+                    w.networkPage()->interfaceList()->setCurrent(i);
+                    check(page.id);
+                }
+            } else if (page.id == QLatin1String("connections")) {
+                for (int i = 0; i < w.connectionsPage()->filter()->rowCount(); ++i) {
+                    w.connectionsPage()->table()->selectRow(i);
+                    check(page.id);
+                }
+            } else if (page.id == QLatin1String("diagnostics") || page.id == QLatin1String("utilities")) {
+                auto *tabs = page.id == QLatin1String("utilities") ? w.utilitiesPage()->tabs() : w.diagnosticsPage()->tabs();
+                for (int i = 0; i < tabs->count(); ++i) {
+                    tabs->setCurrentIndex(i);
+                    check(page.id + QStringLiteral(" tab"));
+                }
+            } else if (page.id == QLatin1String("packets")) {
+                for (int i = 0; i < w.packetPage()->model()->rowCount(); ++i) {
+                    w.packetPage()->table()->selectRow(i);
+                    check(page.id);
+                }
+            } else if (page.id == QLatin1String("topology")) {
+                for (const Topo::Device &d : w.topologyPage()->network().devices()) {
+                    w.topologyPage()->view()->selectDevice(d.id);
+                    check(page.id);
+                }
+            } else {
+                check(page.id);
+            }
+        }
+    }
+
+    void oldValuesAreCalledOld()
+    {
+        MainWindow w;
+        fill(w); // recorded days ago
+        const AssayAnswer a = reply(w, "page");
+        QVERIFY(a.text.contains(QStringLiteral("may no longer be true")));
+        QVERIFY(a.text.contains(QStringLiteral("worked when it was last tested")));
+        QVERIFY(!a.text.contains(QStringLiteral("connection works"))); // only true for a fresh result
+        PingResult fresh = *PingResult::fromEnvelope(good("diagnostics/ping.sh", "ping_ok_recorded.json").envelope, nullptr);
+        fresh.collectedAt = QDateTime::currentDateTimeUtc();
+        w.dashboard()->applyPing(fresh);
+        QVERIFY(reply(w, "page").text.contains(QStringLiteral("connection works")));
+        w.showPage(PageRegistry::indexOf(QStringLiteral("speedtest")));
+        QVERIFY(reply(w, "recent").text.startsWith(QStringLiteral("No.")));
+        SpeedTestResult now = *recordedSpeed();
+        now.time = QDateTime::currentDateTimeUtc().addSecs(-120);
+        w.speedTestPage()->showResult(now);
+        QVERIFY(reply(w, "recent").text.startsWith(QStringLiteral("Yes.")));
+        QVERIFY(reply(w, "recent").text.contains(QStringLiteral("2 minutes ago")));
+    }
+
+    void statesAreNeverMixedUp()
+    {
+        MainWindow w;
+        // Not tested is no error and no bad connection.
+        QVERIFY(reply(w, "page").text.contains(QStringLiteral("not been tested yet")));
+        QVERIFY(!reply(w, "problems").text.contains(QStringLiteral("stands out")));
+        // A test that could not run says nothing about the internet.
+        w.dashboard()->applyPingFailure(bad(QStringLiteral("ping: 1.1.1.1: Temporary failure in name resolution")));
+        QVERIFY(reply(w, "page").text.contains(QStringLiteral("unknown whether the internet works")));
+        QVERIFY(reply(w, "error").text.contains(QStringLiteral("DNS server")));
+        // No answer is a result, but no proof.
+        PingResult silent = *PingResult::fromEnvelope(good("diagnostics/ping.sh", "ping_noreply_recorded.json").envelope, nullptr);
+        silent.collectedAt = QDateTime::currentDateTimeUtc();
+        w.dashboard()->applyPing(silent);
+        const QString text = reply(w, "page").text;
+        QVERIFY(text.contains(QStringLiteral("did not answer")));
+        QVERIFY(!text.contains(QStringLiteral("connection works")));
+        QVERIFY(reply(w, "problems").text.contains(QStringLiteral("Possible reasons")));
+    }
+
+    void theNextTestFollowsFromTheResult()
+    {
+        MainWindow w;
+        QVERIFY(reply(w, "next").text.contains(QStringLiteral("press Refresh")));
+        fill(w);
+        w.showPage(PageRegistry::indexOf(QStringLiteral("diagnostics")));
+        w.diagnosticsPage()->pingTab()->showFinished(good("diagnostics/ping.sh", "ping_noreply_recorded.json"));
+        QVERIFY(reply(w, "next").text.contains(QStringLiteral("Ping 1.1.1.1 next")));
+        w.diagnosticsPage()->pingTab()->showFinished(good("diagnostics/ping.sh", "ping_ok_recorded.json"));
+        QVERIFY(reply(w, "next").text.contains(QStringLiteral("Port check")) || reply(w, "next").text.contains(QStringLiteral("20 packets")));
+    }
+
+    void failuresAreExplainedOrLeftOpen()
+    {
+        QVERIFY(Explainer::explainError(QStringLiteral("ping: nope.invalid: Name or service not known")).contains(QStringLiteral("misspelled")));
+        QVERIFY(Explainer::explainError(QStringLiteral("connect: Network is unreachable")).contains(QStringLiteral("gateway")));
+        QVERIFY(Explainer::explainError(QStringLiteral("From 10.0.0.1 icmp_seq=1 Destination Host Unreachable")).contains(QStringLiteral("router")));
+        QVERIFY(Explainer::explainError(QStringLiteral("stopped by timeout after 20 s")).contains(QStringLiteral("too long")));
+        QVERIFY(Explainer::explainError(QStringLiteral("something nobody has seen before")).isEmpty());
+        MainWindow w;
+        w.showPage(PageRegistry::indexOf(QStringLiteral("diagnostics")));
+        w.diagnosticsPage()->pingTab()->showFinished(bad(QStringLiteral("something nobody has seen before")));
+        QVERIFY(reply(w, "error").text.contains(QStringLiteral("rather not guess")));
+        QVERIFY(reply(w, "error").text.contains(QStringLiteral("something nobody has seen before")));
+    }
+
+    void everyPortNamedInTheTableIsKnown()
+    {
+        for (int port : {20, 21, 22, 23, 25, 53, 67, 68, 80, 110, 123, 143, 323, 443, 445, 546, 631, 853, 3306, 3389, 4460, 5353, 5432, 6379, 8080})
+            QVERIFY2(!Explainer::portUse(port, QStringLiteral("TCP")).isEmpty(), qPrintable(QString::number(port)));
+        QVERIFY(Explainer::portUse(18080, QStringLiteral("TCP")).isEmpty());
+    }
+
+    void filtersArePutIntoWordsOnlyWhenUnderstood()
+    {
+        QVERIFY(Explainer::explainFilter(QStringLiteral("dns")).contains(QStringLiteral("of the kind DNS")));
+        QVERIFY(Explainer::explainFilter(QStringLiteral("tcp.port == 443")).contains(QStringLiteral("secure websites")));
+        QVERIFY(Explainer::explainFilter(QStringLiteral("ip.addr==1.1.1.1 && !dns")).contains(QStringLiteral("from or to the address 1.1.1.1, and also not of the kind DNS")));
+        QVERIFY(Explainer::explainFilter(QStringLiteral("dns or icmp")).contains(QStringLiteral(", or ")));
+        for (const char *hard : {"tcp.flags.syn == 1", "dns and tcp or udp", "(dns)", "frame contains \"x\"", "tcp.len > 0"})
+            QVERIFY2(Explainer::explainFilter(QString::fromLatin1(hard)).contains(QStringLiteral("more complex")), hard);
+    }
+
+    void simulationIsAlwaysCalledSimulated()
+    {
+        MainWindow w;
+        w.showPage(PageRegistry::indexOf(QStringLiteral("topology")));
+        w.topologyPage()->loadExample(0);
+        for (const AssayQuestion &q : Explainer::questions(w.contextOf())) {
+            QVERIFY(reply(w, qPrintable(q.id)).text.contains(QStringLiteral("simulated")));
+            QVERIFY(reply(w, qPrintable(q.id)).basis.contains(QStringLiteral("simulated")));
+            QVERIFY(q.id != QLatin1String("next") && q.id != QLatin1String("summary"));
+        }
+    }
+
+    void personalValuesCanBeLeftOut()
+    {
+        MainWindow w;
+        fill(w);
+        w.showPage(PageRegistry::indexOf(QStringLiteral("network")));
+        w.networkPage()->interfaceList()->setCurrent(1);
+        const PageContext c = w.contextOf();
+        const ContextFact *mac = c.selected(QStringLiteral("mac"));
+        QVERIFY(mac && mac->known());
+        QVERIFY(json(c).contains(mac->text()));
+        QVERIFY(!json(c.withoutPersonal()).contains(mac->text()));
+        w.showPage(PageRegistry::indexOf(QStringLiteral("utilities")));
+        w.utilitiesPage()->tabs()->setCurrentIndex(1);
+        const QString host = w.contextOf().text(QStringLiteral("host"));
+        QVERIFY(!host.isEmpty());
+        QVERIFY(!w.contextOf().withoutPersonal().fact(QStringLiteral("host")));
+    }
+
+    void missingValuesHaveNoNumberInTheData()
+    {
+        MainWindow w;
+        const QJsonArray facts = w.contextOf().toJson().value(QStringLiteral("facts")).toArray();
+        QVERIFY(facts.size() >= 10);
+        for (const QJsonValue &v : facts) {
+            if (v.toObject().value(QStringLiteral("status")).toString() != QLatin1String("OK"))
+                QVERIFY(!v.toObject().contains(QStringLiteral("value")));
+        }
+    }
+
+    void roundButtonOpensTheCardAboveIt()
+    {
+        MainWindow w;
+        w.resize(1280, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        AssayButton *button = w.assayButton();
+        for (const QSize &size : {QSize(1280, 800), QSize(900, 580), QSize(1920, 1000)}) {
+            w.resize(size);
+            QTRY_COMPARE(button->geometry().right() - 8, w.centralWidget()->width() - 21);
+            QTest::mouseClick(button, Qt::LeftButton);
+            QVERIFY(w.isAssayOpen() && w.assay()->isVisible() && button->isChecked());
+            QVERIFY(w.centralWidget()->rect().contains(w.assay()->card()));
+            QVERIFY(w.assay()->card().bottom() < button->geometry().top() + 8);
+            QVERIFY(w.assay()->card().height() > 400);
+            QTest::mouseClick(button, Qt::LeftButton);
+            QVERIFY(!w.isAssayOpen() && !w.assay()->isVisible() && !button->isChecked());
+        }
+        // The corner of the square around the circle is not the button.
+        QTest::mouseClick(button, Qt::LeftButton, {}, QPoint(10, 10));
+        QVERIFY(!w.isAssayOpen());
+        w.setAssayOpen(true);
+        QTest::keyClick(w.assay(), Qt::Key_Escape);
+        QVERIFY(!w.isAssayOpen());
+    }
+
+    void assayStaysOpenWhilePagesChange()
+    {
+        MainWindow w;
+        fill(w);
+        w.resize(1280, 800);
+        w.show();
+        w.setAssayOpen(true);
+        int asked = 0;
+        for (int i = 0; i < w.pageStack()->count(); ++i) {
+            w.showPage(i);
+            QVERIFY(w.isAssayOpen());
+            QVERIFY(w.assay()->isVisible());
+            w.assay()->questionButtons().first()->click();
+            QCOMPARE(w.assay()->answers().size(), ++asked); // the earlier answers are still there
+            QVERIFY(w.assay()->answers().last().basis.startsWith(PageRegistry::pages().at(i).title));
+        }
+        w.setAssayOpen(false);
+        w.setAssayOpen(true);
+        QCOMPARE(w.assay()->answers().size(), asked);
+    }
+
+    void openingCanBeTurnedAroundHalfWay()
+    {
+        Motion::overrideForTests(true);
+        {
+            MainWindow w;
+            w.resize(1280, 800);
+            w.show();
+            w.setAssayOpen(true);
+            QTest::qWait(60);
+            w.setAssayOpen(false);
+            QTest::qWait(30);
+            w.setAssayOpen(true);
+            QTRY_VERIFY(w.centralWidget()->rect().contains(w.assay()->geometry().center()));
+            QVERIFY(w.assay()->isVisible());
+            w.setAssayOpen(false);
+            QTest::qWait(300);
+            QVERIFY(!w.assay()->isVisible());
+        }
+        Motion::overrideForTests({});
+    }
+
+    void panelAsksCopiesAndClears()
+    {
+        MainWindow w;
+        fill(w);
+        w.resize(1400, 800);
+        w.show();
+        w.setAssayOpen(true);
+        AssayPanel *panel = w.assay();
+        QCOMPARE(panel->questionButtons().size(), Explainer::questions(w.contextOf()).size());
+        for (QPushButton *b : panel->questionButtons())
+            b->click();
+        QCOMPARE(panel->answers().size(), panel->questionButtons().size());
+
+        // The questions follow the page and the selection.
+        w.showPage(PageRegistry::indexOf(QStringLiteral("network")));
+        QCOMPARE(panel->questionButtons().last()->accessibleName(), QStringLiteral("Summarize my network status"));
+        w.networkPage()->interfaceList()->setCurrent(1);
+        QTRY_VERIFY(panel->questionButtons().first()->accessibleName().startsWith(QStringLiteral("Explain ")));
+        panel->questionButtons().first()->click();
+
+        QPushButton *copy = nullptr, *details = nullptr;
+        for (QPushButton *b : panel->findChildren<QPushButton *>()) {
+            if (b->text() == QLatin1String("Copy"))
+                copy = b;
+            if (b->text() == QLatin1String("Technical details"))
+                details = b;
+        }
+        QVERIFY(copy && details);
+        copy->click();
+        QCOMPARE(QGuiApplication::clipboard()->text(), AssayPanel::plainText(panel->answers().last()));
+        details->click();
+        QCOMPARE(details->text(), QStringLiteral("Hide details"));
+
+        panel->clearButton()->click();
+        QVERIFY(panel->answers().isEmpty());
+        QVERIFY(panel->clearButton()->isHidden());
+    }
+};
+
+QTEST_MAIN(TestAssay)
+#include "tst_assay.moc"

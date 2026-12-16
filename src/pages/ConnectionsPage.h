@@ -35,6 +35,7 @@ public:
     StatePanel *statePanel() const { return m_state; }
     StatusStamp *stamp() const { return m_stamp; }
     QString permissionNote() const;
+    const std::optional<SocketSnapshot> &snapshot() const { return m_snapshot; }
     QString statusText() const;
 
 protected:
@@ -46,6 +47,7 @@ private:
 
     ConnectionsService *m_service;
     bool m_hasData = false;
+    std::optional<SocketSnapshot> m_snapshot;
     PageHeader *m_header = nullptr;
     QLabel *m_tcp = nullptr;
     QLabel *m_udp = nullptr;

@@ -36,6 +36,7 @@ public:
     LatencyChart *chart() const { return m_chart; }
     StatePanel *statePanel() const { return m_state; }
     QString validationText() const;
+    MonitorService *service() const { return m_service; }
     QString statusText() const;
 
     void addHostFromInput();

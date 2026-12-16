@@ -35,6 +35,10 @@ public:
     QString commandPreview() const;
     QString provenanceText() const;
     bool isRunning() const { return m_runningId != 0 || m_waiting; }
+    // What the tab shows now: a result or a failure. Empty before the first run,
+    // while running and after Stop.
+    const std::optional<ScriptResult> &shown() const { return m_shown; }
+    void showFinished(const ScriptResult &result) { onFinished(result); } // for tests
 
     // Starts the tool with the current inputs (same as pressing Run).
     void run();
@@ -72,6 +76,7 @@ private:
     QWidget *m_resultsHost = nullptr;
     QWidget *m_results = nullptr;
     QLabel *m_provenance = nullptr;
+    std::optional<ScriptResult> m_shown;
     quint64 m_runningId = 0;
     bool m_waiting = false;
     quint64 m_generation = 0;

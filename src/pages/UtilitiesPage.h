@@ -44,6 +44,7 @@ public:
     QString systemValue(const QString &key) const; // the text shown next to a caption
     QString systemStatus() const;
     QString compareStatus() const;
+    const std::optional<SystemInfo> &systemInfo() const { return m_info; }
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -72,6 +73,7 @@ private:
     QDate m_today;
 
     QGridLayout *m_systemGrid = nullptr;
+    std::optional<SystemInfo> m_info;
     QLabel *m_systemStatus = nullptr;
     QPushButton *m_refresh = nullptr;
     bool m_systemAsked = false;

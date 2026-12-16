@@ -439,6 +439,7 @@ void PacketPage::showNothingYet()
 void PacketPage::beginLiveList(const QString &interfaceName)
 {
     m_live = true;
+    m_applied.clear();
     m_model->setPackets({});
     m_timeline->setPackets({});
     m_tree->clear();
@@ -556,6 +557,7 @@ void PacketPage::showPackets(const PacketList &list)
     m_tree->clear();
     m_hex->clear();
     m_model->setPackets(list.packets);
+    m_applied = list.displayFilter;
 
     const QString file = m_service ? m_service->currentFile() : QString();
     m_fileLabel->setText(file.isEmpty() ? QString() : QFileInfo(file).fileName());

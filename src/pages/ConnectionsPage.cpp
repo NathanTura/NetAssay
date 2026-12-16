@@ -180,6 +180,7 @@ void ConnectionsPage::applySnapshot(const SocketSnapshot &s, const ScriptResult 
 {
     const bool first = !m_hasData;
     m_hasData = true;
+    m_snapshot = s;
     m_refresh->setEnabled(m_service != nullptr);
     Motion::setBusy(m_refresh, false);
     m_state->hide();

@@ -283,6 +283,7 @@ void SpeedTestPage::setRunning(bool running)
         m_progressLabel->setText(QStringLiteral("From Ubuntu in WSL to speed.cloudflare.com, over one connection"));
         return;
     }
+    m_shown.reset();
     m_state->hide();
     m_result->show();
     m_run->setMode(SpeedDial::Mode::Working, QStringLiteral("Latency"));
@@ -296,6 +297,7 @@ void SpeedTestPage::setRunning(bool running)
 
 void SpeedTestPage::showNothing()
 {
+    m_shown.reset();
     for (QLabel *value : {m_down, m_up, m_latency})
         setValue(value, QStringLiteral("Not tested"), Look::Nothing);
     for (QLabel *detail : {m_downDetail, m_upDetail, m_latencyDetail, m_provenance})
@@ -333,6 +335,7 @@ void SpeedTestPage::showProgress(const SpeedProgress &p)
 
 void SpeedTestPage::showResult(const SpeedTestResult &r)
 {
+    m_shown = r;
     setRunning(false);
     m_state->hide();
     m_result->show();

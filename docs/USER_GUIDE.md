@@ -21,9 +21,20 @@ NetAssay measures a network with Unix tools that run in Ubuntu on WSL 2. To inst
 | Keys | Action |
 |---|---|
 | Ctrl+1 to Ctrl+9, Ctrl+0 | Open a page |
-| Ctrl+K, or the magnifying glass | Quick jump: type part of a page name, or a host to ping, trace or look up |
+| Ctrl+K | Quick jump: type part of a page name, or a host to ping, trace or look up |
 | Ctrl+, | Settings |
+| F1 | Open or close Assay; Esc closes her too |
 | Ctrl+Z, Ctrl+Y | Undo and redo in Topology |
+
+## Assay, the assistant
+
+Click the round button at the bottom right, or press F1. Assay offers the questions that fit the open page, such as "What is my gateway?", "Is this result recent?" or "Find configuration mistakes". Select a row, a packet or a device first and she offers to explain it.
+
+- She stays open while you change pages, and the earlier answers stay until you press **Clear** or close the app.
+- **Technical details** under an answer shows the values with their status, time and command. **Copy** takes all of it.
+- Every answer names the page and the time of its values. She says when something is old, simulated or was never tested.
+- She starts no test and changes nothing.
+- The explanations are built in. There is no AI behind them yet, so you can choose questions but not type your own.
 
 ## Pages
 

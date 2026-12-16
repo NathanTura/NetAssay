@@ -40,6 +40,7 @@ Each state has its own shape, so it can be read without colour: tick (OK), movin
 - **Tables:** quiet header, hairlines, one continuous highlight per row (`TableStyle`).
 - **Overview:** fills the window. The connection is the centre of it: internet, gateway and this PC, large, across the full width. Below it the network activity on the page itself, and one side surface (340 to 450 px) for short lines of text. Hairlines separate the parts; there are no cards. Below 880 px the side surface moves underneath (`Overview`).
 - **Inspector:** beside the table in a wide window, below it in a narrow one, and closable (`MethodPanel`).
+- **Assay:** a round 52 px button at the bottom right, the only thing that floats over the pages, and a card of 380 x 620 px above it. The card is a surface of its own, so it has a border and a shadow. It stays while pages change (`AssayPanel`).
 - **Speed dial:** a round button that becomes the dial while a test runs (`SpeedDial`).
 
 ## Motion
@@ -54,7 +55,8 @@ One place decides how things move: `src/ui/Motion`. Movement explains a change t
 | Tick with one pulse | Copy, saved files | it succeeded; never shown before that |
 | Hold to fill | Clear history (`HoldButton`) | it cannot be undone; a click asks instead |
 | Grey rows, then uncovered | First load of Network, Connections, Diagnostics | a list will appear here |
-| Grows from its origin | Menus, lists, search | what opened it |
+| Grows from its origin | Menus, lists, Assay | what opened it |
+| Symbol turns into a cross | Assay button | the same button closes her |
 | Dimmed window | Settings, search | where to look |
 | Dot on the line | Dashboard | a ping is on its way right now |
 | Green line is drawn | Dashboard | an answer came through |

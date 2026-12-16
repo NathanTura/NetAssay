@@ -175,12 +175,6 @@ Rail::Rail(QWidget *parent)
     auto *name = new QLabel(AppInfo::displayName(), this);
     name->setObjectName(QStringLiteral("brandName"));
     name->setToolTip(AppInfo::descriptiveName());
-    auto *search = new QPushButton(this);
-    search->setObjectName(QStringLiteral("iconButton"));
-    search->setIcon(Theme::icon(QStringLiteral("search"), &Theme::Palette::railMuted));
-    search->setAccessibleName(QStringLiteral("Search"));
-    search->setToolTip(QStringLiteral("Find a page or test a host (Ctrl+K)"));
-    connect(search, &QPushButton::clicked, this, [this, search] { emit searchRequested(QRect(search->mapToGlobal(QPoint(0, 0)), search->size())); });
     auto *settings = new QPushButton(this);
     settings->setObjectName(QStringLiteral("iconButton"));
     settings->setIcon(Theme::icon(QStringLiteral("settings"), &Theme::Palette::railMuted));
@@ -189,8 +183,6 @@ Rail::Rail(QWidget *parent)
     connect(settings, &QPushButton::clicked, this, &Rail::settingsRequested);
     brand->addWidget(mark);
     brand->addWidget(name, 1);
-    brand->addWidget(search);
-    brand->addSpacing(-7);
     brand->addWidget(settings);
     connect(Theme::notifier(), &Theme::Notifier::changed, this, [this, mark] {
         mark->setPixmap(Theme::brandMark(24, devicePixelRatioF()));

@@ -18,6 +18,9 @@ class TopologyPage;
 class UtilitiesPage;
 class NetworkPage;
 class Rail;
+class AssayButton;
+class AssayPanel;
+struct PageContext;
 class QStackedWidget;
 class QTimer;
 class QSystemTrayIcon;
@@ -62,7 +65,14 @@ public:
     // Size, sidebar width and page of the last time (not used by tests and developer options).
     void restoreWindow();
     void openSettings();
-    void openQuickJump(const QRect &from = {}); // `from`: the icon that was clicked
+    // Assay, the assistant: a round button at the bottom right and a card above it.
+    // She stays open, with her answers, while pages change.
+    void setAssayOpen(bool open);
+    bool isAssayOpen() const;
+    AssayPanel *assay() const { return m_assay; }
+    AssayButton *assayButton() const { return m_assayButton; }
+    PageContext contextOf(const QString &pageId = {}) const; // empty: the open page
+    void openQuickJump(); // Ctrl+K
 
     // Runs backend/system/env_check.sh (no-op without a backend).
     void checkEnvironment();
@@ -73,6 +83,8 @@ private:
     void buildNavigationAndPages();
     void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    void placeAssay();
     void installShortcuts();
     void connectBackend();
     void onEnvironmentChecked(const EnvironmentInfo &info, const ScriptResult &result);
@@ -91,6 +103,8 @@ private:
     UtilitiesPage *m_utilities = nullptr;
     void runDashboardPing();
     BackendContext *m_backend = nullptr;
+    AssayPanel *m_assay = nullptr;
+    AssayButton *m_assayButton = nullptr;
     bool m_firstValuesRequested = false;
     bool m_remember = false;
     QTimer *m_live = nullptr;

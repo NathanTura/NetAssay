@@ -51,6 +51,8 @@ public:
     QPlainTextEdit *hexView() const { return m_hex; }
     StatePanel *statePanel() const { return m_state; }
     QString statusText() const;
+    QString appliedFilter() const { return m_applied; } // the one the list was made with
+    bool isLive() const { return m_live; }
     QString problemText() const;
 
 protected:
@@ -71,6 +73,7 @@ private:
     bool m_asked = false;
     bool m_canCapture = false;
     bool m_live = false; // the list is being filled by a running capture
+    QString m_applied;
     QString m_captureNote; // how the file on screen was captured
     QComboBox *m_interface = nullptr;
     QSpinBox *m_seconds = nullptr;

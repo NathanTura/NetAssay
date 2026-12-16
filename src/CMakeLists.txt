@@ -130,6 +130,15 @@ qt_add_library(netman_core STATIC
     pages/ReportsPage.h
     pages/ReportsPage.cpp
 
+    assistant/PageContext.h
+    assistant/PageContext.cpp
+    assistant/ContextCollector.h
+    assistant/ContextCollector.cpp
+    assistant/Explainer.h
+    assistant/Explainer.cpp
+    assistant/AssayPanel.h
+    assistant/AssayPanel.cpp
+
     app/PageRegistry.h
     app/PageRegistry.cpp
     app/SettingsDialog.h
@@ -149,6 +158,7 @@ qt_add_resources(netman_core "assay_resources"
         "${PROJECT_SOURCE_DIR}/resources/theme/assay.qss"
         "${PROJECT_SOURCE_DIR}/resources/brand/assay-mark.svg"
         "${PROJECT_SOURCE_DIR}/resources/brand/assay-icon.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/assay.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/close.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/computer-large.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/gateway-large.svg"
@@ -164,7 +174,6 @@ qt_add_resources(netman_core "assay_resources"
         "${PROJECT_SOURCE_DIR}/resources/icons/dark-clear.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/monitor.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/settings.svg"
-        "${PROJECT_SOURCE_DIR}/resources/icons/search.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/network.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/network-large.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/packets.svg"

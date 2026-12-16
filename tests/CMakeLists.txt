@@ -65,6 +65,9 @@ netman_add_test(tst_utilities)    # unit + widgets, recorded real output, no WSL
 # Reports (Phase 13)
 netman_add_test(tst_reports)      # recorded real results, no WSL needed
 
+# Assay, the assistant
+netman_add_test(tst_assay)        # explanations from recorded real results, no WSL and no AI
+
 # Settings, appearance, quick jump
 netman_add_test(tst_settings)
 

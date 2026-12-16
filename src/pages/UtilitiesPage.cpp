@@ -295,6 +295,7 @@ void UtilitiesPage::refreshSystem()
 
 void UtilitiesPage::showSystemInfo(const SystemInfo &s)
 {
+    m_info = s;
     while (QLayoutItem *item = m_systemGrid->takeAt(0)) {
         delete item->widget();
         delete item;

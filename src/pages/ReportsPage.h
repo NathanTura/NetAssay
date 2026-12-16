@@ -27,6 +27,7 @@ public:
     QString saveTo(const QString &file, Format format) const;
 
     QString previewText() const;
+    const Report &report() const { return m_report; }
     QString statusText() const;
 
 protected:

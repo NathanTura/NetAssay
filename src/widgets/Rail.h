@@ -98,7 +98,6 @@ signals:
     void pageRequested(int pageIndex);
     void checkRequested();
     void settingsRequested();
-    void searchRequested(const QRect &from); // global place of the icon
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

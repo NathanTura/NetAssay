@@ -39,6 +39,8 @@ public:
     QString latencyText() const;
     QString dataNote() const;
     QString progressText() const;
+    const std::optional<SpeedTestResult> &shown() const { return m_shown; } // the result on screen
+    bool isRunning() const { return m_service && m_service->isRunning(); }
 
 private:
     void setRunning(bool running);
@@ -47,6 +49,7 @@ private:
     void rebuildHistory();
 
     SpeedTestService *m_service;
+    std::optional<SpeedTestResult> m_shown;
     SpeedDial *m_run = nullptr;
     QList<std::pair<qint64, qint64>> m_samples; // bytes and time, for the live speed
     QSpinBox *m_limit = nullptr;

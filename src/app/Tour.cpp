@@ -5,6 +5,7 @@
 #include "app/MainWindow.h"
 #include "app/PageRegistry.h"
 #include "core/WslRunner.h"
+#include "assistant/AssayPanel.h"
 #include "pages/DashboardPage.h"
 #include "pages/DiagnosticsPage.h"
 #include "pages/NetworkPage.h"
@@ -51,6 +52,21 @@ void runTour(MainWindow &window, BackendContext &backend, const QString &folder,
         pause(settleMs);
         window.grab().save(dir.filePath(name + QStringLiteral(".png")));
     };
+    // Assay beside the page that is open, answering the question on button `index`.
+    const auto ask = [&](const QString &name, int index, bool details = false) {
+        window.setAssayOpen(true);
+        pause(300);
+        const QList<QPushButton *> questions = window.assay()->questionButtons();
+        if (index < questions.size())
+            questions.at(index)->click();
+        for (QPushButton *b : window.assay()->findChildren<QPushButton *>()) {
+            if (details && b->text() == QLatin1String("Technical details"))
+                b->click();
+        }
+        shoot(name, 500);
+        window.assay()->clear();
+        window.setAssayOpen(false);
+    };
     const auto show = [&window](const char *id) { window.showPage(PageRegistry::indexOf(QString::fromLatin1(id))); };
 
     window.dashboard()->hideExternalAddress(); // these pictures are published
@@ -73,6 +89,7 @@ void runTour(MainWindow &window, BackendContext &backend, const QString &folder,
     run(diagnostics->tracerouteTab(), 1, QStringLiteral("1.1.1.1"), QStringLiteral("diagnostics-traceroute"));
     run(diagnostics->dnsTab(), 2, QStringLiteral("example.com"), QStringLiteral("diagnostics-dns"));
     run(diagnostics->dnsTab(), 2, QStringLiteral("no-such-name.invalid"), QStringLiteral("diagnostics-dns-missing"));
+    ask(QStringLiteral("assay-dns-missing"), 0);
 
     tools->setCurrentIndex(3);
     run(diagnostics->portTab(), 3, QStringLiteral("example.com"), QStringLiteral("diagnostics-port"));
@@ -83,9 +100,11 @@ void runTour(MainWindow &window, BackendContext &backend, const QString &folder,
     shoot(QStringLiteral("network-details"));
     show("connections");
     shoot(QStringLiteral("connections"), 2500);
+    ask(QStringLiteral("assay-connections"), 0);
     show("monitor");
     until([&] { return backend.monitor()->stats(QStringLiteral("1.1.1.1")) && backend.monitor()->stats(QStringLiteral("1.1.1.1"))->checks > 15; }, 60000);
     shoot(QStringLiteral("monitor"));
+    ask(QStringLiteral("assay-monitor"), 0);
     show("speedtest");
     shoot(QStringLiteral("speedtest"));
 
@@ -93,6 +112,7 @@ void runTour(MainWindow &window, BackendContext &backend, const QString &folder,
         show("packets");
         backend.packets()->openFile(captureFile);
         shoot(QStringLiteral("packets"), 4000);
+        ask(QStringLiteral("assay-packet"), 0);
     }
     show("topology");
     TopologyPage *topology = window.topologyPage();
@@ -101,6 +121,7 @@ void runTour(MainWindow &window, BackendContext &backend, const QString &folder,
     topology->toBox()->setCurrentIndex(topology->toBox()->findText(QStringLiteral("PC2"), Qt::MatchStartsWith));
     topology->sendPing();
     shoot(QStringLiteral("topology"), 5200);
+    ask(QStringLiteral("assay-topology"), 1);
 
     show("utilities");
     UtilitiesPage *utilities = window.utilitiesPage();
@@ -126,10 +147,13 @@ void runTour(MainWindow &window, BackendContext &backend, const QString &folder,
     window.dashboard()->overview()->websiteCheck()->input()->setText(QStringLiteral("example.com"));
     window.dashboard()->overview()->websiteCheck()->button()->click();
     shoot(QStringLiteral("dashboard"), 7000);
+    ask(QStringLiteral("assay-dashboard"), 0);
+    ask(QStringLiteral("assay-details"), 1, true);
     window.dashboard()->showRecord();
     shoot(QStringLiteral("dashboard-measurements"), 600);
     show("reports");
     shoot(QStringLiteral("reports"), 800);
+    ask(QStringLiteral("assay-report"), 1);
     if (auto *reports = window.findChild<ReportsPage *>()) {
         reports->saveTo(dir.filePath(QStringLiteral("report.html")), ReportsPage::Format::Html);
         reports->saveTo(dir.filePath(QStringLiteral("report.pdf")), ReportsPage::Format::Pdf);

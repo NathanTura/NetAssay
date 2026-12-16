@@ -19,6 +19,10 @@ A network utility manager for Windows 11, written in C++ with Qt 6. The measurin
 | Reports | Saves the session's measurements as TXT, JSON, HTML or PDF | none |
 | Utilities | Calendar, clock, system information, file comparison, subnet calculator | `lscpu`, `free`, `df`, `diff`, `cmp` |
 
+**Assay**, the assistant, is the round button at the bottom right of every page. She explains in everyday words what the page shows, what the selected row means, what a message means and what to test next. Her answers are built in and use only the values on the page: no AI, and nothing leaves the PC.
+
+![Assay explains the Dashboard](docs/images/assay.png)
+
 Nothing is estimated. A value that was not measured says "Not tested" or "Unavailable", and a failed command shows its real error.
 
 The app has a light and a dark appearance and can follow the Windows setting. Press Ctrl+K to jump to a page or test a host.
@@ -92,6 +96,7 @@ src/services/   one service per feature: starts scripts, parses results
 src/models/     table models
 src/pages/      the pages
 src/topology/   the network simulator
+src/assistant/  Assay: what a page shows as data, and the explanations
 src/widgets/    shared interface parts
 backend/        the Bash scripts and their tests
 tests/          Qt tests
