@@ -313,6 +313,26 @@ private slots:
     }
 
     // The script itself failed: the older value stays on the page, but it is no new answer.
+    void withoutAPingAnswerButAWorkingWebNoTimeIsShown()
+    {
+        Overview overview;
+        overview.resize(1000, 700);
+        overview.show();
+        overview.setPinging(true);
+        QTest::qWait(100);
+        OverviewData d;
+        d.reach.state = MeasurementState::Ok;
+        d.reach.value = QStringLiteral("No (0/4 replies)");
+        d.target = QStringLiteral("1.1.1.1");
+        d.webOnly = true;
+        overview.setPinging(false);
+        overview.setData(d);
+        QStringList movements;
+        QTRY_VERIFY((movements << overview.words(QStringLiteral("movement"))).last() == QLatin1String("still"));
+        QVERIFY(!movements.contains(QStringLiteral("back"))); // no ping came back
+        QTRY_COMPARE(overview.words(QStringLiteral("caption")), QStringLiteral("Web works"));
+    }
+
     void anOlderValueIsNotShownAsANewAnswer()
     {
         PingWatch w;
