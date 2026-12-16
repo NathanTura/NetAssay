@@ -15,8 +15,9 @@ const QString kSimulated = QStringLiteral("All of this is simulated. It says not
 struct Try
 {
     int from = 0, to = 0;
-    bool ok = false;
+    bool ok = false;    // answered by the device that was meant
     QString summary;
+    bool other = false; // answered, but by another one with the same address
 };
 
 // End devices that could talk to each other.
@@ -55,6 +56,11 @@ PingResult pingFresh(const Network &net, int from, const QString &target)
     return s.ping(net, from, target);
 }
 
+bool answeredBy(const PingResult &r, const QString &name)
+{
+    return r.summary.startsWith(name + QLatin1Char(' '));
+}
+
 // Everyone pings everyone. The targets are those of `before`: an address that
 // moved to another device is then noticed. Devices that are gone do not send.
 QList<Try> everyone(const Network &net, const Network &before)
@@ -65,11 +71,12 @@ QList<Try> everyone(const Network &net, const Network &before)
         for (int b : ids) {
             if (a == b)
                 continue;
-            Try t{a, b, false, {}};
+            Try t{a, b, false, {}, false};
             if (net.device(a)) {
                 const PingResult r = pingFresh(net, a, addressOf(before, b));
                 // Answered, and by the device that was meant.
-                t.ok = r.ok && r.summary.startsWith(nameOf(before, b) + QLatin1Char(' '));
+                t.ok = r.ok && answeredBy(r, nameOf(before, b));
+                t.other = r.ok && !t.ok;
                 t.summary = r.summary;
             }
             all << t;
@@ -141,7 +148,7 @@ std::optional<SimulationResult> nothingWorks(const QList<Try> &before)
         return std::nullopt;
     SimulationResult r;
     r.text = join({QStringLiteral("In this drawing no end device reaches another one yet, so a fault would change nothing."),
-                   QStringLiteral("“Find configuration mistakes” shows what is missing."), kSimulated});
+                   QStringLiteral("“Find configuration mistakes” may show the reason."), kSimulated});
     return r;
 }
 
@@ -171,7 +178,7 @@ std::optional<SimulationResult> across(const Network &net)
             if (a == b)
                 continue;
             const PingResult r = pingFresh(net, a, addressOf(net, b));
-            const int length = r.ok ? cablesIn(r) : -1;
+            const int length = r.ok && answeredBy(r, nameOf(net, b)) ? cablesIn(r) : -1;
             if (length > longest || !from) {
                 best = r;
                 from = a;
@@ -187,9 +194,9 @@ std::optional<SimulationResult> across(const Network &net)
     for (const Step &s : std::as_const(best.steps))
         steps << QStringLiteral("%1. %2").arg(steps.size() + 1).arg(s.text);
     out.technical = steps.join(QLatin1Char('\n'));
-    if (!best.ok) {
-        out.text = join({QStringLiteral("I tried every pair of end devices, and none gets an answer. For example, %1 pings %2: %3").arg(nameOf(net, from), nameOf(net, to), best.summary),
-                         QStringLiteral("“Find configuration mistakes” shows what is missing."), onlySome(net), kSimulated});
+    if (longest < 0) {
+        out.text = join({QStringLiteral("I tried every pair of end devices, and none gets an answer from the device that was meant. For example, %1 pings %2: %3").arg(nameOf(net, from), nameOf(net, to), best.summary),
+                         QStringLiteral("“Find configuration mistakes” may show the reason."), onlySome(net), kSimulated});
         return out;
     }
     // The same ping twice with one simulator: the second time the devices know each other.
@@ -222,12 +229,12 @@ std::optional<SimulationResult> reach(const Network &net)
     }
     QStringList lines;
     for (const Try &t : bad.mid(0, 6))
-        lines << QStringLiteral("• %1 to %2").arg(nameOf(net, t.from), nameOf(net, t.to));
+        lines << QStringLiteral("• %1 to %2%3").arg(nameOf(net, t.from), nameOf(net, t.to), t.other ? QStringLiteral(" (another device with the same address answered)") : QString());
     if (bad.size() > 6)
         lines << QStringLiteral("• and %1 more").arg(bad.size() - 6);
     out.from = bad.first().from;
     out.target = addressOf(net, bad.first().to);
-    out.text = join({done, QStringLiteral("%1 were answered, %2 were not:\n%3").arg(working(all)).arg(bad.size()).arg(lines.join(QLatin1Char('\n'))),
+    out.text = join({done, QStringLiteral("%1 reached the right device, %2 did not:\n%3").arg(working(all)).arg(bad.size()).arg(lines.join(QLatin1Char('\n'))),
                      QStringLiteral("The first one, in the words of the simulator: %1").arg(bad.first().summary), onlySome(net), kSimulated});
     return out;
 }
@@ -276,7 +283,7 @@ std::optional<SimulationResult> breakCable(const Network &net)
     out.text = join({QStringLiteral("I unplugged each of the %1 cables once, one at a time. The most important one is %2.").arg(tried).arg(worst->name),
                      QStringLiteral("Without it, %1 can no longer talk:\n%2").arg(pairsWord(worst->gone.size()), pairs(net, worst->gone)),
                      QStringLiteral("For example: %1").arg(worst->gone.first().summary),
-                     harmless ? QStringLiteral("%1 of the cables can fail without anyone noticing.").arg(harmless)
+                     harmless ? QStringLiteral("%1 of the cables can fail without breaking any connection that was tested.").arg(harmless)
                               : QStringLiteral("No cable here can fail unnoticed, because there is only one way to each device."),
                      onlySome(net), kSimulated});
     return out;
@@ -305,16 +312,22 @@ std::optional<SimulationResult> routerOff(const Network &net)
     SimulationResult out;
     out.technical = technical(net, worst->gone);
     if (worst->gone.isEmpty()) {
-        out.text = join({QStringLiteral("Without the router %1 everyone still reaches everyone, so no traffic depends on it.").arg(worst->name), onlySome(net), kSimulated});
+        out.text = join({QStringLiteral("Every pair that worked before still works without the router %1, so none of them depends on it.").arg(worst->name), onlySome(net), kSimulated});
         return out;
     }
-    const int still = working(everyone(worst->net, net));
+    const QList<Try> after = everyone(worst->net, net);
+    const int still = working(after);
+    const bool onlyNear = std::all_of(after.begin(), after.end(), [&net](const Try &t) {
+        const Interface &i = net.device(t.from)->ports.first();
+        return !t.ok || sameNetwork(*i.ip, *net.device(t.to)->ports.first().ip, i.prefix);
+    });
     out.changed = worst->net;
     out.from = worst->gone.first().from;
     out.target = addressOf(net, worst->gone.first().to);
     out.text = join({QStringLiteral("I switched off the router %1.").arg(worst->name),
                      QStringLiteral("%1 can no longer talk:\n%2").arg(pairsWord(worst->gone.size()), pairs(net, worst->gone)),
-                     still ? QStringLiteral("Devices in the same network still reach each other. They need only a switch or a cable between them, no router.")
+                     still && !onlyNear ? QStringLiteral("The other pairs still work, because their way does not lead through %1.").arg(worst->name)
+                     : still ? QStringLiteral("Devices in the same network still reach each other. They need only a switch or a cable between them, no router.")
                            : QStringLiteral("Nobody reaches anybody any more, because every way led through this router."),
                      QStringLiteral("For example: %1").arg(worst->gone.first().summary), onlySome(net), kSimulated});
     return out;
@@ -411,7 +424,7 @@ std::optional<SimulationResult> sameAddress(const Network &net)
             out.technical = technical(net, gone);
             out.text = join({QStringLiteral("I gave %1 the address of %2: both now have %3.").arg(nameOf(net, b), nameOf(net, a), ipText(*i.ip)),
                              found.isEmpty() ? QString() : QStringLiteral("The check of the settings says: %1").arg(found),
-                             gone.isEmpty() ? QStringLiteral("Here every ping still happened to reach the right device.")
+                             gone.isEmpty() ? QStringLiteral("Here no ping that worked before was affected.")
                                             : QStringLiteral("%1 can no longer talk reliably:\n%2").arg(pairsWord(gone.size()), pairs(net, gone)),
                              QStringLiteral("An address works like a house number. If two houses have the same one, it is chance who gets the letter. In a real network such a fault comes and goes, which makes it hard to find."),
                              onlySome(net), kSimulated});

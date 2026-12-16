@@ -416,6 +416,51 @@ private slots:
             QVERIFY2(t.elapsed() < 2500, qPrintable(one.id));
         }
     }
+
+    void onlyTheRoutersOnTheWayAreNamed()
+    {
+        const Network n = examples().at(0).network;
+        Simulator s;
+        const int pc1 = n.deviceByName(QStringLiteral("PC1"))->id, r1 = n.deviceByName(QStringLiteral("R1"))->id;
+        // The question to the DNS server crosses R1, the ping itself does not.
+        QVERIFY(s.ping(n, pc1, QStringLiteral("Laptop1")).summary.contains(QStringLiteral("without a router in between")));
+        QVERIFY(s.ping(n, r1, QStringLiteral("192.168.1.10")).summary.contains(QStringLiteral("without a router in between")));
+        QVERIFY(s.ping(n, pc1, QStringLiteral("PC2")).summary.contains(QStringLiteral("through R1")));
+        QVERIFY(s.ping(n, pc1, QStringLiteral("SW1")).summary.contains(QStringLiteral("SW1 exists, but has no usable IP address")));
+    }
+
+    void missingRoutesAndDeadCablesAreFound()
+    {
+        Network n = examples().at(1).network; // PC1 - R1 - R2 - PC2
+        QVERIFY(Simulator::check(n).isEmpty());
+        const int r1 = n.deviceByName(QStringLiteral("R1"))->id;
+        const QList<Route> routes = n.device(r1)->routes;
+        const auto found = [&n](const QString &part) {
+            const QList<Problem> all = Simulator::check(n);
+            return std::any_of(all.begin(), all.end(), [&](const Problem &p) { return p.text.contains(part); });
+        };
+        n.device(r1)->routes.clear();
+        QVERIFY(found(QStringLiteral("R1 has no route to 10.0.2.0/24")));
+        n.device(r1)->routes = routes;
+        n.device(r1)->routes.first().nextHop = *parseIp(QStringLiteral("10.0.12.3"));
+        n.device(r1)->routes.first().nextHop = *parseIp(QStringLiteral("10.0.1.77"));
+        QVERIFY(found(QStringLiteral("nobody has the next hop 10.0.1.77")));
+        n.device(r1)->routes = routes;
+        n.setLinkUp(n.linkAt(r1, 1)->id, false);
+        QVERIFY(found(QStringLiteral("its cable is switched off")));
+    }
+
+    void anAnswerOfTheWrongDeviceIsNotCounted()
+    {
+        Network n = examples().at(0).network;
+        n.device(n.deviceByName(QStringLiteral("Laptop1"))->id)->ports.first().ip = parseIp(QStringLiteral("192.168.1.10"));
+        const auto r = simulate(QStringLiteral("reach"), n);
+        QVERIFY(r->text.contains(QStringLiteral("another device with the same address answered")));
+        for (const Problem &p : Simulator::check(n)) {
+            if (p.text.contains(QStringLiteral("both use")))
+                QVERIFY(p.device && p.other && p.device != p.other); // both are told
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(TestTopology)

@@ -28,6 +28,9 @@ qt_standard_project_setup()
 # Strict warnings for our own code: a warning is often a bug in disguise.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra -Wpedantic)
+    # Optimised for debugging. Without any optimisation every file keeps its own
+    # copies of thousands of small Qt functions, and linking them took half a minute.
+    add_compile_options($<$<CONFIG:Debug>:-Og>)
 endif()
 
 add_subdirectory(src)

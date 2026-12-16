@@ -62,6 +62,7 @@ public:
 
     // What is really going on: shown on the button and on the line to the internet.
     void setRefreshing(bool on);
+    static constexpr int kExternalFreshSeconds = 30 * 60;
     void pingStarted();
     void pingEnded();
 
@@ -166,7 +167,9 @@ private:
     Measurement m_external;
     bool m_hideExternal = false;
     int m_pings = 0; // on their way
-    QDateTime m_webAnsweredAt; // the last successful web request
+    QDateTime m_webAnsweredAt; // the last successful web request; invalid after a failed one
+    QDateTime m_pingStartedAt; // the newest ping
+    QDateTime m_resultPingAt;  // when the ping behind the shown result was started
     bool webAnsweredWith(const Measurement &reach) const;
     QPushButton *m_details = nullptr;
     QVariantAnimation *m_slide = nullptr;

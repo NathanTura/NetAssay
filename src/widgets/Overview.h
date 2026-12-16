@@ -130,6 +130,7 @@ private:
     QSplitter *m_sideRows = nullptr; // website check | recent activity
     QHash<QString, double> m_shares;
     QTimer *m_moved = nullptr;
+    bool m_justReset = false; // a double-click, and the button is still down
 
     TrafficChart *m_traffic = nullptr;
     QLabel *m_received = nullptr;

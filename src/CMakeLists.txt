@@ -1,7 +1,9 @@
 # netman_core: everything except main().
 # Keeping the application code in a library lets the tests in tests/ link
-# exactly the same classes the real program uses.
-qt_add_library(netman_core STATIC
+# exactly the same classes the real program uses. An object library goes to the
+# linker as it is: packing 130 MB of debug code into one file first took longer
+# than compiling a change.
+qt_add_library(netman_core OBJECT
     core/AppInfo.h
     core/Measurement.h
     core/Measurement.cpp
@@ -203,6 +205,11 @@ qt_add_resources(netman_core "assay_resources"
 target_include_directories(netman_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(netman_core PUBLIC Qt6::Widgets Qt6::Svg)
+
+# The large Qt headers are read once for all files instead of once per file.
+target_precompile_headers(netman_core PRIVATE
+    <QtWidgets> <QHash> <QJsonArray> <QJsonDocument> <QJsonObject> <QRegularExpression> <QSettings> <QStandardPaths>
+    <algorithm> <cmath> <functional> <optional>)
 if(WIN32)
     target_link_libraries(netman_core PRIVATE dwmapi) # title bar colour
 endif()

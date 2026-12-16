@@ -117,6 +117,10 @@ bool AssayButton::hitButton(const QPoint &pos) const
 
 void AssayButton::mousePressEvent(QMouseEvent *event)
 {
+    if (event->button() != Qt::LeftButton) {
+        event->ignore(); // a second button during a drag changes nothing
+        return;
+    }
     m_pressedAt = event->globalPosition().toPoint();
     m_circleWas = circle().topLeft();
     m_moving = false;
@@ -138,6 +142,10 @@ void AssayButton::mouseMoveEvent(QMouseEvent *event)
 
 void AssayButton::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (event->button() != Qt::LeftButton) {
+        event->ignore();
+        return;
+    }
     if (!m_moving) {
         QAbstractButton::mouseReleaseEvent(event);
         return;
@@ -417,12 +425,16 @@ protected:
         m_from = event->globalPosition().toPoint();
         m_size = m_panel->card().size();
         m_dragging = true;
+        m_moved = false;
     }
     void mouseMoveEvent(QMouseEvent *event) override
     {
         if (!m_dragging)
             return;
         const QPoint way = event->globalPosition().toPoint() - m_from;
+        if (!m_moved && way.isNull())
+            return;
+        m_moved = true;
         // The other direction keeps what was wanted, even if there is no room for it now.
         QSize size = m_panel->wantedSize();
         if (m_edges & (Qt::LeftEdge | Qt::RightEdge))
@@ -437,6 +449,8 @@ protected:
         if (!m_dragging || event->button() != Qt::LeftButton)
             return;
         m_dragging = false;
+        if (!m_moved)
+            return; // a click is no new size
         // What did not fit is not remembered.
         QSize size = m_panel->wantedSize();
         if (m_edges & (Qt::LeftEdge | Qt::RightEdge))
@@ -446,8 +460,10 @@ protected:
         m_panel->setWantedSize(size);
         emit m_panel->sizeChosen();
     }
-    void mouseDoubleClickEvent(QMouseEvent *) override
+    void mouseDoubleClickEvent(QMouseEvent *event) override
     {
+        if (event->button() != Qt::LeftButton)
+            return;
         m_dragging = false;
         m_panel->setWantedSize({});
         emit m_panel->sizeWanted();
@@ -460,6 +476,7 @@ private:
     QPoint m_from;
     QSize m_size;
     bool m_dragging = false;
+    bool m_moved = false;
 };
 
 void AssayPanel::setWantedSize(const QSize &size)
@@ -502,6 +519,17 @@ void AssayPanel::fitQuestions()
         b->setText(QString(fitting).replace(QLatin1Char('&'), QStringLiteral("&&")));
         b->setToolTip(fitting == words ? QString() : words);
     }
+    // As high as they need, but the answers keep the larger part.
+    const int inner = width() - 2 * kShadow - 2;
+    int high = 0;
+    for (QWidget *host : {m_questions, m_simulationsHost}) {
+        if (!host->isHidden())
+            high += host->layout()->heightForWidth(inner);
+    }
+    if (!m_simulationsTitle->isHidden())
+        high += m_simulationsTitle->sizeHint().height();
+    const int card = height() - 2 * kShadow, rest = 112; // title and footnote
+    m_askScroll->setFixedHeight(qBound(0, high, qMax(40, card - rest - card * 2 / 5)));
 }
 
 // ---- The window ---------------------------------------------------------------------------------
@@ -564,6 +592,7 @@ AssayPanel::AssayPanel(Source source, QWidget *parent)
     m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *contents = new QWidget;
     contents->setObjectName(QStringLiteral("assayContents"));
+    contents->setMinimumWidth(1); // one long word must not push everything else out of sight
     m_entries = new QVBoxLayout(contents);
     m_entries->setContentsMargins(kSide, 16, kSide, 8);
     m_entries->setSpacing(0);
@@ -580,22 +609,36 @@ AssayPanel::AssayPanel(Source source, QWidget *parent)
 
     // What can be asked.
     hairline();
-    const auto chipHost = [this, layout](int above) {
-        auto *host = new QWidget(this);
+    m_askScroll = new QScrollArea(this);
+    m_askScroll->setObjectName(QStringLiteral("assayScroll"));
+    m_askScroll->setWidgetResizable(true);
+    m_askScroll->setFrameShape(QFrame::NoFrame);
+    m_askScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_askScroll->setFocusPolicy(Qt::NoFocus);
+    auto *askContents = new QWidget;
+    askContents->setObjectName(QStringLiteral("assayContents"));
+    askContents->setMinimumWidth(1);
+    auto *ask = new QVBoxLayout(askContents);
+    ask->setContentsMargins(0, 0, 0, 0);
+    ask->setSpacing(0);
+    m_askScroll->setWidget(askContents);
+    layout->addWidget(m_askScroll);
+    const auto chipHost = [askContents, ask](int above) {
+        auto *host = new QWidget(askContents);
         auto *chips = new ChipLayout(7);
         chips->setContentsMargins(kSide, above, kSide, 4);
         host->setLayout(chips);
         QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Fixed);
         policy.setHeightForWidth(true);
         host->setSizePolicy(policy);
-        layout->addWidget(host);
+        ask->addWidget(host);
         return host;
     };
     m_questions = chipHost(13);
-    m_simulationsTitle = textLabel(QStringLiteral("Simulate"), "assayNote", this);
+    m_simulationsTitle = textLabel(QStringLiteral("Simulate"), "assayNote", askContents);
     m_simulationsTitle->setContentsMargins(kSide, 5, kSide, 0);
     m_simulationsTitle->hide();
-    layout->addWidget(m_simulationsTitle);
+    ask->addWidget(m_simulationsTitle);
     m_simulationsHost = chipHost(6);
     m_simulationsHost->hide();
     auto *note = textLabel(QStringLiteral("Built-in explanations, no AI. Nothing leaves this PC."), "assayNote", this);
@@ -639,7 +682,7 @@ bool AssayPanel::eventFilter(QObject *object, QEvent *event)
             emit dragged(mouse->globalPosition().toPoint() - *m_titleHeld);
             return true;
         }
-        if (event->type() == QEvent::MouseButtonRelease && m_titleHeld) {
+        if (event->type() == QEvent::MouseButtonRelease && m_titleHeld && mouse->button() == Qt::LeftButton) {
             m_titleHeld.reset();
             m_title->setCursor(Qt::OpenHandCursor);
             emit dropped();
@@ -701,8 +744,11 @@ void AssayPanel::refreshQuestions()
 
 void AssayPanel::offer(QWidget *host, QList<QPushButton *> &buttons, const QList<AssayQuestion> &questions)
 {
-    while (buttons.size() > questions.size())
+    while (buttons.size() > questions.size()) {
+        if (buttons.last()->hasFocus())
+            setFocus(Qt::OtherFocusReason); // Esc and Tab go on working in here
         delete buttons.takeLast();
+    }
     while (buttons.size() < questions.size()) {
         auto *b = new QPushButton(host);
         b->setObjectName(QStringLiteral("assayQuestion"));
@@ -736,6 +782,15 @@ void AssayPanel::ask(const AssayQuestion &question)
 void AssayPanel::add(const AssayAnswer &answer)
 {
     m_answers << answer;
+    if (m_answers.size() > kMostAnswers) {
+        m_answers.removeFirst();
+        if (QLayoutItem *oldest = m_entries->itemAt(1)) { // after the greeting
+            QWidget *entry = oldest->widget();
+            m_entries->removeWidget(entry);
+            entry->hide();
+            entry->deleteLater();
+        }
+    }
     m_hello->hide();
     m_clear->show();
     QWidget *entry = makeEntry(answer);
@@ -858,6 +913,7 @@ QString AssayPanel::richText(const QString &answer)
 
 void AssayPanel::clear()
 {
+    setFocus(Qt::OtherFocusReason); // not on to the next button, which closes the window
     m_answers.clear();
     for (QWidget *entry : m_scroll->widget()->findChildren<QWidget *>(QStringLiteral("assayEntry"), Qt::FindDirectChildrenOnly)) {
         m_entries->removeWidget(entry);

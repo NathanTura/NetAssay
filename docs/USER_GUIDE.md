@@ -34,8 +34,8 @@ Click the round button, or press F1. Drag the button to any place in the window,
 - Drag an edge of her window to resize it (the edges away from the button), or the title to move her. A double-click on an edge brings the normal size back.
 - **Technical details** under an answer shows the values with their status, time and command. **Copy** takes all of it.
 - Every answer names the page and the time of its values. She says when something is old, simulated or was never tested.
-- She starts no test and changes nothing.
-- The explanations are built in. There is no AI behind them yet, so you can choose questions but not type your own.
+- She starts no real test. On the Topology page she can simulate (see there); everything else she only explains.
+- The explanations are built in. She uses no AI and no internet, so you choose questions and do not type your own.
 
 ## Pages
 
@@ -47,6 +47,10 @@ The first view fills the window and adapts to its size:
 - **Network activity:** what Ubuntu received and sent over the last five minutes, and its counters since it started. Windows programs do not appear here. Where nothing was measured, the line has a gap.
 - **Check a website:** type a name and press **Check**. Three tests run: is the name known, does it answer a ping, does its page open. Many websites ignore pings and are up all the same. Open a website by its name, not by the address found: one server often holds many websites, and its bare address can show "404 Not Found".
 - **Recent activity:** results of your tests, and hosts of the Host monitor page that missed three checks in a row or came back.
+
+You can drag the lines between the parts (connection, network activity, website check, recent activity) to change their sizes. A double-click on a line brings the normal size back. The sizes are remembered.
+
+While the connection works, small packets keep passing on its line: violet for sent, blue for received. The more traffic is measured, the more of them pass.
 
 **All values** lists ten measurements; click one to see its command, tool and unit. **Refresh** measures everything again except the speed.
 
@@ -99,6 +103,22 @@ A model that never touches a real network.
 3. Choose two devices and press **Send simulated ping**. **Packet steps** explains each step, and **Problems** lists wrong settings.
 
 **Menu → Examples** has three ready-made networks. One contains a fault to find.
+
+On this page Assay offers simulations. Each is worked out on a copy of the drawing, so nothing changes until you ask.
+
+| Simulation | What it shows |
+|---|---|
+| Ping across | The steps of a ping between the two end devices that are furthest apart |
+| Who reaches whom? | A ping from every end device to every other one, and which fail |
+| Break a cable | Each cable unplugged once, and which one matters most |
+| Router fails | A router switched off, and who can no longer talk |
+| Wrong gateway | A gateway nobody has: near devices answer, far ones do not |
+| Same address twice | Two devices with one address, and why that fails by chance |
+| DNS server off | A ping by name and by address with the DNS server disconnected |
+
+- **Show it on the drawing** applies the change to the real drawing as one step. **Undo** takes it back.
+- Only simulations that fit the drawing are offered. A drawing without a router gets no "Router fails".
+- With an empty drawing Assay offers the examples first.
 
 ### Reports
 

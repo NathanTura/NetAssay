@@ -237,9 +237,13 @@ public:
                                 : m_data.external.state == MeasurementState::Unavailable ? m_data.external.error
                                 : m_data.external.state == MeasurementState::Pending     ? QStringLiteral("Asking…")
                                                                                          : QStringLiteral("Unknown"), known(m_data.external));
-        m_values[0]->setToolTip(known(m_data.external) ? QStringLiteral("Your address on the internet, as Cloudflare sees it") : m_data.external.error);
-        m_values[1]->setAddress(valueOr(m_data.gateway), known(m_data.gateway));
-        m_values[2]->setAddress(valueOr(m_data.address), known(m_data.address));
+        const auto age = [](const Measurement &m) { return known(m) && m.state == MeasurementState::Stale ? QStringLiteral(" (old)") : QString(); };
+        m_values[0]->setToolTip(known(m_data.external) ? QStringLiteral("Your address on the internet, as Cloudflare saw it at %1%2")
+                                                             .arg(m_data.external.collectedAt.toLocalTime().toString(QStringLiteral("HH:mm")),
+                                                                  age(m_data.external).isEmpty() ? QString() : QStringLiteral(". It may have changed; press Refresh."))
+                                                       : m_data.external.error);
+        m_values[1]->setAddress(valueOr(m_data.gateway) + age(m_data.gateway), known(m_data.gateway));
+        m_values[2]->setAddress(valueOr(m_data.address) + age(m_data.address), known(m_data.address));
         place();
         startFlow();
         update();
@@ -294,12 +298,13 @@ protected:
             label->settle();
     }
 
-    void paintEvent(QPaintEvent *) override
+    void paintEvent(QPaintEvent *event) override
     {
         const Theme::Palette &c = Theme::colors();
         QPainter p(this);
         p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
         const double icon = iconSize();
+        const bool names = event->rect().bottom() > top() + icon + 8; // the moving part is above them
         const double y = lineY();
 
         for (int i = 0; i < 3; ++i) {
@@ -324,8 +329,8 @@ protected:
         int i = 0;
         for (const auto &[file, name, meaning, lit] :
              {std::tuple{"network-large", "Internet", "Your public address", newGlobe ? m_next.reached : m_shown.reached},
-              std::tuple{"gateway-large", "Gateway", "The way out of this PC", known(m_data.gateway)},
-              std::tuple{"computer-large", "This PC", "Ubuntu, eth0", known(m_data.address)}}) {
+              std::tuple{"gateway-large", "Gateway", "The way out of this PC", m_data.gateway.state == MeasurementState::Ok},
+              std::tuple{"computer-large", "This PC", "Ubuntu, eth0", m_data.address.state == MeasurementState::Ok}}) {
             const Node &n = m_nodes[i];
             const double x = centre(i);
             const double hop = n.hop < 0 ? 0 : std::sin(n.hop / PingMotion::kHop * kPi);
@@ -339,9 +344,11 @@ protected:
                 p.translate(6 * std::sin(n.shake / PingMotion::kShake * 6 * kPi) * (1 - n.shake / PingMotion::kShake), 0);
             p.drawPixmap(QPointF(-icon / 2, -icon / 2), pixmap(i, QString::fromLatin1(file), lit ? c.accent : c.muted));
             p.restore();
+            ++i;
+            if (!names)
+                continue;
             text(p, {x - slot() / 2, top() + icon + 8, slot(), 28}, QString::fromLatin1(name), Theme::uiFont(19, QFont::DemiBold), c.ink, Qt::AlignCenter);
             text(p, {x - slot() / 2, top() + icon + 62, slot(), 20}, QString::fromLatin1(meaning), Theme::uiFont(13), c.muted, Qt::AlignCenter);
-            ++i;
         }
         drawCaption(p);
     }
@@ -393,6 +400,10 @@ private:
             a.below = QStringLiteral("%1 answers, %2").arg(d.target, lost > 0 ? QStringLiteral("%1% lost").arg(d.loss.value.toString()) : QStringLiteral("nothing lost"));
             if (lost > 0)
                 a.line = &Theme::Palette::stale;
+            if (d.reach.state == MeasurementState::Stale) { // it was like this then
+                a.line = &Theme::Palette::muted;
+                a.below = QStringLiteral("old: last answer at %1").arg(d.reach.collectedAt.toLocalTime().toString(QStringLiteral("HH:mm")));
+            }
         } else if (d.webOnly) {
             a.above = QStringLiteral("Web works");
             a.below = QStringLiteral("%1 does not answer pings").arg(d.target);
@@ -537,7 +548,7 @@ private:
 
     // ---- The steady flow ----
 
-    bool works() const { return m_next.reached && m_data.reach.state != MeasurementState::Failed; }
+    bool works() const { return m_next.reached && m_data.reach.state == MeasurementState::Ok; }
     void startFlow()
     {
         if (!works() || !canMove()) {
@@ -894,7 +905,9 @@ protected:
             return;
         }
 
-        const QDateTime now = m_samples.last().time;
+        const QDateTime now = m_problem.isEmpty() ? m_samples.last().time : QDateTime::currentDateTimeUtc();
+        if (!m_problem.isEmpty())
+            text(p, {96, below, plot.width() - 170, 16}, QStringLiteral("No new readings: %1").arg(m_problem), Theme::uiFont(11), c.failed, Qt::AlignCenter);
         p.setClipRect(plot.adjusted(-1, -3, 4, 1));
         for (const bool received : {true, false}) {
             const QColor colour = received ? c.accent : c.upload;
@@ -1136,6 +1149,8 @@ Overview::Overview(QWidget *parent)
             const QList<int> sizes = s->sizes();
             if (const int all = sizes.value(0) + sizes.value(1); all > 0)
                 m_shares[shareOf(s)] = double(sizes.value(0)) / all;
+            if (s == m_sideRows)
+                s->setStretchFactor(0, 1); // from now on it keeps its share, not its height
             m_moved->start();
         });
     }
@@ -1162,6 +1177,8 @@ QString Overview::shareOf(const QSplitter *s) const
 void Overview::applyShare(QSplitter *s)
 {
     const double share = m_shares.value(shareOf(s), -1);
+    if (s == m_sideRows) // without a stretch factor a size would count as pixels
+        s->setStretchFactor(0, share > 0 && share < 1 ? 1 : 0);
     if (share > 0 && share < 1)
         s->setSizes({qRound(share * 10000), qRound((1 - share) * 10000)});
     else if (s == m_rows)
@@ -1175,16 +1192,30 @@ void Overview::applyShare(QSplitter *s)
 void Overview::setShares(const QHash<QString, double> &shares)
 {
     m_shares = shares;
+    arrange();
     for (QSplitter *s : {m_rows, m_split, m_sideRows})
         applyShare(s);
 }
 
 bool Overview::eventFilter(QObject *object, QEvent *event)
 {
+    if (event->type() == QEvent::MouseButtonPress)
+        m_justReset = false;
+    // The hand may still move a little before it lets go: that is no drag.
+    if (m_justReset && (event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonRelease)) {
+        m_justReset = event->type() == QEvent::MouseMove;
+        return true;
+    }
+    if (event->type() == QEvent::MouseButtonPress && object == m_split->handle(1) && !isStacked())
+        m_side->setMaximumWidth(QWIDGETSIZE_MAX); // the limit is for the normal place only
+    if (event->type() == QEvent::MouseButtonRelease && object == m_split->handle(1))
+        QTimer::singleShot(0, this, [this] { arrange(); });
     if (event->type() == QEvent::MouseButtonDblClick) {
         for (QSplitter *s : {m_rows, m_split, m_sideRows}) {
             if (object == s->handle(1)) {
                 m_shares.remove(shareOf(s));
+                m_justReset = true;
+                arrange();
                 applyShare(s);
                 m_moved->start();
                 return true;
@@ -1226,7 +1257,9 @@ void Overview::setData(const OverviewData &d)
     m_path->setData(d);
     m_traffic->setSamples(d.traffic, d.trafficProblem);
     const auto rate = [&d](const char *arrow, double TrafficSample::*which) {
-        return QStringLiteral("%1 %2").arg(QString::fromUtf8(arrow), d.traffic.isEmpty() ? QStringLiteral("—") : NetFormat::bitRate(d.traffic.last().*which));
+        // "Right now" needs a reading from now.
+        const bool current = !d.traffic.isEmpty() && d.trafficProblem.isEmpty();
+        return QStringLiteral("%1 %2").arg(QString::fromUtf8(arrow), current ? NetFormat::bitRate(d.traffic.last().*which) : QStringLiteral("—"));
     };
     m_received->setText(rate("↓", &TrafficSample::rxBitsPerSecond));
     m_sent->setText(rate("↑", &TrafficSample::txBitsPerSecond));

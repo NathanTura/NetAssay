@@ -346,6 +346,12 @@ private slots:
         QCOMPARE(flow(w), QStringLiteral("none"));
         w.page.show();
         QTRY_COMPARE(flow(w), QStringLiteral("flowing"));
+        ScriptResult broken; // the script fails: the old answer is kept, but it is old
+        broken.outcome = ScriptResult::Outcome::ScriptError;
+        broken.message = QStringLiteral("no answer within 20 s");
+        w.page.applyPingFailure(broken);
+        QTRY_COMPARE(flow(w), QStringLiteral("none"));
+        QTRY_VERIFY(w.page.overview()->words(QStringLiteral("status")).contains(QStringLiteral("refresh for the current state")));
         w.finish(ping("ping_noreply_recorded.json"));
         QTRY_COMPARE(flow(w), QStringLiteral("none"));
     }

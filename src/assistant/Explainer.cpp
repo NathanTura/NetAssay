@@ -256,7 +256,9 @@ QString nextFromDiagnostics(const PageContext &c, const PageContext &dashboard)
                                               : QStringLiteral("Ping %1 next. Many routers do not answer a trace although they pass the traffic on; a ping shows whether the target itself answers.").arg(target);
     if (tool == QLatin1String("dns")) {
         if (result == QLatin1String("yes"))
-            return QStringLiteral("The name is known, so DNS works. Next use Port check on %1 with port 443 to see whether a website answers there.").arg(target);
+            return QStringLiteral("The look-up worked. Next use Port check on %1 with port 443 to see whether a website answers there.").arg(target);
+        if (c.text(QStringLiteral("direction")) == QLatin1String("address to name") && result != QLatin1String("no answer"))
+            return QStringLiteral("An address without a name is normal. If you want to know whether %1 is there, ping it.").arg(target);
         return QStringLiteral("Look up example.com next. If that works, your DNS works and “%1” is misspelled or does not exist. If it fails too, the DNS server is the problem.").arg(target);
     }
     if (result == QLatin1String("open"))
@@ -319,12 +321,15 @@ QString networkPage(const PageContext &c)
         return nothingMeasured(c, QStringLiteral("This page shows how Ubuntu is connected, but nothing has been read yet. Press Refresh."));
     const ContextFact *address = get(c, "address"), *subnet = get(c, "subnet"), *hosts = get(c, "hosts"), *gateway = get(c, "gateway"), *dns = get(c, "dns");
     QString own;
-    if (address->known()) {
+    const QString out = c.text(QStringLiteral("gatewaydev"));
+    if (!out.isEmpty() && out != QLatin1String("eth0")) {
+        own = QStringLiteral("Ubuntu is connected through the interface %1. An interface is a network connection; click it in the list to see its address.").arg(out);
+    } else if (address->known()) {
         own = QStringLiteral("Ubuntu's address is %1, on the interface eth0. An interface is a network connection; eth0 is the one that leads out.").arg(address->text());
         if (subnet && subnet->known() && hosts && hosts->known())
             own += QStringLiteral(" The part after the slash says how big its network is: %1 has room for %2 addresses.").arg(subnet->text(), hosts->text());
     } else {
-        own = QStringLiteral("Ubuntu has no usable address on eth0 (%1). Without one it cannot reach other computers.").arg(address->value.error);
+        own = QStringLiteral("Ubuntu has no usable address on eth0 (%1).").arg(address->value.error) + (gateway->known() ? QString() : QStringLiteral(" Without an address it cannot reach other computers."));
     }
     return join({QStringLiteral("This page shows how Ubuntu is connected to the network."), own,
                  gateway->known() ? QStringLiteral("Everything that leaves this network goes through the gateway %1.").arg(gateway->text())
@@ -547,9 +552,17 @@ QString diagnosticsPage(const PageContext &c)
         if (result != QLatin1String("yes"))
             p << QStringLiteral("The target may be off, or a firewall on the way hides the rest. A ping shows whether the target itself answers.");
     } else if (tool == QLatin1String("dns")) {
-        if (result == QLatin1String("yes"))
+        const bool reverse = c.text(QStringLiteral("direction")) == QLatin1String("address to name");
+        if (result == QLatin1String("yes") && c.knows(QStringLiteral("answers")) && c.knows(QStringLiteral("server")))
             p << QStringLiteral("%1 belongs to %2. The answer came from the DNS server %3.").arg(target, c.text(QStringLiteral("answers")), c.text(QStringLiteral("server")))
-              << QStringLiteral("So the name is known and DNS works. It does not say whether a website answers there.");
+              << (reverse ? QStringLiteral("So this address has a name, and DNS works.") : QStringLiteral("So the name is known and DNS works. It does not say whether a website answers there."));
+        else if (result == QLatin1String("yes"))
+            p << QStringLiteral("Ubuntu itself knows %1, for example from its own list of names. The DNS server gave no answer of its own.").arg(target);
+        else if (result == QLatin1String("no answer"))
+            p << QStringLiteral("The DNS server gave no usable answer, so it is unknown whether “%1” exists.").arg(target)
+              << (c.errors.isEmpty() ? QString() : Explainer::explainError(c.errors.first()));
+        else if (result == QLatin1String("no such name") && reverse)
+            p << QStringLiteral("No name is registered for the address %1. That is very common and no error: an address works without a name.").arg(target);
         else if (result == QLatin1String("no such name"))
             p << QStringLiteral("The DNS server answered that “%1” does not exist. The server works; the name is misspelled, was never registered or has expired.").arg(target);
         else
@@ -576,6 +589,8 @@ QString recent(const PageContext &c)
     const ContextFact *down = get(c, "download");
     if (!down || !c.readAt.isValid())
         return nothingMeasured(c, QStringLiteral("There is no result yet, so there is nothing to date. Start a test with the round button."));
+    if (!down->known() && !c.knows(QStringLiteral("upload")))
+        return QStringLiteral("There is no current result: the last test, %1, gave no figure. Run it again; it uses internet data.").arg(timeAgo(c.readAt, c.takenAt));
     return c.readAt.secsTo(c.takenAt) > 3600
                ? QStringLiteral("No. It was measured %1. The speed of a line changes during the day, so NetAssay marks a result as old after one hour. Run the test again for a current figure; it uses internet data.").arg(timeAgo(c.readAt, c.takenAt))
                : QStringLiteral("Yes. It was measured %1. NetAssay treats a speed test as current for one hour.").arg(timeAgo(c.readAt, c.takenAt));
@@ -699,7 +714,8 @@ QString packetText(const PageContext &c)
             p << QStringLiteral("Port %1 is usually %2.").arg(lower).arg(port);
     }
     if (protocol.startsWith(QLatin1String("TLS")))
-        p << QStringLiteral("Its content is encrypted, so nobody can read it here.");
+        p << (info.contains(QLatin1String("Application Data")) ? QStringLiteral("Its content is encrypted, so it cannot be read here.")
+                                                              : QStringLiteral("It belongs to setting up an encrypted connection. Parts of that are still readable, such as the name of the server."));
     if (!info.isEmpty())
         p << QStringLiteral("TShark sums it up as: %1").arg(info.simplified());
     return join(p);
@@ -746,7 +762,7 @@ QString topologyProblems(const PageContext &c)
     const ContextTable *t = c.table(QStringLiteral("problems"));
     const QString errors = severityLines(t, QStringLiteral("error")), warnings = severityLines(t, QStringLiteral("warning")), notes = severityLines(t, QStringLiteral("note"));
     if (!t || t->rows.isEmpty())
-        return join({QStringLiteral("I found no mistake in the settings: addresses, gateways and cables fit together."), QStringLiteral("Send a ping between two devices to see the way it takes."), kSimulated});
+        return join({QStringLiteral("I found no mistake in the settings: addresses, gateways, routes and cables fit together."), QStringLiteral("Whether really everyone reaches everyone shows the simulation “Who reaches whom?”."), kSimulated});
     return join({errors.isEmpty() ? QStringLiteral("There is no setting that is plainly wrong.") : QStringLiteral("These settings cannot work:\n%1").arg(errors),
                  warnings.isEmpty() ? QString() : QStringLiteral("These are probably not what you want:\n%1").arg(warnings),
                  notes.isEmpty() ? QString() : QStringLiteral("Good to know:\n%1").arg(notes), kSimulated});
@@ -1076,7 +1092,7 @@ QString Explainer::explainError(const QString &message)
         {"network is unreachable|no route to host",
          "Ubuntu knows no way to that address. Usually it is not connected at the moment, or it has no default gateway. The Network page shows both."},
         {"destination host unreachable|destination net unreachable",
-         "A router on the way answered that it cannot deliver to this address. The host may be off, or the address is not in use."},
+         "A station on the way, or Ubuntu itself, reports that it cannot deliver to this address. The host may be off, or the address is not in use."},
         {"administratively prohibited|packet filtered|communication prohibited",
          "A firewall on the way refused the packets. That is a rule somebody set, not a broken line."},
         {"connection refused",

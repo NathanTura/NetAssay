@@ -517,11 +517,39 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&second));
         const QList<int> a = rows.at(0)->sizes(), b = second.overview()->findChildren<QSplitter *>(QStringLiteral("dashboardRows")).at(0)->sizes();
         QVERIFY(qAbs(double(a.at(0)) / (a.at(0) + a.at(1)) - double(b.at(0)) / (b.at(0) + b.at(1))) < 0.04);
+        QTest::qWait(50);
+        const QList<int> c = rows.at(1)->sizes(), d = second.overview()->findChildren<QSplitter *>(QStringLiteral("dashboardRows")).at(1)->sizes();
+        QVERIFY2(qAbs(double(c.at(0)) / (c.at(0) + c.at(1)) - double(d.at(0)) / (d.at(0) + d.at(1))) < 0.06, qPrintable(QStringLiteral("%1/%2 %3/%4").arg(c.at(0)).arg(c.at(1)).arg(d.at(0)).arg(d.at(1))));
         // Never gone, however far it is dragged.
         drag(rows.at(0), {0, -2000});
         QVERIFY(rows.at(0)->sizes().at(0) >= 190);
         drag(rows.at(0), {0, 4000});
         QVERIFY(rows.at(0)->sizes().at(1) >= 190);
+    }
+
+    void anOldWebAnswerDoesNotMakeItOnline()
+    {
+        DashboardPage page;
+        page.resize(1150, 800);
+        page.show();
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        PingResult lost;
+        lost.target = DashboardPage::pingTarget();
+        lost.transmitted = 4;
+        lost.lossPercent = 100;
+        lost.collectedAt = now;
+        page.applyExternalAddress({QStringLiteral("203.0.113.7"), {}, now.addSecs(-30)});
+        page.pingStarted(); // a new check: the web answer is from before it
+        page.pingEnded();
+        page.applyPing(lost);
+        QVERIFY2(page.summaryText().contains(QStringLiteral("No answer from the internet")), qPrintable(page.summaryText()));
+        page.applyExternalAddress({QStringLiteral("203.0.113.7"), {}, now.addSecs(1)}); // asked in the same round
+        QVERIFY(page.summaryText().contains(QStringLiteral("Online, but pings get no answer")));
+        ScriptResult failed;
+        failed.outcome = ScriptResult::Outcome::ScriptError;
+        failed.message = QStringLiteral("curl: (6) Could not resolve host");
+        page.applyExternalFailure(failed);
+        QVERIFY(page.summaryText().contains(QStringLiteral("No answer from the internet")));
     }
 };
 

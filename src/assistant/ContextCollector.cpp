@@ -439,8 +439,11 @@ void diagnostics(PageContext &c, const DiagnosticsPage *page)
             return broken();
         const Reader r{d->sources.join(QStringLiteral(", ")), d->collectedAt, c.takenAt};
         const bool reverse = d->mode == QLatin1String("reverse");
+        bool silent = false; // the server did not answer, or could not find out
+        for (const DnsQuery &q : d->queries)
+            silent |= q.status == QLatin1String("NO_ANSWER") || q.status == QLatin1String("SERVFAIL");
         c.readAt = d->collectedAt;
-        c.add(QStringLiteral("result"), QStringLiteral("Found"), r.ok(d->found ? QStringLiteral("yes") : d->nxdomain ? QStringLiteral("no such name") : QStringLiteral("no records")));
+        c.add(QStringLiteral("result"), QStringLiteral("Found"), r.ok(d->found ? QStringLiteral("yes") : d->nxdomain ? QStringLiteral("no such name") : silent ? QStringLiteral("no answer") : QStringLiteral("no records")));
         c.add(QStringLiteral("target"), QStringLiteral("Asked for"), r.ok(d->query));
         c.add(QStringLiteral("direction"), QStringLiteral("Direction"), r.ok(reverse ? QStringLiteral("address to name") : QStringLiteral("name to address")));
         c.add(QStringLiteral("answers"), QStringLiteral("Answer"), r.text((reverse ? d->names : d->addresses).join(QStringLiteral(", ")), QStringLiteral("the answer was empty")));
@@ -627,7 +630,7 @@ void topology(PageContext &c, const TopologyPage *page)
                 neighbours << o->name + (l->up ? QString() : QStringLiteral(" (cable off)"));
         }
         for (const Problem &p : problems) {
-            if (p.device == d->id)
+            if (p.device == d->id || p.other == d->id)
                 own << p.text;
         }
         c.selectionKind = QStringLiteral("device");

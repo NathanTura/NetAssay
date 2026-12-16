@@ -320,6 +320,7 @@ void DashboardPage::setRefreshing(bool on)
 void DashboardPage::pingStarted()
 {
     ++m_pings;
+    m_pingStartedAt = QDateTime::currentDateTimeUtc();
     m_overview->setPinging(true);
 }
 
@@ -348,6 +349,10 @@ void DashboardPage::updateOverview()
 {
     OverviewData d;
     d.external = m_external;
+    // It can change with the Wi-Fi, and is asked for only with Refresh.
+    if (d.external.state == MeasurementState::Ok && d.external.collectedAt.isValid()
+        && d.external.collectedAt.secsTo(QDateTime::currentDateTimeUtc()) > kExternalFreshSeconds)
+        d.external.state = MeasurementState::Stale;
     d.address = m_model->measurement(kAddressRow);
     d.gateway = m_model->measurement(kGatewayRow);
     d.dns = m_model->measurement(kDnsRow);
@@ -434,7 +439,9 @@ QString DashboardPage::summaryText() const { return m_overview->words(QStringLit
 // ping shows that the internet is there all the same.
 bool DashboardPage::webAnsweredWith(const Measurement &reach) const
 {
-    return m_webAnsweredAt.isValid() && reach.collectedAt.isValid() && qAbs(m_webAnsweredAt.secsTo(reach.collectedAt)) <= 60;
+    // It has to belong to this ping: one from before says nothing about now.
+    const bool sameCheck = !m_resultPingAt.isValid() || m_webAnsweredAt >= m_resultPingAt.addSecs(-2);
+    return m_webAnsweredAt.isValid() && reach.collectedAt.isValid() && sameCheck && qAbs(m_webAnsweredAt.secsTo(reach.collectedAt)) <= 60;
 }
 
 void DashboardPage::setExternalChecking()
@@ -462,6 +469,8 @@ void DashboardPage::applyExternalFailure(const ScriptResult &result)
 {
     m_external.state = m_external.value.isValid() ? MeasurementState::Stale : MeasurementState::Failed;
     m_external.error = result.message;
+    m_webAnsweredAt = {};
+    updateSummary();
     m_overviewTimer->start();
 }
 
@@ -715,6 +724,7 @@ void DashboardPage::applyNetworkFailure(const ScriptResult &result)
 
 void DashboardPage::applyPing(const PingResult &ping)
 {
+    m_resultPingAt = m_pingStartedAt;
     auto base = [&ping] {
         Measurement m;
         m.source = ping.command;

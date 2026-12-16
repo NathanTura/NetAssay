@@ -19,7 +19,7 @@ A network utility manager for Windows 11, written in C++ with Qt 6. The measurin
 | Reports | Saves the session's measurements as TXT, JSON, HTML or PDF | none |
 | Utilities | Calendar, clock, system information, file comparison, subnet calculator | `lscpu`, `free`, `df`, `diff`, `cmp` |
 
-**Assay**, the assistant, is the round button on every page; drag her wherever she is not in the way. She explains in everyday words what the page shows, what the selected row means, what a message means and what to test next. Her answers are built in and use only the values on the page: no AI, and nothing leaves the PC.
+**Assay**, the assistant, is the round button on every page; drag her wherever she is not in the way. She explains in everyday words what the page shows, what the selected row means, what a message means and what to test next. Her answers are built in and use only the values on the page: no AI, and nothing leaves the PC. On the Topology page she can also simulate a broken cable, a failed router or a wrong gateway on a copy of your drawing.
 
 ![Assay explains the Dashboard](docs/images/assay.png)
 

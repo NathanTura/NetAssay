@@ -22,6 +22,7 @@
 #include "pages/TopologyPage.h"
 #include "topology/Simulations.h"
 #include "pages/UtilitiesPage.h"
+#include "models/MeasurementRecordModel.h"
 #include "pages/ReportsPage.h"
 #include "pages/NetworkPage.h"
 #include "pages/PlannedPage.h"
@@ -479,10 +480,21 @@ void MainWindow::connectBackend()
     // The state at the top stays current while it is looked at.
     auto *again = new QTimer(this);
     connect(again, &QTimer::timeout, this, [this] {
-        if (m_firstValuesRequested && m_dashboard->isOverviewVisible())
-            runDashboardPing();
+        if (!m_firstValuesRequested || !m_dashboard->isOverviewVisible())
+            return;
+        runDashboardPing();
+        if (!m_live->isActive())
+            m_backend->network()->refresh(); // it paused after a failure
     });
     again->start(kPingAgainMs);
+    // Back on the Dashboard after a while: do not wait for the next round.
+    connect(ui->pageStack, &QStackedWidget::currentChanged, again, [this, again] {
+        const QDateTime at = m_dashboard->model()->measurement(DashboardPage::kReachRow).collectedAt;
+        if (m_firstValuesRequested && m_dashboard->isOverviewVisible() && at.isValid() && at.msecsTo(QDateTime::currentDateTimeUtc()) > kPingAgainMs) {
+            runDashboardPing();
+            again->start(kPingAgainMs);
+        }
+    });
     // When a watched host stops answering, the connection itself may be gone:
     // look at once instead of showing "Online" until the next round.
     connect(m_backend->monitor(), &MonitorService::hostUpdated, again, [this, again](const QString &host) {
@@ -527,9 +539,12 @@ void MainWindow::runDashboardPing()
 {
     m_dashboard->markRunning({DashboardPage::kReachRow, DashboardPage::kLatencyRow, DashboardPage::kLossRow});
     m_dashboard->pingStarted();
-    m_backend->diagnostics()->ping(DashboardPage::pingTarget(), DashboardPage::kPingCount,
-                                   [this](const ScriptResult &result) {
+    const QString target = DashboardPage::pingTarget();
+    m_backend->diagnostics()->ping(target, DashboardPage::kPingCount,
+                                   [this, target](const ScriptResult &result) {
                                        m_dashboard->pingEnded();
+                                       if (target != DashboardPage::pingTarget())
+                                           return; // changed in the settings meanwhile: not an answer of the new one
                                        if (!result.ok()) {
                                            m_dashboard->applyPingFailure(result);
                                            return;

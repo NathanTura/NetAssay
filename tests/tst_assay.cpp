@@ -266,7 +266,7 @@ private slots:
     {
         QVERIFY(Explainer::explainError(QStringLiteral("ping: nope.invalid: Name or service not known")).contains(QStringLiteral("misspelled")));
         QVERIFY(Explainer::explainError(QStringLiteral("connect: Network is unreachable")).contains(QStringLiteral("gateway")));
-        QVERIFY(Explainer::explainError(QStringLiteral("From 10.0.0.1 icmp_seq=1 Destination Host Unreachable")).contains(QStringLiteral("router")));
+        QVERIFY(Explainer::explainError(QStringLiteral("From 10.0.0.1 icmp_seq=1 Destination Host Unreachable")).contains(QStringLiteral("cannot deliver")));
         QVERIFY(Explainer::explainError(QStringLiteral("stopped by timeout after 20 s")).contains(QStringLiteral("too long")));
         QVERIFY(Explainer::explainError(QStringLiteral("something nobody has seen before")).isEmpty());
         MainWindow w;
@@ -633,6 +633,73 @@ private slots:
         panel->clearButton()->click();
         QVERIFY(panel->answers().isEmpty());
         QVERIFY(panel->clearButton()->isHidden());
+    }
+
+    void dnsWithoutAnAnswerIsNoMissingName()
+    {
+        MainWindow w;
+        w.showPage(PageRegistry::indexOf(QStringLiteral("diagnostics")));
+        w.diagnosticsPage()->tabs()->setCurrentIndex(2);
+        ScriptResult r = good("diagnostics/dns_lookup.sh", "dns_forward_recorded.json");
+        QJsonObject data = r.envelope.value(QStringLiteral("data")).toObject();
+        QJsonArray queries = data.value(QStringLiteral("queries")).toArray();
+        for (int i = 0; i < queries.size(); ++i) {
+            QJsonObject q = queries.at(i).toObject();
+            q[QStringLiteral("status")] = QStringLiteral("NO_ANSWER");
+            q[QStringLiteral("answers")] = QJsonArray();
+            queries[i] = q;
+        }
+        data[QStringLiteral("queries")] = queries;
+        data[QStringLiteral("addresses")] = QJsonArray();
+        data[QStringLiteral("found")] = false;
+        data[QStringLiteral("nxdomain")] = false;
+        r.envelope[QStringLiteral("data")] = data;
+        w.diagnosticsPage()->dnsTab()->showFinished(r);
+        QVERIFY2(reply(w, "page").text.contains(QStringLiteral("gave no usable answer")), qPrintable(reply(w, "page").text));
+        // An address without a name is normal.
+        w.diagnosticsPage()->dnsTab()->showFinished(good("diagnostics/dns_lookup.sh", "dns_reverse_recorded.json"));
+        QVERIFY(!reply(w, "page").text.contains(QStringLiteral("misspelled")));
+    }
+
+    void mouseSlipsDoNotChangeAnything()
+    {
+        MainWindow w;
+        w.resize(1280, 560); // low: her window gets less height than wanted
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.setAssayOpen(true);
+        AssayPanel *a = w.assay();
+        const QSize wanted = a->wantedSize();
+        QVERIFY(a->card().height() < wanted.height());
+        QWidget *edge = w.centralWidget()->childAt(QPoint(a->card().center().x(), a->card().top() - 2));
+        QTest::mouseClick(edge, Qt::LeftButton);
+        QCOMPARE(a->wantedSize(), wanted); // a click is no new size
+        QTest::mouseDClick(edge, Qt::RightButton);
+        QCOMPARE(a->wantedSize(), wanted);
+        // A right click during a drag does not turn it into a click.
+        AssayButton *b = w.assayButton();
+        const QPoint middle = b->rect().center();
+        QTest::mousePress(b, Qt::LeftButton, {}, middle);
+        QTest::mouseMove(b, middle - QPoint(80, 40));
+        QTest::mouseClick(b, Qt::RightButton, {}, middle);
+        QTest::mouseRelease(b, Qt::LeftButton, {}, middle);
+        QVERIFY(w.isAssayOpen());
+    }
+
+    void answersKeepRoomInASmallWindow()
+    {
+        MainWindow w;
+        w.resize(900, 580);
+        w.show();
+        w.showPage(PageRegistry::indexOf(QStringLiteral("topology")));
+        w.topologyPage()->loadExample(0);
+        w.assay()->setWantedSize(AssayPanel::kSmallest);
+        w.setAssayOpen(true);
+        w.assay()->simulationButtons().first()->click();
+        QTest::qWait(60);
+        auto *conversation = w.assay()->findChildren<QScrollArea *>(QStringLiteral("assayScroll")).first();
+        QVERIFY2(conversation->height() >= 90, qPrintable(QString::number(conversation->height())));
+        QVERIFY(conversation->widget()->width() <= conversation->viewport()->width());
     }
 };
 

@@ -256,14 +256,16 @@ bool Simulator::lookUp(const Network &net, int from, const QString &name, Ip &ad
     }
     result.steps << Step{Step::Kind::Decision, server,
                          found ? QStringLiteral("%1 knows the name: %2 is %3.").arg(s.name, wanted->name, ipText(*found))
-                               : QStringLiteral("%1 does not know the name “%2”.").arg(s.name, name), {}, false};
+                               : wanted ? QStringLiteral("%1 finds no address for “%2”: that device has none that can be used.").arg(s.name, wanted->name)
+                                        : QStringLiteral("%1 does not know the name “%2”.").arg(s.name, name), {}, false};
     std::optional<Ip> serverIp = *d.dns;
     if (!carry(net, server, serverIp, *source, QStringLiteral("DNS answer"), true, result, failure)) {
         failure = QStringLiteral("The DNS answer could not get back. %1").arg(failure);
         return false;
     }
     if (!found)
-        return fail(from, QStringLiteral("The name “%1” does not exist in this workspace.").arg(name));
+        return fail(from, wanted ? QStringLiteral("%1 exists, but has no usable IP address, so the DNS server has nothing to answer.").arg(wanted->name)
+                                 : QStringLiteral("The name “%1” does not exist in this workspace.").arg(name));
     address = *found;
     return true;
 }
@@ -295,6 +297,7 @@ PingResult Simulator::ping(const Network &net, int from, const QString &target)
     }
 
     std::optional<Ip> source;
+    const qsizetype first = r.steps.size(); // before it: the question to the DNS server
     const int destination = carry(net, from, source, address, QStringLiteral("echo request"), false, r, failure);
     if (!destination) {
         r.summary = QStringLiteral("Failed: %1").arg(failure);
@@ -312,9 +315,9 @@ PingResult Simulator::ping(const Network &net, int from, const QString &target)
         return r;
     }
     QStringList routers;
-    for (const Step &s : std::as_const(r.steps)) {
+    for (const Step &s : r.steps.mid(first)) {
         const Device *at = net.device(s.device);
-        if (s.kind == Step::Kind::Decision && at->type == DeviceType::Router && !s.returning && !routers.contains(at->name))
+        if (s.kind == Step::Kind::Decision && at->type == DeviceType::Router && !s.returning && s.device != from && !routers.contains(at->name))
             routers << at->name;
     }
     r.ok = true;
@@ -331,6 +334,25 @@ QList<Problem> Simulator::check(const Network &net)
 {
     using S = Problem::Severity;
     QList<Problem> list;
+    const auto owned = [&net](Ip ip) {
+        for (const Device &d : net.devices()) {
+            for (const Interface &i : d.ports) {
+                if (i.usable() && *i.ip == ip)
+                    return true;
+            }
+        }
+        return false;
+    };
+    const auto joined = [&net](int a, int b) { // by cables that are switched on
+        QList<int> found{a};
+        for (int n = 0; n < found.size(); ++n) {
+            for (const Link &l : net.links()) {
+                if (l.up && l.touches(found.at(n)) && !found.contains(l.other(found.at(n))))
+                    found << l.other(found.at(n));
+            }
+        }
+        return found.contains(b);
+    };
     QSet<QString> seenSegments;
     bool loopReported = false;
 
@@ -370,6 +392,7 @@ QList<Problem> Simulator::check(const Network &net)
             const Segment segment = broadcastDomain(net, d.id, p);
             QStringList segmentKey{QStringLiteral("%1:%2").arg(d.id).arg(p)};
             QString different;
+            int differentFrom = 0;
             for (const Endpoint &e : segment.endpoints) {
                 const Device *o = net.device(e.device);
                 const Interface &j = o->ports.at(e.port);
@@ -378,15 +401,17 @@ QList<Problem> Simulator::check(const Network &net)
                     continue;
                 if (j.ip == i.ip && (o->id > d.id || (o->id == d.id && e.port > p)))
                     list << Problem{S::Error, o->id, QStringLiteral("%1 and %2 both use %3. An address may exist only once.")
-                                                         .arg(d.name, o->name, ipText(*i.ip))};
-                else if (different.isEmpty() && (i.prefix != j.prefix || !sameNetwork(*i.ip, *j.ip, i.prefix)))
+                                                         .arg(d.name, o->name, ipText(*i.ip)), d.id};
+                else if (different.isEmpty() && (i.prefix != j.prefix || !sameNetwork(*i.ip, *j.ip, i.prefix))) {
+                    differentFrom = o->id;
                     different = QStringLiteral("%1 (%2) and %3 (%4) are on the same cable or switch, but in different networks.")
                                     .arg(d.name, networkText(*i.ip, i.prefix), o->name, networkText(*j.ip, j.prefix));
+                }
             }
             segmentKey.sort();
             const QString key = segmentKey.join(QLatin1Char(' '));
             if (!different.isEmpty() && !seenSegments.contains(key)) {
-                add(S::Warning, different);
+                list << Problem{S::Warning, d.id, different, differentFrom};
                 seenSegments.insert(key); // once per segment is enough
             }
         }
@@ -399,7 +424,35 @@ QList<Problem> Simulator::check(const Network &net)
                 if (!reachable)
                     add(S::Error, QStringLiteral("%1: the next hop %2 is not in any network of this router, so the route is not used.")
                                       .arg(d.name, ipText(r.nextHop)));
+                else if (!owned(r.nextHop))
+                    add(S::Warning, QStringLiteral("%1: nobody has the next hop %2, so the route to %3 leads nowhere.")
+                                        .arg(d.name, ipText(r.nextHop), networkText(r.network, r.prefix)));
             }
+            bool works = false;
+            for (int p = 0; p < d.ports.size(); ++p) {
+                const Link *cable = net.linkAt(d.id, p);
+                works |= d.ports.at(p).usable() && portWorks(net, d, p);
+                if (d.ports.at(p).usable() && cable && !cable->up)
+                    add(S::Warning, QStringLiteral("%1 %2: its cable is switched off.").arg(d.name, d.ports.at(p).name));
+            }
+            // Networks with end devices that are joined to this router by cables,
+            // but that it does not know a way to.
+            QStringList unknown;
+            for (const Device &o : net.devices()) {
+                if (!works || !o.isHost() || !o.ports.first().usable() || !joined(d.id, o.id))
+                    continue;
+                const Ip ip = *o.ports.first().ip;
+                bool knows = false;
+                for (const Interface &i : d.ports)
+                    knows |= i.usable() && sameNetwork(*i.ip, ip, i.prefix);
+                for (const Route &r : d.routes)
+                    knows |= sameNetwork(r.network, ip, r.prefix);
+                const QString network = networkText(ip, o.ports.first().prefix);
+                if (!knows && !unknown.contains(network))
+                    unknown << network;
+            }
+            for (const QString &network : std::as_const(unknown))
+                add(S::Warning, QStringLiteral("%1 has no route to %2, so it cannot pass anything on to it.").arg(d.name, network));
             continue;
         }
 

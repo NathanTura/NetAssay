@@ -129,6 +129,7 @@ public:
     static constexpr int kHeight = 600;
     static constexpr QSize kSmallest{300, 320};
     static constexpr int kShadow = 18;
+    static constexpr int kMostAnswers = 60;
     static constexpr int kGap = 10; // to the button
 
 signals:
@@ -176,6 +177,7 @@ private:
     QPushButton *m_clear = nullptr;
     QScrollArea *m_scroll = nullptr;
     QVBoxLayout *m_entries = nullptr;
+    QScrollArea *m_askScroll = nullptr; // questions and simulations
     QWidget *m_questions = nullptr;
     QList<QPushButton *> m_buttons;
     QLabel *m_simulationsTitle = nullptr;

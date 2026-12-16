@@ -45,6 +45,7 @@ struct Problem
     Severity severity = Severity::Warning;
     int device = 0; // 0: about the whole network
     QString text;
+    int other = 0;  // the second device of a conflict
 };
 
 class Simulator
