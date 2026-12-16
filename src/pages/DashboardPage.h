@@ -162,8 +162,6 @@ private:
     bool m_hideExternal = false;
     QDateTime m_webAnsweredAt; // the last successful web request
     bool webAnsweredWith(const Measurement &reach) const;
-    std::optional<SpeedTestResult> m_speed;
-    QString m_speedError;
     QPushButton *m_details = nullptr;
     QVariantAnimation *m_slide = nullptr;
     bool m_openBeside = true;

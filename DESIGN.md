@@ -38,7 +38,7 @@ Each state has its own shape, so it can be read without colour: tick (OK), movin
 - **Sidebar:** icon and name; the open page has a tinted ground and a short accent bar. The connection to Ubuntu is at the foot.
 - **Icons:** one set of line icons in `resources/icons`, 20 px grid, 1.5 px strokes.
 - **Tables:** quiet header, hairlines, one continuous highlight per row (`TableStyle`).
-- **Overview:** fills the window. The connection on top, the network activity on the page itself with all the height that is left, and one side surface (340 to 450 px) for short lines of text. Hairlines separate the parts; there are no cards. Below 880 px the side surface moves underneath (`Overview`).
+- **Overview:** fills the window. The connection is the centre of it: internet, gateway and this PC, large, across the full width. Below it the network activity on the page itself, and one side surface (340 to 450 px) for short lines of text. Hairlines separate the parts; there are no cards. Below 880 px the side surface moves underneath (`Overview`).
 - **Inspector:** beside the table in a wide window, below it in a narrow one, and closable (`MethodPanel`).
 - **Speed dial:** a round button that becomes the dial while a test runs (`SpeedDial`).
 

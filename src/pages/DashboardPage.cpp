@@ -329,8 +329,6 @@ void DashboardPage::updateOverview()
     d.address = m_model->measurement(kAddressRow);
     d.gateway = m_model->measurement(kGatewayRow);
     d.dns = m_model->measurement(kDnsRow);
-    d.speed = m_speed;
-    d.speedError = m_speedError;
     d.reach = m_model->measurement(kReachRow);
     d.latency = m_model->measurement(kLatencyRow);
     d.loss = m_model->measurement(kLossRow);
@@ -779,8 +777,6 @@ void DashboardPage::applySpeedTest(const SpeedTestResult &result)
         }
         setRowFromResult(row, m);
     };
-    m_speed = result;
-    m_speedError.clear();
     apply(kDownloadRow, result.download, QStringLiteral("download"));
     apply(kUploadRow, result.upload, QStringLiteral("upload"));
     m_model->markStale(QDateTime::currentDateTimeUtc()); // a saved result may be old
@@ -790,7 +786,6 @@ void DashboardPage::applySpeedTestFailure(const ScriptResult &result)
 {
     if (result.outcome == ScriptResult::Outcome::Cancelled)
         return; // the user stopped it: the previous values are still what was last measured
-    m_speedError = result.message;
     for (int row : {kDownloadRow, kUploadRow}) {
         Measurement m = m_model->measurement(row);
         if (m.state == MeasurementState::Ok || m.state == MeasurementState::Stale) {

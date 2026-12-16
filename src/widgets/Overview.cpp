@@ -92,21 +92,22 @@ QPushButton *Section::addLink(const QString &text)
     return b;
 }
 
-// ---- Path to the internet -------------------------------------------------------------------------
+// ---- The connection -----------------------------------------------------------------------------------
 
-// Internet, gateway and Ubuntu on this PC, in one line. The line between them is
-// solid and green only where an answer came back; the rest is dashed.
+// The centre of the page: internet, gateway and this PC, large, with the way
+// between them. A line is solid and green only where an answer came back, and
+// carries the time that answer took; otherwise it is dashed.
 class PathView : public QWidget
 {
 public:
     explicit PathView(QWidget *parent)
         : QWidget(parent)
     {
-        setFixedHeight(48);
-        setMinimumWidth(420);
+        setMinimumSize(500, 190);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         for (QLabel *&label : m_values) {
             label = new QLabel(this);
-            label->setObjectName(QStringLiteral("sectionNote"));
+            label->setObjectName(QStringLiteral("pathAddress"));
             label->setTextFormat(Qt::PlainText);
             label->setTextInteractionFlags(Qt::TextSelectableByMouse);
         }
@@ -115,12 +116,10 @@ public:
     {
         m_data = data;
         setAccessibleDescription(words());
-        setToolTip(words());
-        // On the internet this connection is known by its external address.
         m_values[0]->setText(known(m_data.external)                                ? m_data.external.value.toString()
                              : m_data.external.state == MeasurementState::Unavailable ? m_data.external.error
-                             : m_data.external.state == MeasurementState::Pending     ? QStringLiteral("Asking for your address…")
-                                                                                      : QStringLiteral("Your address is unknown"));
+                             : m_data.external.state == MeasurementState::Pending     ? QStringLiteral("Asking…")
+                                                                                      : QStringLiteral("Unknown"));
         m_values[0]->setToolTip(known(m_data.external) ? QStringLiteral("Your address on the internet, as Cloudflare sees it") : m_data.external.error);
         m_values[1]->setText(valueOr(m_data.gateway));
         m_values[2]->setText(valueOr(m_data.address));
@@ -144,54 +143,72 @@ protected:
         const Theme::Palette &c = Theme::colors();
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const double y = height() / 2.0;
         const bool noPing = known(m_data.reach) && !m_data.online;
         const bool reached = m_data.online || m_data.webOnly;
+        const double icon = iconSize();
+        const double y = top() + icon / 2;
 
         int i = 0;
-        for (const auto &[icon, name, lit] : {std::tuple{"network", "Internet", reached}, std::tuple{"gateway", "Gateway", known(m_data.gateway)},
-                                              std::tuple{"computer", "This PC, eth0", known(m_data.address)}}) {
-            p.drawPixmap(QPointF(textLeft(i) - kIcon - 12, y - kIcon / 2),
-                         Theme::iconPixmap(QString::fromLatin1(icon), lit ? c.accent : c.muted, int(kIcon), devicePixelRatioF()));
-            text(p, {textLeft(i), y - 21, kText, 20}, QString::fromLatin1(name), Theme::uiFont(14, QFont::DemiBold), c.ink);
-            ++i;
+        for (const auto &[file, name, meaning, lit] :
+             {std::tuple{"network-large", "Internet", "Your public address", reached}, std::tuple{"gateway-large", "Gateway", "The way out of this PC", known(m_data.gateway)},
+              std::tuple{"computer-large", "This PC", "Ubuntu, eth0", known(m_data.address)}}) {
+            const double x = centre(i++);
+            p.drawPixmap(QPointF(x - icon / 2, top()), Theme::iconPixmap(QString::fromLatin1(file), lit ? c.accent : c.muted, int(icon), devicePixelRatioF()));
+            text(p, {x - slot() / 2, top() + icon + 8, slot(), 28}, QString::fromLatin1(name), Theme::uiFont(19, QFont::DemiBold), c.ink, Qt::AlignCenter);
+            text(p, {x - slot() / 2, top() + icon + 62, slot(), 20}, QString::fromLatin1(meaning), Theme::uiFont(13), c.muted, Qt::AlignCenter);
         }
 
         // Without an answer only the way to the internet is marked: whether the
         // gateway works was not tested by itself.
         const bool broken = !reached && (noPing || m_data.reach.state == MeasurementState::Failed);
         for (int k = 0; k < 2; ++k) {
-            const double from = textLeft(k) + qMax(kText, double(m_values[k]->width())) + 6; // an IPv6 address is long
-            const double to = textLeft(k + 1) - kIcon - 24;
-            if (to - from < 16)
-                continue;
-            p.setPen(QPen(reached ? c.ok : broken && k == 0 ? c.failed : c.rule, 2, reached ? Qt::SolidLine : Qt::DashLine, Qt::RoundCap));
+            const double from = centre(k) + icon / 2 + 22;
+            const double to = centre(k + 1) - icon / 2 - 22;
+            p.setPen(QPen(reached ? c.ok : broken && k == 0 ? c.failed : c.rule, 3, reached ? Qt::SolidLine : Qt::DashLine, Qt::RoundCap));
             p.drawLine(QPointF(from, y), QPointF(to, y));
             if (k > 0)
                 continue;
-            const QString said = m_data.online && known(m_data.latency)
-                                     ? QStringLiteral("%1 in %2 ms").arg(m_data.target, QString::number(m_data.latency.value.toDouble(), 'f', 0))
-                                 : m_data.webOnly ? QStringLiteral("Web works, no pings")
-                                 : noPing         ? QStringLiteral("No answer from %1").arg(m_data.target)
-                                                  : QString();
-            if (QFontMetricsF(Theme::uiFont(12)).horizontalAdvance(said) <= to - from + 8) // else it is in the description
-                text(p, {from - 4, y - 22, to - from + 8, 18}, said, Theme::uiFont(12), broken ? c.failed : c.ink2, Qt::AlignCenter);
+            QString above, below;
+            if (m_data.online && known(m_data.latency)) {
+                const double lost = m_data.loss.value.toDouble();
+                above = QStringLiteral("%1 ms").arg(m_data.latency.value.toDouble(), 0, 'f', 0);
+                below = QStringLiteral("%1 answers, %2").arg(m_data.target, lost > 0 ? QStringLiteral("%1% lost").arg(m_data.loss.value.toString()) : QStringLiteral("nothing lost"));
+            } else if (m_data.webOnly) {
+                above = QStringLiteral("Web works");
+                below = QStringLiteral("%1 does not answer pings").arg(m_data.target);
+            } else if (noPing) {
+                above = QStringLiteral("No answer");
+                below = QStringLiteral("from %1").arg(m_data.target);
+            } else if (m_data.reach.state == MeasurementState::Pending) {
+                above = QStringLiteral("Checking…");
+            }
+            const auto put = [&](const QString &s, double at, const QFont &font, const QColor &colour) {
+                const double w = QFontMetricsF(font).horizontalAdvance(s) + 4;
+                if (w <= to - from + 24) // no room in a narrow window: the status line says it too
+                    text(p, {(from + to - w) / 2, at, w, 26}, s, font, colour, Qt::AlignCenter);
+            };
+            put(above, y - 34, Theme::uiFont(19, QFont::DemiBold), broken ? c.failed : c.ink);
+            put(below, y + 8, Theme::uiFont(13), c.muted);
         }
     }
 
 private:
-    static constexpr double kIcon = 34;
-    static constexpr double kText = 132;
-
-    double textLeft(int i) const
+    // Larger in a larger window, within reason.
+    double iconSize() const { return qBound(64.0, height() * 0.34, 104.0); }
+    double top() const { return (height() - iconSize() - 82) / 2; }
+    double slot() const { return qMin(260.0, width() / 3.0); }
+    // Not pushed to the edges of a very wide window.
+    double centre(int i) const
     {
-        const double first = kIcon + 8;
-        return first + (width() - first - kText) * i / 2.0;
+        const double span = qMin(double(width()), 1280.0) - slot();
+        return width() / 2.0 + (i - 1) * span / 2;
     }
     void place()
     {
-        for (int i = 0; i < 3; ++i)
-            m_values[i]->setGeometry(int(textLeft(i)), height() / 2, m_values[i]->sizeHint().width() + 2, 20);
+        for (int i = 0; i < 3; ++i) {
+            const int w = m_values[i]->sizeHint().width() + 2;
+            m_values[i]->setGeometry(int(centre(i) - w / 2.0), int(top() + iconSize() + 37), w, 24);
+        }
     }
 
     OverviewData m_data;
@@ -304,69 +321,6 @@ private:
     QString m_problem;
 };
 
-// ---- Speed test ---------------------------------------------------------------------------------------
-
-class SpeedView : public QWidget
-{
-public:
-    explicit SpeedView(QWidget *parent)
-        : QWidget(parent)
-    {
-        setMinimumWidth(240);
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    }
-    QSize sizeHint() const override { return {300, !m_result ? 42 : m_error.isEmpty() ? 66 : 84}; }
-    void setResult(const std::optional<SpeedTestResult> &result, const QString &error)
-    {
-        m_result = result;
-        m_error = error;
-        setAccessibleDescription(words());
-        setToolTip(words());
-        updateGeometry();
-        update();
-    }
-    QString words() const
-    {
-        if (!m_result)
-            return m_error.isEmpty() ? QStringLiteral("Not tested") : m_error;
-        const auto speed = [](const std::optional<SpeedTransfer> &t) { return t ? mbps(*t) : QStringLiteral("not measured"); };
-        return QStringLiteral("Download %1, upload %2").arg(speed(m_result->download), speed(m_result->upload));
-    }
-
-protected:
-    static QString mbps(const SpeedTransfer &t) { return QStringLiteral("%1 Mbps").arg(t.mbps, 0, 'f', t.mbps < 10 ? 2 : 1); }
-
-    void paintEvent(QPaintEvent *) override
-    {
-        const Theme::Palette &c = Theme::colors();
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        if (!m_result) {
-            Stamp::paintSymbol(&p, {7, 11}, m_error.isEmpty() ? MeasurementState::NotTested : MeasurementState::Failed);
-            text(p, {22, 1, width() - 22.0, 20}, m_error.isEmpty() ? QStringLiteral("No speed test was run yet") : m_error, Theme::uiFont(13), c.ink2);
-            text(p, {22, 21, width() - 22.0, 18}, QStringLiteral("It uses internet data, so it only starts when you ask"), Theme::uiFont(12), c.muted);
-            return;
-        }
-        const double half = width() / 2.0;
-        int i = 0;
-        for (const auto &[name, t, colour] : {std::tuple{"Download", m_result->download, c.accent}, std::tuple{"Upload", m_result->upload, c.upload}}) {
-            const double x = i++ * half;
-            text(p, {x, 0, half - 10, 17}, QString::fromLatin1(name), Theme::uiFont(12), c.muted);
-            text(p, {x, 17, half - 10, 25}, t ? mbps(*t) : QStringLiteral("Not measured"), t ? Theme::uiFont(17, QFont::DemiBold) : Theme::uiFont(13), t ? colour : c.muted);
-        }
-        QStringList how{m_result->time.toLocalTime().toString(QStringLiteral("d MMM yyyy, HH:mm"))};
-        if (m_result->latencyMs)
-            how << QStringLiteral("latency %1 ms").arg(*m_result->latencyMs, 0, 'f', 0);
-        text(p, {0, 46, double(width()), 18}, how.join(QStringLiteral(" · ")), Theme::uiFont(12), c.muted);
-        if (!m_error.isEmpty())
-            text(p, {0, 64, double(width()), 18}, QStringLiteral("A newer test failed: %1").arg(m_error), Theme::uiFont(12), c.failed);
-    }
-
-private:
-    std::optional<SpeedTestResult> m_result;
-    QString m_error;
-};
-
 // ---- Recent activity -----------------------------------------------------------------------------------
 
 // What happened in this session, newest first: as many lines as fit.
@@ -471,17 +425,17 @@ Overview::Overview(QWidget *parent)
     connect(m_refresh, &QPushButton::clicked, this, &Overview::refreshRequested);
 
     auto *pathRow = new QHBoxLayout;
-    pathRow->setContentsMargins(kMargin, 38, kMargin, 26);
+    pathRow->setContentsMargins(kMargin, 18, kMargin, 26);
     m_path = new PathView(this);
     pathRow->addWidget(m_path);
-    layout->addLayout(pathRow);
+    layout->addLayout(pathRow, 4); // the connection is what this page is about
     layout->addWidget(hairline(this));
 
     m_split = new QSplitter(Qt::Horizontal, this);
     m_split->setObjectName(QStringLiteral("contentSplitter"));
     m_split->setChildrenCollapsible(false);
     m_split->setHandleWidth(1);
-    layout->addWidget(m_split, 1);
+    layout->addWidget(m_split, 6);
 
     // ---- Main area: network activity ---------------------------------------------
     auto *main = new QWidget(m_split);
@@ -507,7 +461,7 @@ Overview::Overview(QWidget *parent)
     activity->body()->addWidget(m_counters);
     ml->addWidget(activity, 1);
 
-    // ---- Side surface: check, speed test, recent activity ---------------------------
+    // ---- Side surface: website check, recent activity ---------------------------
     m_side = new QFrame(m_split);
     m_side->setObjectName(QStringLiteral("sideSurface"));
     auto *sl = new QVBoxLayout(m_side);
@@ -517,12 +471,6 @@ Overview::Overview(QWidget *parent)
     m_check = new WebsiteCheck(m_side);
     check->body()->addWidget(m_check);
     sl->addWidget(check);
-    sl->addWidget(hairline(m_side));
-    auto *speed = new Section(QStringLiteral("Last speed test"), m_side);
-    connect(speed->addLink(QStringLiteral("Speed test")), &QPushButton::clicked, this, [this] { emit pageRequested(QStringLiteral("speedtest")); });
-    m_speed = new SpeedView(m_side);
-    speed->body()->addWidget(m_speed);
-    sl->addWidget(speed);
     sl->addWidget(hairline(m_side));
     auto *recent = new Section(QStringLiteral("Recent activity"), m_side);
     connect(recent->addLink(QStringLiteral("Diagnostics")), &QPushButton::clicked, this, [this] { emit pageRequested(QStringLiteral("diagnostics")); });
@@ -585,7 +533,6 @@ void Overview::setData(const OverviewData &d)
     } else {
         m_counters->setText(QStringLiteral("Ubuntu, eth0: the counters were not read yet"));
     }
-    m_speed->setResult(d.speed, d.speedError);
     m_activity->setEvents(d.events);
 }
 
@@ -597,8 +544,6 @@ QString Overview::words(const QString &part) const
         return m_received->text() + QStringLiteral(", ") + m_sent->text();
     if (part == QLatin1String("counters"))
         return m_counters->text();
-    if (part == QLatin1String("speed"))
-        return m_speed->words();
     if (part == QLatin1String("path"))
         return m_path->words();
     if (part == QLatin1String("activity"))

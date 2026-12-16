@@ -2,7 +2,6 @@
 
 #include "core/Measurement.h"
 #include "services/NetworkService.h"
-#include "services/SpeedTestService.h"
 
 #include <QWidget>
 #include <optional>
@@ -15,7 +14,6 @@ class QLabel;
 class QPushButton;
 class QSplitter;
 class QVBoxLayout;
-class SpeedView;
 class TrafficChart;
 class WebsiteCheck;
 
@@ -35,8 +33,6 @@ struct OverviewData
     std::optional<InterfaceStats> counters; // of eth0, since Ubuntu started
     QString trafficProblem;                 // why there are no new readings
 
-    std::optional<SpeedTestResult> speed; // the last finished test
-    QString speedError;                   // why a newer one did not work
 
     // Something that happened: a test result, or a host that went away or came back.
     struct Event
@@ -68,10 +64,10 @@ private:
     QVBoxLayout *m_body = nullptr;
 };
 
-// The Dashboard's first view. On top the connection; below it, taking all the
-// height there is, the network activity; beside it one continuous surface with
-// the website check, the last speed test and what happened recently. In a
-// narrow window that surface moves underneath.
+// The Dashboard's first view. The connection comes first and largest: internet,
+// gateway, this PC. Below it the network activity, and beside that one surface
+// with the website check and what happened recently. In a narrow window that
+// surface moves underneath.
 class Overview : public QWidget
 {
     Q_OBJECT
@@ -124,6 +120,5 @@ private:
 
     QFrame *m_side = nullptr;
     WebsiteCheck *m_check = nullptr;
-    SpeedView *m_speed = nullptr;
     ActivityList *m_activity = nullptr;
 };

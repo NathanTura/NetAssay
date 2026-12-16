@@ -31,10 +31,9 @@ NetAssay measures a network with Unix tools that run in Ubuntu on WSL 2. To inst
 
 The first view fills the window and adapts to its size:
 
-- **Top:** whether the internet answers and how fast, your address there, the gateway and this PC's address. Addresses can be selected and copied.
+- **Connection:** internet, gateway and this PC with their addresses, and how long an answer from the internet takes. A green line means an answer came through. Addresses can be selected and copied.
 - **Network activity:** what Ubuntu received and sent over the last five minutes, and its counters since it started. Windows programs do not appear here. Where nothing was measured, the line has a gap.
 - **Check a website:** type a name and press **Check**. Three tests run: is the name known, does it answer a ping, does its page open. Many websites ignore pings and are up all the same. Open a website by its name, not by the address found: one server often holds many websites, and its bare address can show "404 Not Found".
-- **Last speed test:** the newest result, with its date.
 - **Recent activity:** results of your tests, and hosts of the Host monitor page that missed three checks in a row or came back.
 
 **All values** lists ten measurements; click one to see its command, tool and unit. **Refresh** measures everything again except the speed.

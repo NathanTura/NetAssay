@@ -187,6 +187,10 @@ QLabel#rateUp {
     font-size: 14px;
     font-weight: 600;
 }
+QLabel#pathAddress {
+    color: {{ink2}};
+    font-size: 15px;
+}
 QLabel#panelTitle {
     color: {{ink}};
     font-size: 15px;

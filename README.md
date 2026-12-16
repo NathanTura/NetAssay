@@ -8,7 +8,7 @@ A network utility manager for Windows 11, written in C++ with Qt 6. The measurin
 
 | Page | What it does | Tools |
 |---|---|---|
-| Dashboard | Connection, network activity, a website check, the last speed test and recent results at a glance; ten key measurements with value, command, time and status behind one button | all of the below |
+| Dashboard | The connection from the internet to this PC, network activity, a website check and recent results at a glance; ten key measurements with value, command, time and status behind one button | all of the below |
 | Network | Interfaces, addresses, gateway, DNS, routes, traffic counters | `ip`, `/etc/resolv.conf` |
 | Connections | Listening ports and active sockets, with filter and search | `ss` |
 | Host monitor | Watches a list of hosts: online state, latency, availability | `ping` |
@@ -63,7 +63,10 @@ Qt's `bin` folder must come first on `PATH`.
 
 ## Tests
 
+A normal build leaves the tests out, so that it stays quick. Build them first:
+
 ```powershell
+cmake --build --preset mingw-debug --target all_tests
 ctest --preset mingw-debug
 ```
 

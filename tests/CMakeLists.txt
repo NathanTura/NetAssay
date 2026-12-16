@@ -1,9 +1,17 @@
 # QtTest unit tests. Each test is a small console program registered with CTest.
-# Run them with:  ctest --preset mingw-debug
+# Build and run them with:
+#   cmake --build --preset mingw-debug --target all_tests
+#   ctest --preset mingw-debug
+# They are not part of a normal build: each one links the whole app, so building
+# them every time made "Run" in Qt Creator take minutes instead of seconds.
 # (The test preset sets QT_QPA_PLATFORM=offscreen so no windows pop up.)
+
+add_custom_target(all_tests)
 
 function(netman_add_test name)
     qt_add_executable(${name} ${name}.cpp)
+    set_target_properties(${name} PROPERTIES EXCLUDE_FROM_ALL TRUE)
+    add_dependencies(all_tests ${name})
     target_link_libraries(${name} PRIVATE netman_core Qt6::Test)
     target_compile_definitions(${name} PRIVATE NETMAN_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
     add_test(NAME ${name} COMMAND ${name})

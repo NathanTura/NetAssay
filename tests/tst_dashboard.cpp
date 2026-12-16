@@ -289,7 +289,6 @@ private slots:
         QCOMPARE(words("traffic"), QStringLiteral("↓ —, ↑ —")); // not "0 bit/s"
         QVERIFY(words("counters").contains(QStringLiteral("not read yet")));
         QCOMPARE(words("activity"), QStringLiteral("Nothing yet"));
-        QCOMPARE(words("speed"), QStringLiteral("Not tested"));
 
         PingResult ping;
         ping.transmitted = ping.received = 4;
@@ -305,13 +304,6 @@ private slots:
         const QDateTime now = ping.collectedAt;
         page.setTraffic({{now.addSecs(-2), 4000, 2000}, {now, 12400, 1000}});
         QTRY_COMPARE(words("traffic"), QStringLiteral("↓ 12.4 kbit/s, ↑ 1.0 kbit/s"));
-
-        SpeedTestResult speed;
-        speed.time = now;
-        speed.download = SpeedTransfer{};
-        speed.download->mbps = 12;
-        page.applySpeedTest(speed);
-        QTRY_COMPARE(words("speed"), QStringLiteral("Download 12.0 Mbps, upload not measured"));
 
         HostStats host(QStringLiteral("1.1.1.1"));
         HostCheck up;
@@ -458,7 +450,7 @@ private slots:
         for (const QList<QVariant> &call : asked)
             pages << call.first().toString();
         pages.sort();
-        QCOMPARE(pages, (QStringList{QStringLiteral("diagnostics"), QStringLiteral("network"), QStringLiteral("speedtest")}));
+        QCOMPARE(pages, (QStringList{QStringLiteral("diagnostics"), QStringLiteral("network")}));
         page.overview()->refreshButton()->click();
         QCOMPARE(refreshed.count(), 1);
 
