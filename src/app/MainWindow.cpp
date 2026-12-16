@@ -317,6 +317,37 @@ void MainWindow::connectBackend()
     connect(net, &NetworkService::externalAddressStarted, m_dashboard, &DashboardPage::setExternalChecking);
     connect(net, &NetworkService::externalAddressKnown, m_dashboard, &DashboardPage::applyExternalAddress);
     connect(net, &NetworkService::externalAddressFailed, m_dashboard, &DashboardPage::applyExternalFailure);
+    // Traffic is read for as long as the window is open, so that its history has
+    // no holes: often while the Dashboard is looked at, seldom otherwise. After a
+    // failure it pauses, so that a stopped WSL is not asked again and again.
+    m_live = new QTimer(this);
+    connect(net, &NetworkService::refreshed, m_live, [this, net] {
+        m_dashboard->setTraffic(net->traffic().value(QStringLiteral("eth0")));
+        m_live->start(m_dashboard->isOverviewVisible() ? kLiveMs : kBackgroundMs);
+    });
+    connect(net, &NetworkService::refreshFailed, m_live, &QTimer::stop);
+    connect(m_live, &QTimer::timeout, this, [this, net] {
+        if (isVisible() && !isMinimized() && !net->isRefreshing())
+            net->refresh();
+    });
+    // The state at the top stays current while it is looked at.
+    auto *again = new QTimer(this);
+    connect(again, &QTimer::timeout, this, [this] {
+        if (m_firstValuesRequested && m_dashboard->isOverviewVisible())
+            runDashboardPing();
+    });
+    again->start(kPingAgainMs);
+    // When a watched host stops answering, the connection itself may be gone:
+    // look at once instead of showing "Online" until the next round.
+    connect(m_backend->monitor(), &MonitorService::hostUpdated, again, [this, again](const QString &host) {
+        const HostStats *s = m_backend->monitor()->stats(host);
+        const qsizetype n = s ? s->history.size() : 0;
+        const bool justLost = n >= 3 && !s->history.at(n - 1).online && !s->history.at(n - 2).online && s->history.at(n - 3).online;
+        if (justLost && m_firstValuesRequested && m_dashboard->isOverviewVisible() && again->remainingTime() < kPingAgainMs - 10000) {
+            runDashboardPing();
+            again->start(kPingAgainMs);
+        }
+    });
     ConnectionsService *sockets = m_backend->connections();
     connect(sockets, &ConnectionsService::refreshStarted, m_dashboard,
             [this] { m_dashboard->markRunning({DashboardPage::kListeningRow}); });

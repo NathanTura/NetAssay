@@ -60,6 +60,10 @@ public:
     // Hosts, tests and report sections of the overview come from here.
     void setRecord(const SessionRecord *record);
 
+    // True while the overview is on screen: its traffic is then read more often.
+    bool isOverviewVisible() const;
+    void setTraffic(const QList<TrafficSample> &samples);
+
     // Rows that have no value yet show "Pending" while their command runs.
     void markRunning(const QList<int> &rows);
 
@@ -145,6 +149,9 @@ private:
     QTabWidget *m_tabs = nullptr;
     Overview *m_overview = nullptr;
     const SessionRecord *m_record = nullptr;
+    QList<TrafficSample> m_traffic;
+    std::optional<InterfaceStats> m_counters;
+    QString m_trafficProblem;
     QTimer *m_overviewTimer = nullptr;
     QSplitter *m_split = nullptr;
     QScrollArea *m_sheetScroll = nullptr;

@@ -5,6 +5,7 @@
 #include "ui/Theme.h"
 #include "widgets/StatusStamp.h"
 
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -25,51 +26,48 @@ WebsiteCheck::WebsiteCheck(QWidget *parent)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(14);
+    layout->setSpacing(8);
 
     auto *row = new QHBoxLayout;
     row->setSpacing(8);
     m_input = new QLineEdit(this);
-    m_input->setPlaceholderText(QStringLiteral("Type a website, for example google.com"));
+    m_input->setPlaceholderText(QStringLiteral("For example google.com"));
     m_input->setAccessibleName(QStringLiteral("Website to check"));
     m_input->setMaxLength(300);
-    m_input->setMinimumWidth(160);
-    m_input->setMaximumWidth(380);
+    m_input->setMinimumWidth(120);
     m_button = new QPushButton(QStringLiteral("Check"), this);
-    m_verdict = new QLabel(this);
-    m_verdict->setObjectName(QStringLiteral("checkVerdict"));
-    m_verdict->setWordWrap(true);
-    m_verdict->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    row->addWidget(m_input, 3);
+    m_button->setProperty("variant", QStringLiteral("secondary"));
+    row->addWidget(m_input, 1);
     row->addWidget(m_button);
-    row->addSpacing(8);
-    row->addWidget(m_verdict, 4);
     layout->addLayout(row);
 
-    auto *steps = new QHBoxLayout;
-    steps->setSpacing(18);
+    m_verdict = new QLabel(this);
+    m_verdict->setObjectName(QStringLiteral("checkVerdict"));
+    m_verdict->setTextFormat(Qt::PlainText);
+    m_verdict->setWordWrap(true);
+    m_verdict->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_verdict->hide(); // until there is one
+    layout->addWidget(m_verdict);
+
+    auto *steps = new QGridLayout;
+    steps->setHorizontalSpacing(8);
+    steps->setVerticalSpacing(4);
+    steps->setColumnMinimumWidth(1, 56);
+    steps->setColumnStretch(2, 1);
     const QString titles[] = {QStringLiteral("Name"), QStringLiteral("Ping"), QStringLiteral("Website")};
     for (int i = 0; i < StepCount; ++i) {
-        auto *cell = new QHBoxLayout;
-        cell->setSpacing(9);
         m_symbols[i] = new QLabel(this);
-        m_symbols[i]->setFixedSize(18, 20);
-        auto *words = new QVBoxLayout;
-        words->setSpacing(1);
+        m_symbols[i]->setFixedSize(14, 18);
         auto *title = new QLabel(titles[i], this);
-        title->setObjectName(QStringLiteral("sectionTitle"));
+        title->setObjectName(QStringLiteral("sectionNote"));
         m_texts[i] = new QLabel(this);
-        m_texts[i]->setObjectName(QStringLiteral("sectionNote"));
+        m_texts[i]->setObjectName(QStringLiteral("methodText"));
         m_texts[i]->setWordWrap(true);
         m_texts[i]->setTextFormat(Qt::PlainText); // page titles are written by strangers
-        m_texts[i]->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-        m_texts[i]->setMinimumHeight(2 * QFontMetrics(Theme::uiFont(13)).lineSpacing()); // two lines never move the page
         m_texts[i]->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        words->addWidget(title);
-        words->addWidget(m_texts[i]);
-        cell->addWidget(m_symbols[i], 0, Qt::AlignTop);
-        cell->addLayout(words, 1);
-        steps->addLayout(cell, 1);
+        steps->addWidget(m_symbols[i], i, 0, Qt::AlignTop);
+        steps->addWidget(title, i, 1, Qt::AlignTop);
+        steps->addWidget(m_texts[i], i, 2, Qt::AlignTop);
     }
     layout->addLayout(steps);
 
@@ -200,14 +198,12 @@ void WebsiteCheck::drawSymbols()
 {
     const qreal ratio = devicePixelRatioF();
     for (int i = 0; i < StepCount; ++i) {
-        QPixmap mark(QSize(18, 20) * ratio);
+        QPixmap mark(QSize(14, 18) * ratio);
         mark.setDevicePixelRatio(ratio);
         mark.fill(Qt::transparent);
         {
             QPainter p(&mark);
-            p.translate(9, 10);
-            p.scale(1.3, 1.3);
-            Stamp::paintSymbol(&p, {0, 0}, m_states[i]);
+            Stamp::paintSymbol(&p, {7, 9}, m_states[i]);
         }
         m_symbols[i]->setPixmap(mark);
     }
@@ -216,6 +212,7 @@ void WebsiteCheck::drawSymbols()
 void WebsiteCheck::setVerdict(const QString &text, bool isProblem)
 {
     m_verdict->setText(text);
+    m_verdict->setVisible(!text.isEmpty());
     if (m_verdict->property("problem").toBool() != isProblem) {
         m_verdict->setProperty("problem", isProblem);
         m_verdict->style()->unpolish(m_verdict);

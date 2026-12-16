@@ -5,6 +5,7 @@
 #include "models/MeasurementRecordModel.h"
 #include "pages/MethodPanel.h"
 #include "services/EnvironmentService.h"
+#include "services/MonitorService.h"
 #include "services/NetworkService.h"
 #include "services/DiagnosticsService.h"
 #include "services/ConnectionsService.h"
@@ -31,6 +32,92 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QVBoxLayout>
+#include <algorithm>
+
+namespace {
+
+// A test result as one sentence that needs no network knowledge.
+OverviewData::Event plainResult(const ScriptResult &result)
+{
+    OverviewData::Event t;
+    t.time = result.finishedAt;
+    t.state = MeasurementState::Failed;
+    const bool lookup = result.script.endsWith(QLatin1String("dns_lookup.sh"));
+    const QString target = result.args.value(lookup ? 1 : 0);
+    if (!result.ok()) {
+        t.sentence = result.message.contains(QLatin1String("Name or service not known"))
+                         ? QStringLiteral("%1 was not found").arg(target)
+                         : QStringLiteral("%1: %2").arg(target, result.message);
+        return t;
+    }
+    if (result.script.endsWith(QLatin1String("ping.sh"))) {
+        if (const auto r = PingResult::fromEnvelope(result.envelope, nullptr)) {
+            t.state = r->reachable ? MeasurementState::Ok : MeasurementState::Failed;
+            if (!r->reachable)
+                t.sentence = QStringLiteral("%1 did not answer pings").arg(target);
+            else if (r->received < r->transmitted || !r->avgMs)
+                t.sentence = QStringLiteral("%1 answered %2 of %3 times").arg(target).arg(r->received).arg(r->transmitted);
+            else
+                t.sentence = QStringLiteral("%1 answered in %2 ms").arg(target).arg(*r->avgMs, 0, 'f', *r->avgMs < 10 ? 1 : 0);
+        }
+    } else if (result.script.endsWith(QLatin1String("traceroute.sh"))) {
+        if (const auto r = TraceResult::fromEnvelope(result.envelope, nullptr)) {
+            t.state = r->reached ? MeasurementState::Ok : MeasurementState::Failed;
+            t.sentence = r->reached ? QStringLiteral("%1 is %2 stops away").arg(target).arg(r->hops.size())
+                                    : QStringLiteral("The way to %1 was not found to the end").arg(target);
+        }
+    } else if (result.script.endsWith(QLatin1String("port_check.sh"))) {
+        if (const auto r = PortResult::fromEnvelope(result.envelope, nullptr)) {
+            t.state = r->connectMs ? MeasurementState::Ok : MeasurementState::Failed;
+            t.sentence = (r->connectMs                             ? QStringLiteral("%1 is open on port %2")
+                          : r->result == QLatin1String("closed") ? QStringLiteral("%1 is closed on port %2")
+                                                                 : QStringLiteral("%1 gave no answer on port %2"))
+                             .arg(target, result.args.value(1));
+        }
+    } else if (result.script.endsWith(QLatin1String("web_check.sh"))) {
+        if (const auto r = WebResult::fromEnvelope(result.envelope, nullptr)) {
+            t.state = r->status > 0 && r->status < 400 ? MeasurementState::Ok : MeasurementState::Failed;
+            t.sentence = (r->status == 0    ? QStringLiteral("%1 has no website that answers")
+                          : r->status < 400 ? QStringLiteral("The website %1 opens")
+                                            : QStringLiteral("%1 answers with an error page")).arg(target);
+        }
+    } else if (const auto r = DnsResult::fromEnvelope(result.envelope, nullptr)) {
+        const bool reverse = r->mode == QLatin1String("reverse");
+        const QStringList found = reverse ? r->names : r->addresses;
+        t.state = found.isEmpty() ? MeasurementState::Failed : MeasurementState::Ok;
+        if (r->nxdomain)
+            t.sentence = QStringLiteral("%1 does not exist").arg(target);
+        else if (found.isEmpty())
+            t.sentence = QStringLiteral("Nothing was found for %1").arg(target);
+        else
+            t.sentence = (reverse ? QStringLiteral("%1 is %2") : QStringLiteral("%1 has the address %2")).arg(target, found.first());
+    }
+    if (t.sentence.isEmpty())
+        t.sentence = QStringLiteral("%1: the result could not be read").arg(target);
+    return t;
+}
+
+// The moments at which a watched host stopped answering or came back. A lost
+// ping or two happens on any network: only three in a row count as an outage.
+QList<OverviewData::Event> changesOf(const HostStats &host)
+{
+    constexpr int kOutage = 3;
+    QList<OverviewData::Event> list;
+    int missed = 0;
+    for (int i = 0; i < host.history.size(); ++i) {
+        const HostCheck &check = host.history.at(i);
+        if (check.online) {
+            if (missed >= kOutage && missed < i) // it had answered before
+                list << OverviewData::Event{check.time, MeasurementState::Ok, QStringLiteral("%1 answers again").arg(host.host)};
+            missed = 0;
+        } else if (++missed == kOutage && i >= kOutage) {
+            list << OverviewData::Event{host.history.at(i - kOutage + 1).time, MeasurementState::Failed, QStringLiteral("%1 stopped answering").arg(host.host)};
+        }
+    }
+    return list.mid(qMax(0, int(list.size()) - 2)); // a shaky host must not crowd out everything else
+}
+
+} // namespace
 
 DashboardPage::DashboardPage(QWidget *parent)
     : QWidget(parent)
@@ -72,7 +159,7 @@ DashboardPage::DashboardPage(QWidget *parent)
     overviewSheet->setObjectName(QStringLiteral("pageScrollContents"));
     overviewScroll->setWidget(overviewSheet);
     auto *ol = new QVBoxLayout(overviewSheet);
-    ol->setContentsMargins(32, 22, 32, 24);
+    ol->setContentsMargins(0, 0, 0, 0); // the overview reaches the edges of the window
     ol->setSpacing(0);
     m_overview = new Overview(overviewSheet);
     ol->addWidget(m_overview, 1);
@@ -223,6 +310,18 @@ void DashboardPage::pingTargetChanged()
     updateInspector();
 }
 
+bool DashboardPage::isOverviewVisible() const
+{
+    return isVisible() && m_tabs->currentIndex() == 0 && !window()->isMinimized();
+}
+
+void DashboardPage::setTraffic(const QList<TrafficSample> &samples)
+{
+    m_traffic = samples;
+    m_trafficProblem.clear();
+    m_overviewTimer->start();
+}
+
 void DashboardPage::updateOverview()
 {
     OverviewData d;
@@ -238,8 +337,20 @@ void DashboardPage::updateOverview()
     d.online = d.reach.value.toString().startsWith(QLatin1String("Yes"));
     d.target = pingTarget();
     d.webOnly = !d.online && webAnsweredWith(d.reach);
-    if (m_record)
-        d.hosts = m_record->monitoredHosts();
+    d.traffic = m_traffic;
+    d.counters = m_counters;
+    d.trafficProblem = m_trafficProblem;
+    if (m_record) {
+        for (const ScriptResult &result : m_record->tests()) {
+            const bool own = result.script.endsWith(QLatin1String("ping.sh")) && result.args.value(0) == pingTarget();
+            if (!own || !result.ok()) // the connection's own ping is drawn at the top
+                d.events << plainResult(result);
+        }
+        for (const HostStats &host : m_record->monitoredHosts())
+            d.events << changesOf(host);
+        std::stable_sort(d.events.begin(), d.events.end(), [](const OverviewData::Event &a, const OverviewData::Event &b) { return a.time > b.time; });
+        d.events = d.events.mid(0, 40);
+    }
     m_overview->setData(d);
 }
 
@@ -523,7 +634,9 @@ void DashboardPage::applyNetwork(const NetworkSnapshot &snapshot)
     };
 
     Measurement addr = base(QStringLiteral("ip -j addr"));
+    m_counters.reset();
     if (const NetInterface *eth0 = snapshot.find(QStringLiteral("eth0"))) {
+        m_counters = eth0->stats;
         if (!eth0->ipv4.isEmpty()) {
             addr.state = MeasurementState::Ok;
             addr.value = eth0->ipv4.first().cidr;
@@ -562,6 +675,8 @@ void DashboardPage::applyNetwork(const NetworkSnapshot &snapshot)
 
 void DashboardPage::applyNetworkFailure(const ScriptResult &result)
 {
+    m_trafficProblem = result.message;
+    m_overviewTimer->start();
     // A previous OK value stays visible but becomes STALE (with the error in
     // its tooltip); a row that never had a value becomes FAILED.
     for (int row : {kAddressRow, kGatewayRow, kDnsRow}) {

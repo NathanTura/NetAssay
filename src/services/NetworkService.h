@@ -143,7 +143,7 @@ public:
     void remember(const NetworkSnapshot &snapshot);
 
     static constexpr int kTimeoutMs = 20000;
-    static constexpr int kHistory = 60;       // samples kept per interface
+    static constexpr int kHistory = 160;      // samples kept per interface: five minutes at one every 2 s
     static constexpr int kMaxGapSeconds = 15; // older neighbours say nothing about "now"
 
 signals:

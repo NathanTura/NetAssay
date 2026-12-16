@@ -7,7 +7,9 @@ function(netman_add_test name)
     target_link_libraries(${name} PRIVATE netman_core Qt6::Test)
     target_compile_definitions(${name} PRIVATE NETMAN_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
     add_test(NAME ${name} COMMAND ${name})
-    set_tests_properties(${name} PROPERTIES TIMEOUT 180)
+    # No windows on screen, and above all not the real clipboard: a test must not
+    # overwrite what the user copied, nor fail because they copied something.
+    set_tests_properties(${name} PROPERTIES TIMEOUT 180 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
 # UI and design system (no WSL needed)

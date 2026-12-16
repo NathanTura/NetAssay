@@ -164,10 +164,28 @@ QLabel#summaryDetail {
 }
 
 /* ---------- Dashboard panels ---------- */
-QFrame#panel {
+QFrame#hairline {
+    background: {{ruleSoft}};
+    border: none;
+}
+QFrame#sideSurface {
     background: {{surface}};
-    border: 1px solid {{ruleSoft}};
-    border-radius: 8px;
+    border: none;
+    border-left: 1px solid {{ruleSoft}};
+}
+QFrame#sideSurface[stacked="true"] {
+    border-left: none;
+    border-top: 1px solid {{ruleSoft}};
+}
+QLabel#rateDown {
+    color: {{accent}};
+    font-size: 14px;
+    font-weight: 600;
+}
+QLabel#rateUp {
+    color: {{upload}};
+    font-size: 14px;
+    font-weight: 600;
 }
 QLabel#panelTitle {
     color: {{ink}};

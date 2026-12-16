@@ -286,8 +286,10 @@ private slots:
         page.setRecord(&record);
         const auto words = [&page](const char *part) { return page.overview()->words(QString::fromLatin1(part)); };
         QCOMPARE(words("path"), QStringLiteral("Internet not tested, your address there Not tested, gateway Not tested, this PC Not tested"));
+        QCOMPARE(words("traffic"), QStringLiteral("↓ —, ↑ —")); // not "0 bit/s"
+        QVERIFY(words("counters").contains(QStringLiteral("not read yet")));
+        QCOMPARE(words("activity"), QStringLiteral("Nothing yet"));
         QCOMPARE(words("speed"), QStringLiteral("Not tested"));
-        QCOMPARE(page.overview()->hostTable()->rowCount(), 0);
 
         PingResult ping;
         ping.transmitted = ping.received = 4;
@@ -301,6 +303,8 @@ private slots:
         page.applyExternalAddress(address);
         QTRY_VERIFY(words("path").startsWith(QStringLiteral("Internet answers in 23.4 ms, your address there 203.0.113.7")));
         const QDateTime now = ping.collectedAt;
+        page.setTraffic({{now.addSecs(-2), 4000, 2000}, {now, 12400, 1000}});
+        QTRY_COMPARE(words("traffic"), QStringLiteral("↓ 12.4 kbit/s, ↑ 1.0 kbit/s"));
 
         SpeedTestResult speed;
         speed.time = now;
@@ -319,24 +323,40 @@ private slots:
         HostCheck lost;
         lost.time = now;
         lost.resolved = true;
-        gone.add(lost);
+        gone.add(up);
+        for (int i = 0; i < 3; ++i)
+            gone.add(lost);
+        host.add(lost); // a single lost ping is no outage
+        host.add(up);
         record.setMonitoredHosts({host, gone});
         emit record.changed(); // as MonitorService does after every check
-        QTableWidget *hosts = page.overview()->hostTable();
-        QTRY_COMPARE(hosts->rowCount(), 2);
-        QCOMPARE(hosts->item(0, 1)->text(), QStringLiteral("Online"));
-        QCOMPARE(hosts->item(0, 2)->text(), QStringLiteral("20 ms"));
-        QCOMPARE(hosts->item(1, 1)->text(), QStringLiteral("Offline"));
-        QCOMPARE(hosts->item(1, 2)->text(), QStringLiteral("—")); // no answer, so no time
-
+        emit record.changed(); // as MonitorService does after every check
         page.resize(1050, 760);
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));
-        QCOMPARE(page.overview()->columns(), 2);
+        QVERIFY(!page.overview()->isStacked());
         page.grab();
+        // More height is used, not left empty, and is given back again.
+        const int low = page.overview()->height();
+        page.resize(1600, 1000);
+        QTRY_VERIFY(page.overview()->height() > low + 200);
+        page.grab();
+        page.resize(1050, 760);
+        QTRY_COMPARE(page.overview()->height(), low);
         page.resize(680, 560);
-        QTRY_COMPARE(page.overview()->columns(), 1);
+        QTRY_VERIFY(page.overview()->isStacked());
         page.grab();
+
+        // Test results and changes of hosts, newest first.
+        QTRY_COMPARE(words("activity"), QStringLiteral("192.0.2.1 stopped answering"));
+        ScriptResult failed;
+        failed.outcome = ScriptResult::Outcome::ScriptError;
+        failed.script = QStringLiteral("diagnostics/ping.sh");
+        failed.args = {QStringLiteral("no.invalid"), QStringLiteral("4")};
+        failed.message = QStringLiteral("ping: no.invalid: Name or service not known");
+        failed.finishedAt = now.addSecs(60);
+        record.add(failed);
+        QTRY_COMPARE(words("activity"), QStringLiteral("no.invalid was not found; 192.0.2.1 stopped answering"));
 
         // Hidden for pictures that are published.
         page.hideExternalAddress();
@@ -438,7 +458,7 @@ private slots:
         for (const QList<QVariant> &call : asked)
             pages << call.first().toString();
         pages.sort();
-        QCOMPARE(pages, (QStringList{QStringLiteral("diagnostics"), QStringLiteral("monitor"), QStringLiteral("network"), QStringLiteral("speedtest")}));
+        QCOMPARE(pages, (QStringList{QStringLiteral("diagnostics"), QStringLiteral("network"), QStringLiteral("speedtest")}));
         page.overview()->refreshButton()->click();
         QCOMPARE(refreshed.count(), 1);
 

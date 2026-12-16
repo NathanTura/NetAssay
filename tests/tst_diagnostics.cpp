@@ -118,9 +118,9 @@ private slots:
             QVERIFY(path.description(i).startsWith(QStringLiteral("Hop %1:").arg(r->hops.at(i).hop)));
             QCOMPARE(path.description(i).contains(QStringLiteral("no reply")), r->hops.at(i).timeout);
         }
-        path.resize(700, path.sizeHint().height());
-        path.grab();
         path.resize(320, path.sizeHint().height());
+        path.grab();
+        path.resize(700, path.sizeHint().height());
         path.grab();
         // Every address can be selected, and is shown in full.
         QStringList shown;
