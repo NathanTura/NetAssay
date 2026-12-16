@@ -1,6 +1,6 @@
-# AssayNet user guide
+# NetAssay user guide
 
-AssayNet measures a network with Unix tools that run in Ubuntu on WSL 2. To install and start it, see the [README](../README.md).
+NetAssay measures a network with Unix tools that run in Ubuntu on WSL 2. To install and start it, see the [README](../README.md).
 
 ## Read this first
 

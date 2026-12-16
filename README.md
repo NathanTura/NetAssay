@@ -1,4 +1,4 @@
-# AssayNet
+# NetAssay
 
 A network utility manager for Windows 11, written in C++ with Qt 6. The measuring is done by standard Unix tools running in Ubuntu on WSL 2, and every result is shown with the command that produced it.
 

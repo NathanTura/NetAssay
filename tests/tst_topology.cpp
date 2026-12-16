@@ -303,7 +303,7 @@ private slots:
     {
         QString error;
         QVERIFY(!Network::fromJson({}, &error));
-        QVERIFY(error.contains(QStringLiteral("not an AssayNet topology")));
+        QVERIFY(error.contains(QStringLiteral("not a NetAssay topology")));
         const QJsonObject good = example(0).toJson();
 
         const auto withDevice = [&](const char *key, const QJsonValue &value) {

@@ -444,7 +444,7 @@ QString Report::toText() const
     out << QStringLiteral("NETWORK REPORT") << line
         << QStringLiteral("Created:          %1 (local time)").arg(local(createdAt))
         << QStringLiteral("Session started:  %1").arg(local(sessionStartedAt))
-        << QStringLiteral("Made with:        AssayNet %1, Ubuntu in WSL (%2)").arg(appVersion, distro) << QString() << promise << QString();
+        << QStringLiteral("Made with:        NetAssay %1, Ubuntu in WSL (%2)").arg(appVersion, distro) << QString() << promise << QString();
     for (int i = 0; i < sections.size(); ++i) {
         const ReportSection &s = sections.at(i);
         const QString title = QStringLiteral("%1. %2").arg(i + 1).arg(s.title.toUpper());
@@ -551,7 +551,7 @@ QString Report::toHtml() const
         "th{font-weight:600}code,td{font-variant-numeric:tabular-nums}code{font-family:'Cascadia Mono',Consolas,monospace;font-size:13px}\n"
         "@media print{body{margin:0}h2{break-after:avoid}tr{break-inside:avoid}}\n</style>\n</head>\n<body>\n")
                     .arg(e(local(createdAt)));
-    h += QStringLiteral("<h1>Network report</h1>\n<p>Created %1 (local time) with AssayNet %2, Ubuntu in WSL (%3). Session started %4.</p>\n"
+    h += QStringLiteral("<h1>Network report</h1>\n<p>Created %1 (local time) with NetAssay %2, Ubuntu in WSL (%3). Session started %4.</p>\n"
                         "<p class=\"muted\">%5</p>\n")
              .arg(e(local(createdAt)), e(appVersion), e(distro), e(local(sessionStartedAt)), e(kPromise));
     const auto table = [&](const QStringList &columns, const QList<QStringList> &rows) {
@@ -625,7 +625,7 @@ QByteArray Report::toPdf() const
     {
         QPdfWriter pdf(&buffer);
         pdf.setTitle(QStringLiteral("Network report %1").arg(local(createdAt)));
-        pdf.setCreator(QStringLiteral("AssayNet %1").arg(appVersion));
+        pdf.setCreator(QStringLiteral("NetAssay %1").arg(appVersion));
         pdf.setPageSize(QPageSize(QPageSize::A4));
         pdf.setResolution(300);
         document.print(&pdf); // margins and page numbers come from Qt

@@ -9,7 +9,7 @@ namespace AppInfo {
 // Product name.
 inline QString displayName()
 {
-    return QStringLiteral("AssayNet");
+    return QStringLiteral("NetAssay");
 }
 
 // Name of the data folder (%LOCALAPPDATA%/NetmanQT/Assay). Stays as it was before

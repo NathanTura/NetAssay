@@ -1,4 +1,4 @@
-# AssayNet design
+# NetAssay design
 
 A quiet desktop tool for reading measurements. The interface steps back, the figures stand out, and everything drawn comes from a real result.
 

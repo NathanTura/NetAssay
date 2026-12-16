@@ -110,6 +110,6 @@ Legend: [x] done and tested · [~] in progress · [ ] not started · [!] blocked
 - [x] Dashboard: graphical overview from real results, measurement table with a collapsible inspector
 - [x] Speed test: round Go button that becomes a live dial
 - [x] Speed test fix: the server refuses most sizes between 10 and 20 MB; the test then uses 10 MB
-- [x] Renamed to AssayNet (the data folder keeps its old name)
+- [x] Renamed to AssayNet, then to NetAssay (the data folder keeps its old name)
 - [x] Dark appearance, settings, quick jump (Ctrl+K)
 - [ ] (later) speed test over several connections
