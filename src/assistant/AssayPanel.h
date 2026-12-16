@@ -94,6 +94,7 @@ public:
     {
         std::function<QList<AssayQuestion>()> offered; // for the open page
         std::function<AssayAnswer(const AssayQuestion &)> run;
+        std::function<QString()> heading;
         std::function<QString()> only; // a heading when nothing else may be asked now; else empty
     };
 

@@ -109,6 +109,7 @@ private:
     BackendContext *m_backend = nullptr;
     AssayPanel *m_assay = nullptr;
     AssayButton *m_assayButton = nullptr;
+    int m_nextExample = 0;
     QPointF m_assayPlace{1, 1}; // lower right
     QPoint m_assayHeldAt;
     bool m_firstValuesRequested = false;

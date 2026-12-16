@@ -483,6 +483,69 @@ Network twoRouters()
     return n;
 }
 
+// A home: everything on one switch, and the router as the way to the internet.
+Network homeNetwork()
+{
+    Network n;
+    const int sw = n.addDevice(DeviceType::Switch, {-120, 0});
+    int y = -170;
+    for (const auto &[type, name, ip] : {std::tuple{DeviceType::Pc, "Desktop", "192.168.0.20"}, std::tuple{DeviceType::Laptop, "Laptop", "192.168.0.21"}, std::tuple{DeviceType::Server, "Storage", "192.168.0.30"}}) {
+        const int id = addHost(n, type, {-340, double(y)}, ip, "192.168.0.1", "203.0.113.53");
+        n.rename(id, QString::fromLatin1(name));
+        n.connectDevices(id, sw);
+        y += 170;
+    }
+    const int router = n.addDevice(DeviceType::Router, {90, 0});
+    n.rename(router, QStringLiteral("HomeRouter"));
+    n.device(router)->ports[0].ip = parseIp(QStringLiteral("192.168.0.1"));
+    n.device(router)->ports[1].ip = parseIp(QStringLiteral("203.0.113.1"));
+    n.connectDevices(sw, router);
+    const int website = addHost(n, DeviceType::Server, {330, 0}, "203.0.113.53", "203.0.113.1", "203.0.113.53");
+    n.rename(website, QStringLiteral("Website"));
+    n.device(website)->dnsServer = true;
+    n.connectDevices(router, website);
+    return n;
+}
+
+// A school: one router, and a network of its own for each room.
+Network schoolNetwork()
+{
+    Network n;
+    const int router = n.addDevice(DeviceType::Router, {0, -190});
+    const char *const rooms[] = {"RoomA", "RoomB", "Teachers"};
+    for (int room = 0; room < 3; ++room) {
+        const QString net = QStringLiteral("10.1.%1.").arg(room + 1);
+        const double x = (room - 1) * 290;
+        const int sw = n.addDevice(DeviceType::Switch, {x, -20});
+        n.rename(sw, QString::fromLatin1(rooms[room]));
+        n.device(router)->ports[room].ip = parseIp(net + QStringLiteral("1"));
+        n.connectDevices(router, sw);
+        for (int i = 0; i < 2; ++i) {
+            const bool server = room == 2 && i == 1;
+            const int id = addHost(n, server ? DeviceType::Server : DeviceType::Pc, {x + (i ? 75 : -75), 160}, qPrintable(net + QString::number(i ? 11 : 10)), qPrintable(net + QStringLiteral("1")), "10.1.3.11");
+            n.device(id)->dnsServer = server;
+            n.connectDevices(id, sw);
+        }
+    }
+    return n;
+}
+
+// Two offices joined twice: one cable may fail.
+Network backupNetwork()
+{
+    Network n;
+    const int left = n.addDevice(DeviceType::Switch, {-160, 40}), right = n.addDevice(DeviceType::Switch, {160, 40}), spare = n.addDevice(DeviceType::Switch, {0, -130});
+    n.connectDevices(left, right);
+    n.connectDevices(left, spare);
+    n.connectDevices(spare, right);
+    int last = 10;
+    for (const auto &[x, y, sw] : {std::tuple{-360, -60, left}, std::tuple{-360, 140, left}, std::tuple{360, -60, right}, std::tuple{360, 140, right}}) {
+        const int id = addHost(n, DeviceType::Pc, {double(x), double(y)}, qPrintable(QStringLiteral("10.9.0.%1").arg(last++)), "", "");
+        n.connectDevices(id, sw);
+    }
+    return n;
+}
+
 } // namespace
 
 QList<Example> examples()
@@ -491,7 +554,10 @@ QList<Example> examples()
     fault.device(fault.deviceByName(QStringLiteral("PC2"))->id)->gateway = parseIp(QStringLiteral("192.168.2.254"));
     return {{QStringLiteral("Two networks and a router"), officeNetwork()},
             {QStringLiteral("Two routers with static routes"), twoRouters()},
-            {QStringLiteral("Find the fault: PC1 cannot ping PC2"), fault}};
+            {QStringLiteral("Find the fault: PC1 cannot ping PC2"), fault},
+            {QStringLiteral("Home with internet"), homeNetwork()},
+            {QStringLiteral("School with three rooms"), schoolNetwork()},
+            {QStringLiteral("Offices with a backup cable"), backupNetwork()}};
 }
 
 } // namespace Topo

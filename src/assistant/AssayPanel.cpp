@@ -741,7 +741,7 @@ void AssayPanel::refreshQuestions()
     m_offered = offered;
     offer(m_questions, m_buttons, questions);
     offer(m_simulationsHost, m_simulationButtons, simulations);
-    m_simulationsTitle->setText(only.isEmpty() ? QStringLiteral("Simulate") : only);
+    m_simulationsTitle->setText(!only.isEmpty() ? only : m_simulations.heading ? m_simulations.heading() : QStringLiteral("Simulate"));
     m_simulationsTitle->setVisible(!simulations.isEmpty());
     m_questions->setVisible(!questions.isEmpty());
     m_simulationsHost->setVisible(!simulations.isEmpty());

@@ -230,7 +230,7 @@ void MainWindow::giveAssaySimulations()
         }
         for (const Topo::Simulation &one : Topo::simulationsFor(m_topology->network()))
             list << AssayQuestion{prefix + one.id, one.title};
-        return list << challenge;
+        return list << challenge << AssayQuestion{prefix + example, QStringLiteral("Another network")};
     };
     s.run = [this, prefix, example](const AssayQuestion &q) {
         AssayAnswer a;
@@ -256,8 +256,12 @@ void MainWindow::giveAssaySimulations()
             return a;
         }
         if (id.startsWith(example)) {
-            m_topology->loadExample(id.mid(example.size()).toInt());
-            a.text = QStringLiteral("I drew this example for you. Undo takes it away again.\n\nNow you can let me simulate something in it, such as a broken cable. All of it is simulated and touches no real network.");
+            // Without a number: the one after the last that was loaded.
+            const QString number = id.mid(example.size());
+            m_nextExample = (number.isEmpty() ? m_nextExample : number.toInt()) % int(Topo::examples().size());
+            const QString title = Topo::examples().at(m_nextExample).title;
+            m_topology->loadExample(m_nextExample++);
+            a.text = QStringLiteral("I drew \u201c%1\u201d for you. Undo takes it away again.\n\nNow you can let me simulate something in it, such as a broken cable. All of it is simulated and touches no real network.").arg(title);
             return a;
         }
         const Topo::Network &drawn = m_topology->network();
@@ -280,6 +284,7 @@ void MainWindow::giveAssaySimulations()
         }
         return a;
     };
+    s.heading = [this] { return m_topology->network().devices().isEmpty() ? QStringLiteral("Start with a ready-made network") : QStringLiteral("Simulate"); };
     s.only = [this] {
         const bool open = ui->pageStack->currentWidget() == m_topology && m_topology->inChallenge() && !m_topology->challengeIsOver();
         return open ? QStringLiteral("Challenge") : QString(); // the other answers would give it away

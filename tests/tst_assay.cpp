@@ -321,7 +321,7 @@ private slots:
         a->simulationButtons().at(1)->click();
         QCOMPARE(w.topologyPage()->network().devices().size(), 7);
         a->refreshQuestions();
-        QCOMPARE(a->simulationButtons().size(), 8);
+        QCOMPARE(a->simulationButtons().size(), 9);
 
         const QJsonObject drawn = w.topologyPage()->network().toJson();
         const auto newestAction = [a] {
@@ -332,7 +332,7 @@ private slots:
             }
             return found;
         };
-        for (int i = 0; i + 1 < a->simulationButtons().size(); ++i) { // without the challenge
+        for (int i = 0; i + 2 < a->simulationButtons().size(); ++i) { // without the challenge and the next network
             a->simulationButtons().at(i)->click();
             QVERIFY(a->answers().last().text.contains(QStringLiteral("simulated")));
             QVERIFY(a->answers().last().basis.contains(QStringLiteral("simulated")));
@@ -716,7 +716,7 @@ private slots:
         const QJsonObject mine = t->network().toJson();
         w.setAssayOpen(true);
         AssayPanel *a = w.assay();
-        QPushButton *go = a->simulationButtons().last();
+        QPushButton *go = a->simulationButtons().at(a->simulationButtons().size() - 2);
         QCOMPARE(go->accessibleName(), QStringLiteral("Challenge me"));
         go->click();
         QVERIFY(t->inChallenge());
@@ -769,6 +769,49 @@ private slots:
         t.addDevice(Topo::DeviceType::Pc, {0, 200});
         QVERIFY(saved.open(QIODevice::ReadOnly));
         QCOMPARE(saved.readAll(), before);
+    }
+
+    void everyButtonCanBeSeenAndReached()
+    {
+        MainWindow w;
+        w.resize(1920, 1010);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.setAssayOpen(true);
+        AssayPanel *a = w.assay();
+        w.showPage(PageRegistry::indexOf(QStringLiteral("topology")));
+        auto *area = a->findChildren<QScrollArea *>(QStringLiteral("assayScroll")).at(1);
+        const auto check = [&](const QByteArray &where) {
+            a->refreshQuestions();
+            QTest::qWait(20);
+            QVERIFY2(!a->simulationButtons().isEmpty(), where.constData());
+            // The first simulation is there without scrolling, and no button is cut or hidden behind another.
+            QWidget *first = a->simulationButtons().first();
+            const QRect place(first->mapTo(area->viewport(), QPoint(0, 0)), first->size());
+            QVERIFY2(area->viewport()->rect().contains(place) || a->card().height() < 500, where.constData());
+            const QList<QPushButton *> all = a->questionButtons() + a->simulationButtons();
+            for (QPushButton *b : all) {
+                QVERIFY2(b->isVisible() && b->height() >= 20 && b->width() >= 40, where + ": " + b->accessibleName().toUtf8());
+                QVERIFY2(b->parentWidget()->rect().contains(b->geometry()), where + ": " + b->accessibleName().toUtf8());
+                area->ensureWidgetVisible(b, 0, 0);
+                QVERIFY2(area->viewport()->rect().contains(QRect(b->mapTo(area->viewport(), QPoint(0, 0)), b->size())), where + ": " + b->accessibleName().toUtf8());
+            }
+            area->verticalScrollBar()->setValue(0);
+        };
+        for (const QSize &size : {QSize(380, 600), QSize(570, 600), QSize(300, 420), QSize(800, 900)}) {
+            a->setWantedSize(size);
+            emit a->sizeWanted();
+            const QByteArray at = QByteArray::number(size.width()) + "x" + QByteArray::number(size.height());
+            w.topologyPage()->setNetwork({});
+            check("empty " + at);
+            for (int i = 0; i < Topo::examples().size(); ++i) {
+                w.topologyPage()->loadExample(i);
+                check(at + " example " + QByteArray::number(i));
+            }
+            w.topologyPage()->startChallenge(Topo::ChallengeLevel::Easy);
+            check("challenge " + at);
+            w.topologyPage()->endChallenge();
+        }
     }
 };
 
