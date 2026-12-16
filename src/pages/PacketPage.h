@@ -42,6 +42,7 @@ public:
     QLineEdit *captureFilter() const { return m_captureFilter; }
     QPushButton *captureButton() const { return m_capture; }
     QPushButton *optionsButton() const { return m_options; }
+    QPushButton *trafficButton() const { return m_traffic; }
     PacketTimeline *timeline() const { return m_timeline; }
     bool filterShown() const;
     PacketModel *model() const { return m_model; }
@@ -76,6 +77,7 @@ private:
     QSpinBox *m_max = nullptr;
     QLineEdit *m_captureFilter = nullptr;
     QPushButton *m_capture = nullptr;
+    QPushButton *m_traffic = nullptr;
     QPushButton *m_open = nullptr;
     QPushButton *m_options = nullptr;
     QWidget *m_optionRow = nullptr;

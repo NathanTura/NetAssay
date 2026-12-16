@@ -76,6 +76,9 @@ public:
     void stopCapture(); // keeps what was captured
     bool isCapturing() const { return m_captureId != 0; }
 
+    // A few real requests from Ubuntu, so that a capture has something to show.
+    void sendTestTraffic(const QString &interfaceName);
+
     void openFile(const QString &windowsFile, const QString &displayFilter = {});
     void loadDetails(int frame);
     QString currentFile() const { return m_file; }
@@ -94,6 +97,8 @@ signals:
     void captureProgress(int packets, qint64 fileBytes, qint64 elapsedMs);
     void captureFinished(const CaptureSummary &summary);
     void captureFailed(const ScriptResult &result);
+    void testTrafficDone(int sent, int answered); // answered 0: the requests still passed the interface
+    void testTrafficFailed(const ScriptResult &result);
     void loading();
     void packetsLoaded(const PacketList &list);
     void loadFailed(const ScriptResult &result);

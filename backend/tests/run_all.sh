@@ -373,6 +373,12 @@ if command -v tshark >/dev/null && [[ -x "$(command -v dumpcap)" ]]; then
     out=$(bash "$P/capture.sh" lo 60 500 "$caps/b.pcapng" icmp | tail -n 1)
     check "stopping early keeps what was captured" "$JQ" -e '.reason == "stopped" and .packets == 4 and .duration_s < 30' <<<"$out"
     check "no decoder is left running" bash -c '! pgrep -f "tail -c [+]1 -s 0.2 --pid"'
+    (sleep 0.6; bash "$P/test_traffic.sh" lo >"$caps/traffic.json") &
+    out=$(bash "$P/capture.sh" lo 8 500 "$caps/t.pcapng" icmp | "$JQ" -cs '[.[] | select(.type == "packet")] | length'); wait
+    check "test traffic is really sent and captured" test "$out" -ge 12
+    check "test traffic reports what was sent" "$JQ" -e '.status == "ok" and .data.sent >= 2 and .data.answered >= 2' <"$caps/traffic.json"
+    bash "$P/test_traffic.sh" 'lo;id' >/dev/null; rc=$?
+    check "test traffic refuses a wrong interface name" test "$rc" -eq 2
     check "the stop file is removed" test ! -e "$caps/b.pcapng.stop"
 
     code() { tail -n 1 <<<"$out" | "$JQ" -r '.errors[0].code'; }

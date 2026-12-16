@@ -82,6 +82,10 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     m_options = secondary(QStringLiteral("Options"), this);
     m_options->setCheckable(true);
     m_options->setToolTip(QStringLiteral("Duration, number of packets and capture filter"));
+    m_traffic = secondary(QStringLiteral("Send test traffic"), this);
+    m_traffic->setToolTip(QStringLiteral("Ubuntu pings 1.1.1.1, looks up example.com and opens it with HTTP and HTTPS.\n"
+                                         "Real packets to look at, a few kilobytes in all"));
+    m_traffic->hide(); // only during a capture
     m_fileLabel = new QLabel(this);
     m_fileLabel->setObjectName(QStringLiteral("sectionNote"));
     m_fileLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -96,6 +100,7 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     mainRow->addWidget(m_interface);
     mainRow->addWidget(m_capture);
     mainRow->addWidget(m_options);
+    mainRow->addWidget(m_traffic);
     mainRow->addWidget(m_fileLabel, 1);
     mainRow->addWidget(m_open);
     mainRow->addWidget(m_file);
@@ -113,7 +118,7 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     };
     m_seconds = new QSpinBox(m_optionRow);
     m_seconds->setRange(1, 300);
-    m_seconds->setValue(10);
+    m_seconds->setValue(60); // long enough to watch; Stop ends it earlier
     m_seconds->setSuffix(QStringLiteral(" s"));
     m_seconds->setAccessibleName(QStringLiteral("Capture duration in seconds"));
     m_max = new QSpinBox(m_optionRow);
@@ -272,6 +277,21 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
         if (!m_service->isCapturing())
             toggleCapture();
     });
+    connect(m_traffic, &QPushButton::clicked, this, [this] {
+        setProblem({});
+        m_traffic->setEnabled(false);
+        m_traffic->setText(QStringLiteral("Sending…"));
+        m_service->sendTestTraffic(m_interface->currentData().toString());
+    });
+    const auto trafficOver = [this] {
+        m_traffic->setText(QStringLiteral("Send test traffic"));
+        m_traffic->setEnabled(true);
+    };
+    connect(m_service, &PacketService::testTrafficDone, this, trafficOver);
+    connect(m_service, &PacketService::testTrafficFailed, this, [this, trafficOver](const ScriptResult &r) {
+        trafficOver();
+        setProblem(QStringLiteral("The test traffic could not be sent: %1").arg(r.message));
+    });
     connect(m_open, &QPushButton::clicked, this, &PacketPage::openFile);
     connect(m_export, &QAction::triggered, this, &PacketPage::exportFile);
     connect(m_wireshark, &QAction::triggered, this, &PacketPage::openInWireshark);
@@ -367,6 +387,7 @@ void PacketPage::setCapturing(bool capturing)
 {
     m_capture->setText(capturing ? QStringLiteral("Stop") : QStringLiteral("Start capture"));
     m_capture->setEnabled(capturing || m_canCapture);
+    m_traffic->setVisible(capturing);
     for (QWidget *w : {static_cast<QWidget *>(m_interface), static_cast<QWidget *>(m_seconds),
                        static_cast<QWidget *>(m_max), static_cast<QWidget *>(m_captureFilter),
                        static_cast<QWidget *>(m_open)})
@@ -422,8 +443,8 @@ void PacketPage::beginLiveList(const QString &interfaceName)
     m_split->hide();
     m_state->setKind(StatePanel::Kind::Loading);
     m_state->setTitle(QStringLiteral("Waiting for the first packet"));
-    m_state->setBody(QStringLiteral("Nothing has passed %1 since the capture started. Packets appear here as they "
-                                    "arrive.").arg(interfaceName));
+    m_state->setBody(QStringLiteral("Ubuntu has sent and received nothing on %1 since the capture started, which is "
+                                    "normal when it is idle. Press Send test traffic to see packets arrive.").arg(interfaceName));
     m_stateHost->show();
     m_status->setText(QStringLiteral("Capturing on %1…").arg(interfaceName));
 }
@@ -517,7 +538,9 @@ void PacketPage::applyFilter()
 void PacketPage::showPackets(const PacketList &list)
 {
     // After a live capture the same packets come again, now from the saved file.
-    const int chosen = m_live && m_table->currentIndex().isValid() ? m_table->currentIndex().row() : 0;
+    // The view stays where it was: on the chosen packet, or at the newest one.
+    const bool wasLive = m_live && m_model->rowCount() > 0;
+    const int chosen = !wasLive ? 0 : m_table->currentIndex().isValid() ? m_table->currentIndex().row() : m_model->rowCount() - 1;
     m_live = false;
     m_stateHost->hide();
     m_split->show();

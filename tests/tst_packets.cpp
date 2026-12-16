@@ -167,6 +167,21 @@ private slots:
         QCOMPARE(page.problemText(), QStringLiteral("disk full"));
     }
 
+    void aFinishedCaptureStaysAtTheNewestPacket()
+    {
+        PacketPage page(nullptr);
+        page.resize(1000, 700);
+        page.show();
+        const PacketList list = packets();
+        page.beginLiveList(QStringLiteral("eth0"));
+        page.addLivePackets(list.packets);
+        page.showPackets(list); // nothing was chosen: no jump back to the first packet
+        QCOMPARE(page.table()->currentIndex().row(), int(list.packets.size()) - 1);
+        page.showPackets(list); // a file opened by hand starts at its beginning
+        QCOMPARE(page.table()->currentIndex().row(), 0);
+        QVERIFY(!page.trafficButton()->isVisible()); // only useful during a capture
+    }
+
     void controlsAppearWhenTheyAreNeeded()
     {
         PacketPage page(nullptr);

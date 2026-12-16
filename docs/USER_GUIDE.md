@@ -71,7 +71,7 @@ Set the data limit, then press **Go**. The test really transfers that much in ea
 
 ### Packet analysis
 
-1. Choose an interface and press **Start capture**. **Options** sets when it stops. Packets appear while it runs, up to the first 2000; the saved file has all of them.
+1. Choose an interface and press **Start capture**. **Options** sets when it stops. Packets appear while it runs, up to the first 2000; the saved file has all of them. Ubuntu is often silent: press **Send test traffic** for real pings, a name lookup and two web requests.
 2. Or press **Open file…** to read a PCAP or PCAPNG file.
 3. Type a display filter such as `ip.addr == 1.1.1.1`, or press DNS, HTTP, TLS or TCP problems.
 4. Click a packet to see its protocol layers and bytes.

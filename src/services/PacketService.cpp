@@ -244,6 +244,17 @@ void PacketService::handleCaptureLine(const QJsonObject &line)
     }
 }
 
+void PacketService::sendTestTraffic(const QString &interfaceName)
+{
+    m_runner->run({QStringLiteral("packet_analysis/test_traffic.sh"), {interfaceName}, 40000}, [this](const ScriptResult &result) {
+        const QJsonObject d = result.envelope.value(QStringLiteral("data")).toObject();
+        if (result.ok())
+            emit testTrafficDone(d.value(QStringLiteral("sent")).toInt(), d.value(QStringLiteral("answered")).toInt());
+        else
+            emit testTrafficFailed(result);
+    });
+}
+
 void PacketService::sendLivePackets()
 {
     if (m_live.isEmpty())
