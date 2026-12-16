@@ -293,6 +293,20 @@ for args in "1 5" "91 5" "5 1" "5 16" "5" 'a b' '5;id 5'; do
     check "speed test rejects '$args' (exit 2)" test "$rc" -eq 2
 done
 
+# ------------------------------------------------------------- network/external_ip.sh
+bash "$BACKEND/network/external_ip.sh" extra >/dev/null; rc=$?
+check "external_ip takes no arguments (exit 2)" test "$rc" -eq 2
+# With a stand-in for curl: no request leaves this PC.
+fake=$(mktemp -d)
+answer() { printf '#!/bin/sh\nprintf "%s"\n' "$1" >"$fake/curl"; chmod +x "$fake/curl"; out=$(PATH="$fake:$PATH" bash "$BACKEND/network/external_ip.sh"); rc=$?; }
+answer 'h=x\\nip=203.0.113.7\\nloc=ET\\n'
+check "external address and country are read" "$JQ" -e '.data == {ip: "203.0.113.7", country: "ET"}' <<<"$out"
+answer 'ip=203.0.113.7\\nloc=XX\\n'
+check "an unknown country is null, not a guess" "$JQ" -e '.data.country == null' <<<"$out"
+answer '<html>login page</html>'
+check "an answer without an address is an error" test "$rc" -eq 6
+rm -rf "$fake"
+
 # ------------------------------------------------------------- packet_analysis/*.sh
 # Captures only traffic made here, on the loopback interface.
 P="$BACKEND/packet_analysis"
@@ -467,6 +481,7 @@ traceroute,tracepath|diagnostics/traceroute.sh|127.0.0.1 2
 ping|monitoring/monitor.sh|2 1 4 127.0.0.1
 ss|connections/sockets.sh|
 curl|speedtest/speedtest.sh|2 2
+curl|network/external_ip.sh|
 tshark|packet_analysis/interfaces.sh|
 dumpcap|packet_analysis/interfaces.sh|
 dumpcap|packet_analysis/capture.sh|lo 1 1 $BACKEND/tests/never.pcapng

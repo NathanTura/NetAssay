@@ -211,6 +211,32 @@ void NetworkService::remember(const NetworkSnapshot &snapshot)
     }
 }
 
+std::optional<ExternalAddress> ExternalAddress::fromEnvelope(const QJsonObject &envelope)
+{
+    const QJsonObject d = envelope.value(QStringLiteral("data")).toObject();
+    ExternalAddress a;
+    a.ip = d.value(QStringLiteral("ip")).toString();
+    a.country = d.value(QStringLiteral("country")).toString();
+    a.collectedAt = QDateTime::fromString(envelope.value(QStringLiteral("collected_at")).toString(), Qt::ISODate);
+    return a.ip.isEmpty() ? std::nullopt : std::optional(a);
+}
+
+void NetworkService::checkExternalAddress()
+{
+    if (m_askingExternal)
+        return;
+    m_askingExternal = true;
+    emit externalAddressStarted();
+    m_runner->run({QStringLiteral("network/external_ip.sh"), {}, kTimeoutMs}, [this](const ScriptResult &result) {
+        m_askingExternal = false;
+        const auto address = result.ok() ? ExternalAddress::fromEnvelope(result.envelope) : std::nullopt;
+        if (address)
+            emit externalAddressKnown(*address);
+        else
+            emit externalAddressFailed(result);
+    });
+}
+
 void NetworkService::refresh()
 {
     if (m_refreshing)

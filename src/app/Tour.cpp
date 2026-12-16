@@ -16,6 +16,7 @@
 #include "services/MonitorService.h"
 #include "services/PacketService.h"
 #include "services/SessionRecord.h"
+#include "widgets/Overview.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -51,6 +52,7 @@ void runTour(MainWindow &window, BackendContext &backend, const QString &folder,
     };
     const auto show = [&window](const char *id) { window.showPage(PageRegistry::indexOf(QString::fromLatin1(id))); };
 
+    window.dashboard()->hideExternalAddress(); // these pictures are published
     backend.monitor()->setHosts({QStringLiteral("1.1.1.1"), QStringLiteral("example.com"), QStringLiteral("127.0.0.1"), QStringLiteral("192.0.2.1")});
     backend.monitor()->setIntervalSeconds(2);
     until([&] { return backend.record()->latest(QStringLiteral("network/interfaces.sh")).good.has_value(); }, 40000);

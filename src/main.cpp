@@ -91,7 +91,7 @@ int main(int argc, char *argv[])
                                          QStringLiteral("Developer: show topology example <n> (1-3) and ping from PC1 to "
                                                         "PC2. The saved workspace is not used."),
                                          QStringLiteral("n"));
-    const QCommandLineOption recordOpt(QStringLiteral("record"), QStringLiteral("Developer: open the Dashboard on its Measurements view."));
+    const QCommandLineOption recordOpt(QStringLiteral("record"), QStringLiteral("Developer: open the Dashboard on its list of all values."));
     const QCommandLineOption tourOpt(QStringLiteral("tour"), QStringLiteral("Developer: visit every page with real results and save "
                                                                            "pictures into <folder>. Runs no speed test."), QStringLiteral("folder"));
     const QCommandLineOption darkOpt(QStringLiteral("dark"), QStringLiteral("Use the dark appearance for this run."));

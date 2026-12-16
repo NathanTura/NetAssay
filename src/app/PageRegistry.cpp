@@ -8,7 +8,7 @@ QList<PageInfo> buildPages()
 
     // ---- OBSERVE -----------------------------------------------------------
     list.append({QStringLiteral("dashboard"), QStringLiteral("Dashboard"), QStringLiteral("Observe"),
-                 QStringLiteral("Real measurements from Ubuntu on WSL 2. Nothing on this page is estimated."),
+                 QStringLiteral("Every value with the command it comes from. Nothing is estimated."),
                  3, false, {}, {}});
 
     list.append({QStringLiteral("network"), QStringLiteral("Network"), QStringLiteral("Observe"),

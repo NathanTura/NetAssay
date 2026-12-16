@@ -29,7 +29,16 @@ NetAssay measures a network with Unix tools that run in Ubuntu on WSL 2. To inst
 
 ### Dashboard
 
-**Overview** draws the latest results. Click a part to open its page. **Measurements** lists ten values; click one to see its command, tool and unit. **Refresh** measures everything again except the speed.
+The first view has four parts:
+
+- **Connection:** whether the internet answers, your address there, the gateway and this PC's address. Addresses can be selected and copied.
+- **Traffic right now:** what Ubuntu receives and sends, over the last two minutes. Windows programs do not appear here.
+- **Watched hosts:** the hosts of the Host monitor page.
+- **Last speed test:** the newest result, with its date.
+
+**All values** lists ten measurements; click one to see its command, tool and unit. **Refresh** measures everything again except the speed.
+
+Your address on the internet is asked from Cloudflare at start-up and with **Refresh**. It is shown here only and never goes into a report.
 
 ### Network
 

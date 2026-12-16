@@ -3,6 +3,7 @@
 #include "core/AppSettings.h"
 #include "core/Measurement.h"
 #include "services/NetworkService.h"
+#include "services/SpeedTestService.h"
 
 #include <QWidget>
 
@@ -11,7 +12,6 @@ struct EnvironmentInfo;
 struct NetworkSnapshot;
 struct PingResult;
 struct SocketSnapshot;
-struct SpeedTestResult;
 class QPushButton;
 class QTimer;
 struct ScriptResult;
@@ -51,6 +51,12 @@ public:
     Overview *overview() const { return m_overview; }
     void showOverview();
     void showRecord();
+
+    // The address seen from the internet. Only shown here, never in a report.
+    void setExternalChecking();
+    void applyExternalAddress(const ExternalAddress &address);
+    void applyExternalFailure(const ScriptResult &result);
+    void hideExternalAddress(); // for pictures that other people will see
     // Hosts, tests and report sections of the overview come from here.
     void setRecord(const SessionRecord *record);
 
@@ -104,7 +110,7 @@ public:
     static constexpr int kDownloadRow = 6;
     static constexpr int kUploadRow = 7;
 
-    QPushButton *refreshButton() const { return m_refresh; }
+    QPushButton *refreshButton() const { return m_refresh; } // of the record; the overview has its own
     static constexpr int kStaleCheckMs = 15000;
 
     // Below this page width the method panel moves under the table
@@ -150,9 +156,12 @@ private:
     MethodPanel *m_method = nullptr;
     StatusLegend *m_legend = nullptr;
     QLabel *m_provenance = nullptr;
-    QLabel *m_summarySymbol = nullptr;
-    QLabel *m_summaryTitle = nullptr;
-    QLabel *m_summaryDetail = nullptr;
+    Measurement m_external;
+    bool m_hideExternal = false;
+    QDateTime m_webAnsweredAt; // the last successful web request
+    bool webAnsweredWith(const Measurement &reach) const;
+    std::optional<SpeedTestResult> m_speed;
+    QString m_speedError;
     QPushButton *m_details = nullptr;
     QVariantAnimation *m_slide = nullptr;
     bool m_openBeside = true;

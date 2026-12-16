@@ -14,7 +14,7 @@ A presentation of about ten minutes, followed by questions you may be asked.
 
 | Time | Page | Show | Say |
 |---|---|---|---|
-| 1 min | Dashboard | Overview, then Measurements; click a row | Every value names the command that measured it |
+| 1 min | Dashboard | The four parts, then All values; click a row | Every value names the command that measured it |
 | 1 min | Network | Live traffic of eth0 | The values come from `ip -j addr`. WSL has its own network card |
 | 2 min | Diagnostics | Ping `1.1.1.1`, then trace it | The trace shows the routers on the way; silent ones are normal |
 | 1 min | Diagnostics | Look up `no-such-name.invalid` | A failure shows its real reason |

@@ -15,13 +15,13 @@ Defined once, in `src/ui/Theme.cpp`. The stylesheet uses the same names as `{{to
 
 | Role | Token | Light | Dark |
 |---|---|---|---|
-| Sidebar, page | `rail`, `sheet` | `#F3F4F1`, `#FDFDFC` | `#181B1A`, `#1E2120` |
-| Text: primary, secondary, quiet | `ink`, `ink2`, `muted` | `#1A1F1D`, `#434A47`, `#636A67` | `#EDF0EE`, `#C6CCC9`, `#A3ABA7` |
-| Accent | `accent` | `#0F6B5C` | `#4FB8A3` |
-| Selected, under the mouse | `selection`, `hover` | `#E6F0ED`, `#F6F7F5` | `#22403A`, `#252927` |
-| Status | `ok`, `stale`, `failed` | `#1F7A46`, `#855700`, `#B02A20` | `#63C78E`, `#E3B455`, `#F28E82` |
+| Sidebar, page | `rail`, `sheet` | `#EFF2F7`, `#F6F8FB` | `#1A202B`, `#131821` |
+| Text: primary, secondary, quiet | `ink`, `ink2`, `muted` | `#141B26`, `#3C4757`, `#5A6577` | `#F1F4F9`, `#C8D0DD`, `#9DA8B9` |
+| Accent | `accent` | `#1763D6` | `#4AA0FF` |
+| Selected, under the mouse | `selection`, `hover` | `#E3EDFC`, `#F0F4FA` | `#1D3553`, `#222A37` |
+| Status | `ok`, `stale`, `failed` | `#16743F`, `#855700`, `#B3261E` | `#3DD273`, `#E8B84F`, `#FF8078` |
 
-There is one accent: primary action, selection, focus, and lines drawn from measurements. Status colours are used only for status. All text has a contrast of at least 4.5:1 in both appearances, which `tst_design_system` checks.
+There is one accent: primary action, selection, focus, and lines drawn from measurements. Violet (`upload`) is only ever data that was sent, next to data received. Status colours are used only for status. All text has a contrast of at least 4.5:1 in both appearances, which `tst_design_system` checks.
 
 The appearance follows Windows or the settings and changes at once. Painted parts read the palette each time they draw, icons draw themselves in the current colour (`Theme::icon`), and anything that keeps a colour listens to `Theme::notifier()`.
 
@@ -38,7 +38,7 @@ Each state has its own shape, so it can be read without colour: tick (OK), movin
 - **Sidebar:** icon and name; the open page has a tinted ground and a short accent bar. The connection to Ubuntu is at the foot.
 - **Icons:** one set of line icons in `resources/icons`, 20 px grid, 1.5 px strokes.
 - **Tables:** quiet header, hairlines, one continuous highlight per row (`TableStyle`).
-- **Overview:** the network path as a line with stations; host checks as single marks; ports on a number line; speeds on one scale. Clicking a part opens its page (`Overview`).
+- **Overview:** four panels and no more: connection, live traffic, watched hosts, last speed test. No icons beside titles, no tiles that repeat the sidebar. Whatever has a page of its own stays there (`Overview`).
 - **Inspector:** beside the table in a wide window, below it in a narrow one, and closable (`MethodPanel`).
 - **Speed dial:** a round button that becomes the dial while a test runs (`SpeedDial`).
 

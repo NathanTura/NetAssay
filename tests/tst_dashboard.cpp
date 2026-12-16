@@ -3,6 +3,7 @@
 #include <QHeaderView>
 #include <QScrollBar>
 #include <QTableView>
+#include <QTableWidget>
 #include <QtTest>
 
 #include "models/MeasurementRecordModel.h"
@@ -11,6 +12,7 @@
 #include "pages/DashboardPage.h"
 #include "services/SessionRecord.h"
 #include "widgets/Overview.h"
+#include "widgets/PageHeader.h"
 #include "pages/MethodPanel.h"
 #include "widgets/StatusLegend.h"
 #include "widgets/StatusStamp.h"
@@ -196,7 +198,7 @@ private slots:
     void theSummaryFollowsTheMeasurements()
     {
         DashboardPage page;
-        QVERIFY(page.summaryText().startsWith(QStringLiteral("Internet connection not tested yet")));
+        QVERIFY(page.summaryText().startsWith(QStringLiteral("Not checked yet")));
         page.markRunning({DashboardPage::kReachRow});
         QVERIFY(page.summaryText().startsWith(QStringLiteral("Checking")));
         QCOMPARE(page.model()->measurement(DashboardPage::kReachRow).state, MeasurementState::Pending);
@@ -208,16 +210,32 @@ private slots:
         ping.avgMs = 23.4;
         ping.collectedAt = QDateTime::currentDateTimeUtc();
         page.applyPing(ping);
-        QVERIFY(page.summaryText().startsWith(QStringLiteral("Ubuntu reaches the internet. 23.4 ms average")));
+        QVERIFY(page.summaryText().startsWith(QStringLiteral("Online. Checked at ")));
         page.markRunning({DashboardPage::kReachRow}); // a known value is not hidden while measuring again
         QCOMPARE(page.model()->measurement(DashboardPage::kReachRow).state, MeasurementState::Ok);
+
+        ping.received = 3;
+        ping.lossPercent = 25;
+        page.applyPing(ping); // a loss is never hidden behind "Online"
+        QVERIFY(page.summaryText().startsWith(QStringLiteral("Online, but some answers got lost")));
+        QVERIFY(page.summaryText().contains(QStringLiteral("25% lost")));
 
         ping.reachable = false;
         ping.received = 0;
         ping.lossPercent = 100;
         ping.avgMs.reset();
         page.applyPing(ping);
-        QVERIFY(page.summaryText().startsWith(QStringLiteral("Ubuntu does not reach the internet. 100% packet loss")));
+        QVERIFY(page.summaryText().startsWith(QStringLiteral("No answer from the internet")));
+        QVERIFY(page.summaryText().contains(QStringLiteral("100% lost")));
+        // A web request that works at the same time proves the connection.
+        ExternalAddress address;
+        address.ip = QStringLiteral("203.0.113.7");
+        address.collectedAt = ping.collectedAt.addSecs(-600);
+        page.applyExternalAddress(address); // too long ago to say anything
+        QVERIFY(page.summaryText().startsWith(QStringLiteral("No answer from the internet")));
+        address.collectedAt = ping.collectedAt.addSecs(3);
+        page.applyExternalAddress(address);
+        QVERIFY(page.summaryText().startsWith(QStringLiteral("Online, but pings get no answer")));
     }
 
     void theInspectorShowsTheWholeErrorAndCanBeClosed()
@@ -256,18 +274,16 @@ private slots:
         QVERIFY(page.methodPanel()->isVisible() && page.methodPanel()->isCompact());
     }
 
-    void theOverviewDrawsOnlyWhatWasMeasured()
+    void theOverviewShowsOnlyWhatWasMeasured()
     {
         DashboardPage page;
         SessionRecord record;
         page.setRecord(&record);
-        const auto words = [&page](const char *id) { return page.overview()->block(QString::fromLatin1(id))->description(); };
-        QVERIFY(words("network").contains(QStringLiteral("internet Not tested")));
-        QCOMPARE(words("monitor"), QStringLiteral("No host is being monitored"));
-        QCOMPARE(words("connections"), QStringLiteral("Listening ports: Not tested"));
-        QCOMPARE(words("speedtest"), QStringLiteral("Download Not tested, upload Not tested"));
-        QCOMPARE(words("diagnostics"), QStringLiteral("No test was run in this session"));
-        QVERIFY(words("reports").startsWith(QStringLiteral("0 of 10")));
+        const auto words = [&page](const char *part) { return page.overview()->words(QString::fromLatin1(part)); };
+        QCOMPARE(words("path"), QStringLiteral("Internet not tested, your address there Not tested, gateway Not tested, this PC Not tested"));
+        QCOMPARE(words("traffic"), QStringLiteral("—, —")); // not "0 bit/s"
+        QCOMPARE(words("speed"), QStringLiteral("Not tested"));
+        QCOMPARE(page.overview()->hostTable()->rowCount(), 0);
 
         PingResult ping;
         ping.transmitted = ping.received = 4;
@@ -275,44 +291,82 @@ private slots:
         ping.avgMs = 23.4;
         ping.collectedAt = QDateTime::currentDateTimeUtc();
         page.applyPing(ping);
-        QTRY_VERIFY(words("network").endsWith(QStringLiteral("internet reached, 23.4 ms, 0% loss")));
+        ExternalAddress address;
+        address.ip = QStringLiteral("203.0.113.7");
+        address.collectedAt = ping.collectedAt;
+        page.applyExternalAddress(address);
+        QTRY_VERIFY(words("path").startsWith(QStringLiteral("Internet answers in 23.4 ms, your address there 203.0.113.7")));
+        const QDateTime now = ping.collectedAt;
+        page.setTraffic({{now.addSecs(-2), 4000, 2000}, {now, 12400, 1000}});
+        QTRY_COMPARE(words("traffic"), QStringLiteral("12.4 kbit/s, 1.0 kbit/s"));
+
+        SpeedTestResult speed;
+        speed.time = now;
+        speed.download = SpeedTransfer{};
+        speed.download->mbps = 12;
+        page.applySpeedTest(speed);
+        QTRY_COMPARE(words("speed"), QStringLiteral("Download 12.0 Mbps, upload not measured"));
 
         HostStats host(QStringLiteral("1.1.1.1"));
         HostCheck up;
-        up.time = QDateTime::currentDateTimeUtc();
+        up.time = now;
         up.online = up.resolved = true;
         up.rttMs = 20;
-        HostCheck lost = up;
-        lost.online = false;
-        lost.rttMs.reset();
         host.add(up);
-        host.add(lost);
-        host.add(up);
-        record.setMonitoredHosts({host});
-        ScriptResult failed;
-        failed.outcome = ScriptResult::Outcome::ScriptError;
-        failed.script = QStringLiteral("diagnostics/ping.sh");
-        failed.args = {QStringLiteral("no.invalid"), QStringLiteral("4")};
-        failed.message = QStringLiteral("Name or service not known");
-        record.add(failed);
-        QTRY_COMPARE(words("diagnostics"), QStringLiteral("Ping no.invalid: Name or service not known"));
-        QCOMPARE(words("monitor"), QStringLiteral("1.1.1.1 online, 2 of 3 checks answered"));
+        HostStats gone(QStringLiteral("192.0.2.1"));
+        HostCheck lost;
+        lost.time = now;
+        lost.resolved = true;
+        gone.add(lost);
+        record.setMonitoredHosts({host, gone});
+        emit record.changed(); // as MonitorService does after every check
+        QTableWidget *hosts = page.overview()->hostTable();
+        QTRY_COMPARE(hosts->rowCount(), 2);
+        QCOMPARE(hosts->item(0, 1)->text(), QStringLiteral("Online"));
+        QCOMPARE(hosts->item(0, 2)->text(), QStringLiteral("20 ms"));
+        QCOMPARE(hosts->item(1, 1)->text(), QStringLiteral("Offline"));
+        QCOMPARE(hosts->item(1, 2)->text(), QStringLiteral("—")); // no answer, so no time
 
-        // Drawing with and without data, wide and narrow; then a click leads to the page.
-        page.resize(1050, 700);
+        page.resize(1050, 760);
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));
-        QCOMPARE(page.overview()->columns(), 3);
+        QCOMPARE(page.overview()->columns(), 2);
         page.grab();
         page.resize(680, 560);
-        QTRY_COMPARE(page.overview()->columns(), 2);
+        QTRY_COMPARE(page.overview()->columns(), 1);
         page.grab();
+
+        // Hidden for pictures that are published.
+        page.hideExternalAddress();
+        QTRY_VERIFY(!words("path").contains(QStringLiteral("203.0.113.7")));
+        page.applyExternalAddress(address);
+        QTest::qWait(200);
+        QVERIFY(!words("path").contains(QStringLiteral("203.0.113.7")));
+    }
+
+    void theOverviewLeadsToTheOtherPagesAndTheRecord()
+    {
+        DashboardPage page;
+        page.resize(1050, 760);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
         QSignalSpy asked(&page, &DashboardPage::pageRequested);
-        QTest::mouseClick(page.overview()->block(QStringLiteral("monitor")), Qt::LeftButton);
-        QTest::keyClick(page.overview()->block(QStringLiteral("connections")), Qt::Key_Return);
-        QCOMPARE(asked.count(), 2);
-        QCOMPARE(asked.at(0).first().toString(), QStringLiteral("monitor"));
-        QCOMPARE(asked.at(1).first().toString(), QStringLiteral("connections"));
+        QSignalSpy refreshed(&page, &DashboardPage::refreshRequested);
+        for (QPushButton *link : page.overview()->findChildren<QPushButton *>(QStringLiteral("linkButton")))
+            link->click();
+        QStringList pages;
+        for (const QList<QVariant> &call : asked)
+            pages << call.first().toString();
+        pages.sort();
+        QCOMPARE(pages, (QStringList{QStringLiteral("monitor"), QStringLiteral("network"), QStringLiteral("speedtest")}));
+        page.overview()->refreshButton()->click();
+        QCOMPARE(refreshed.count(), 1);
+
+        QVERIFY(!page.table()->isVisible());
+        page.overview()->detailsButton()->click();
+        QVERIFY(page.table()->isVisible() && page.header()->isVisible());
+        page.showOverview();
+        QVERIFY(page.overview()->isVisible() && !page.header()->isVisible());
     }
 
     void keyboardMovesThroughRows()

@@ -31,11 +31,11 @@
 #include "services/ConnectionsService.h"
 #include "services/SpeedTestService.h"
 #include "services/PacketService.h"
-#include "services/UtilitiesService.h"
 #include "core/WslRunner.h"
 #include "ui/Theme.h"
 #include "widgets/Rail.h"
 
+#include <QPushButton>
 #include <QLabel>
 #include <QStatusBar>
 #include <QLineEdit>
@@ -277,7 +277,6 @@ void MainWindow::connectBackend()
     connect(m_dashboard, &DashboardPage::pageRequested, this, [this](const QString &id) {
         showPage(PageRegistry::indexOf(id));
     });
-
     EnvironmentService *env = m_backend->environment();
     connect(m_rail, &Rail::checkRequested, this, &MainWindow::checkEnvironment);
     connect(env, &EnvironmentService::checkStarted, this, [this, command] {
@@ -296,6 +295,9 @@ void MainWindow::connectBackend()
     connect(net, &NetworkService::refreshed, m_dashboard,
             [this](const NetworkSnapshot &snapshot) { m_dashboard->applyNetwork(snapshot); });
     connect(net, &NetworkService::refreshFailed, m_dashboard, &DashboardPage::applyNetworkFailure);
+    connect(net, &NetworkService::externalAddressStarted, m_dashboard, &DashboardPage::setExternalChecking);
+    connect(net, &NetworkService::externalAddressKnown, m_dashboard, &DashboardPage::applyExternalAddress);
+    connect(net, &NetworkService::externalAddressFailed, m_dashboard, &DashboardPage::applyExternalFailure);
     // Live traffic while the overview is looked at. It starts after the first
     // good result and pauses after a failure, so a stopped WSL is not hammered.
     m_live = new QTimer(this);
@@ -332,6 +334,7 @@ void MainWindow::refreshDashboard()
     m_backend->environment()->check();
     m_backend->network()->refresh();
     m_backend->connections()->refresh();
+    m_backend->network()->checkExternalAddress();
     runDashboardPing();
 }
 
@@ -378,6 +381,7 @@ void MainWindow::onEnvironmentChecked(const EnvironmentInfo &info, const ScriptR
         if (!m_backend->connections()->last() && !m_backend->connections()->isRefreshing())
             m_backend->connections()->refresh();
         runDashboardPing();
+        m_backend->network()->checkExternalAddress();
     }
 
     const QStringList missing = info.missingRequiredTools();

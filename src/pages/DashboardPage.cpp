@@ -10,7 +10,6 @@
 #include "services/ConnectionsService.h"
 #include "services/SpeedTestService.h"
 #include "ui/Theme.h"
-#include "services/Report.h"
 #include "services/SessionRecord.h"
 #include "widgets/Overview.h"
 #include "widgets/PageHeader.h"
@@ -28,7 +27,7 @@
 #include <QTimer>
 #include <QScrollArea>
 #include <QSplitter>
-#include <QSet>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTableView>
 #include <QVBoxLayout>
@@ -50,6 +49,9 @@ DashboardPage::DashboardPage(QWidget *parent)
                                       QStringLiteral("The WSL distribution the app uses, as reported by "
                                                      "backend/system/env_check.sh."));
     m_lastRunValue = m_header->addMeta(QStringLiteral("Last check"), QStringLiteral("Never"));
+    auto *back = m_header->addAction(QStringLiteral("Back to overview"));
+    back->setProperty("variant", QStringLiteral("secondary"));
+    connect(back, &QPushButton::clicked, this, &DashboardPage::showOverview);
     m_details = m_header->addToggle(QStringLiteral("Details"), QStringLiteral("panel"),
                                     QStringLiteral("Show or hide the details of the selected measurement"));
     m_refresh = m_header->addAction(QStringLiteral("Refresh"),
@@ -60,6 +62,7 @@ DashboardPage::DashboardPage(QWidget *parent)
     m_tabs = new QTabWidget(this);
     m_tabs->setObjectName(QStringLiteral("toolTabs"));
     layout->addWidget(m_tabs, 1);
+    m_tabs->tabBar()->hide(); // the overview has a button to the record, the record one back
 
     // ---- First view: the overview ------------------------------------------
     auto *overviewScroll = new QScrollArea(m_tabs);
@@ -69,32 +72,10 @@ DashboardPage::DashboardPage(QWidget *parent)
     overviewSheet->setObjectName(QStringLiteral("pageScrollContents"));
     overviewScroll->setWidget(overviewSheet);
     auto *ol = new QVBoxLayout(overviewSheet);
-    ol->setContentsMargins(22, 18, 22, 18); // the blocks add 10 for their hover ground
+    ol->setContentsMargins(32, 22, 32, 24);
     ol->setSpacing(0);
-    // The state of the connection in words, taken from the record.
-    auto *summary = new QHBoxLayout;
-    summary->setSpacing(10);
-    summary->setContentsMargins(10, 0, 10, 0);
-    m_summarySymbol = new QLabel(overviewSheet);
-    m_summarySymbol->setFixedSize(16, 22);
-    m_summaryTitle = new QLabel(overviewSheet);
-    m_summaryTitle->setObjectName(QStringLiteral("summaryTitle"));
-    m_summaryTitle->setWordWrap(true);
-    m_summaryDetail = new QLabel(overviewSheet);
-    m_summaryDetail->setObjectName(QStringLiteral("sectionNote"));
-    m_summaryDetail->setWordWrap(true);
-    auto *words = new QVBoxLayout;
-    words->setSpacing(1);
-    words->addWidget(m_summaryTitle);
-    words->addWidget(m_summaryDetail);
-    summary->addWidget(m_summarySymbol, 0, Qt::AlignTop);
-    summary->addLayout(words, 1);
-    ol->addLayout(summary);
-    ol->addSpacing(10);
-
     m_overview = new Overview(overviewSheet);
-    ol->addWidget(m_overview);
-    ol->addStretch(1);
+    ol->addWidget(m_overview, 1);
     m_tabs->addTab(overviewScroll, QStringLiteral("Overview"));
 
     // ---- Second view: the measurement record, with its inspector --------------
@@ -102,7 +83,7 @@ DashboardPage::DashboardPage(QWidget *parent)
     m_split->setObjectName(QStringLiteral("contentSplitter"));
     m_split->setChildrenCollapsible(false);
     m_split->setHandleWidth(1);
-    m_tabs->addTab(m_split, QStringLiteral("Measurements"));
+    m_tabs->addTab(m_split, QStringLiteral("Technical details"));
 
     // ---- Left: the measurement record (scrolls as a whole when short) -----
     auto *sheetScroll = new QScrollArea(m_split);
@@ -199,7 +180,8 @@ DashboardPage::DashboardPage(QWidget *parent)
     applyInspector(false);
 
     connect(m_overview, &Overview::pageRequested, this, &DashboardPage::pageRequested);
-    connect(Theme::notifier(), &Theme::Notifier::changed, this, &DashboardPage::updateSummary);
+    connect(m_overview, &Overview::refreshRequested, this, &DashboardPage::refreshRequested);
+    connect(m_overview, &Overview::detailsRequested, this, &DashboardPage::showRecord);
     // Several results often arrive together: draw once for all of them.
     m_overviewTimer = new QTimer(this);
     m_overviewTimer->setSingleShot(true);
@@ -209,11 +191,11 @@ DashboardPage::DashboardPage(QWidget *parent)
     updateOverview();
     // The details belong to the record.
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
-        m_details->setVisible(index == 1);
+        m_header->setVisible(index == 1);
         if (index == 1)
             QTimer::singleShot(0, this, [this] { applyInspector(false); });
     });
-    m_details->hide();
+    m_header->hide();
 
     // Freshness: OK values older than their limit become STALE on screen.
     m_staleTimer = new QTimer(this);
@@ -256,83 +238,20 @@ void DashboardPage::updateOverview()
 {
     OverviewData d;
     d.traffic = m_traffic;
+    d.external = m_external;
     d.address = m_model->measurement(kAddressRow);
     d.gateway = m_model->measurement(kGatewayRow);
     d.dns = m_model->measurement(kDnsRow);
+    d.speed = m_speed;
+    d.speedError = m_speedError;
     d.reach = m_model->measurement(kReachRow);
     d.latency = m_model->measurement(kLatencyRow);
     d.loss = m_model->measurement(kLossRow);
-    d.sockets = m_model->measurement(kListeningRow);
-    d.download = m_model->measurement(kDownloadRow);
-    d.upload = m_model->measurement(kUploadRow);
     d.online = d.reach.value.toString().startsWith(QLatin1String("Yes"));
     d.target = pingTarget();
-    if (m_record) {
+    d.webOnly = !d.online && webAnsweredWith(d.reach);
+    if (m_record)
         d.hosts = m_record->monitoredHosts();
-        if (const auto good = m_record->latest(QStringLiteral("connections/sockets.sh")).good) {
-            if (const auto snapshot = SocketSnapshot::fromEnvelope(good->envelope, nullptr)) {
-                QMap<int, OverviewData::Port> ports;
-                for (const SocketEntry &e : snapshot->sockets) {
-                    if (!e.listening || !e.localPort)
-                        continue;
-                    OverviewData::Port &port = ports[*e.localPort];
-                    port.number = *e.localPort;
-                    (e.protocol == QLatin1String("tcp") ? port.tcp : port.udp) = true;
-                }
-                d.ports = ports.values();
-            }
-        }
-
-        // The newest result of each test.
-        QSet<QString> seen;
-        const QList<ScriptResult> &tests = m_record->tests();
-        for (auto it = tests.crbegin(); it != tests.crend(); ++it) {
-            const bool ping = it->script.endsWith(QLatin1String("ping.sh"));
-            const bool trace = it->script.endsWith(QLatin1String("traceroute.sh"));
-            const bool port = it->script.endsWith(QLatin1String("port_check.sh"));
-            const QString target = it->args.value(ping || trace || port ? 0 : 1);
-            OverviewData::Test t;
-            t.what = (ping ? QStringLiteral("Ping %1") : trace ? QStringLiteral("Traceroute %1") : QStringLiteral("DNS %1")).arg(target);
-            if (port)
-                t.what = QStringLiteral("Port %1 of %2").arg(it->args.value(1), target);
-            if (seen.contains(t.what))
-                continue;
-            seen.insert(t.what);
-            t.state = MeasurementState::Failed;
-            t.result = it->message;
-            if (it->ok() && ping) {
-                if (const auto r = PingResult::fromEnvelope(it->envelope, nullptr)) {
-                    t.state = r->reachable ? MeasurementState::Ok : MeasurementState::Failed;
-                    t.result = QStringLiteral("%1 of %2 replies").arg(r->received).arg(r->transmitted);
-                    if (r->avgMs)
-                        t.result += QStringLiteral(", %1 ms").arg(*r->avgMs, 0, 'f', *r->avgMs < 1 ? 2 : 1);
-                }
-            } else if (it->ok() && trace) {
-                if (const auto r = TraceResult::fromEnvelope(it->envelope, nullptr)) {
-                    t.state = r->reached ? MeasurementState::Ok : MeasurementState::Failed;
-                    t.result = QStringLiteral("%1 hops, %2").arg(r->hops.size()).arg(r->reached ? QStringLiteral("reached") : QStringLiteral("not reached"));
-                    if (r->reached && target == pingTarget())
-                        d.hops = int(r->hops.size()) - 1; // the last hop is the target itself
-                }
-            } else if (it->ok() && port) {
-                if (const auto r = PortResult::fromEnvelope(it->envelope, nullptr)) {
-                    t.state = r->connectMs ? MeasurementState::Ok : MeasurementState::Failed;
-                    t.result = r->connectMs ? QStringLiteral("Open, %1 ms").arg(*r->connectMs, 0, 'f', 1)
-                                            : r->result == QLatin1String("closed") ? QStringLiteral("Closed") : QStringLiteral("No answer");
-                }
-            } else if (it->ok()) {
-                if (const auto r = DnsResult::fromEnvelope(it->envelope, nullptr)) {
-                    const QStringList found = r->mode == QLatin1String("reverse") ? r->names : r->addresses;
-                    t.state = found.isEmpty() ? MeasurementState::Failed : MeasurementState::Ok;
-                    t.result = r->nxdomain ? QStringLiteral("The name does not exist")
-                                           : found.isEmpty() ? QStringLiteral("No answer") : found.join(QStringLiteral(", "));
-                }
-            }
-            d.tests << t;
-        }
-        for (const ReportSection &section : Report::build(*m_record, QDateTime::currentDateTimeUtc()).sections)
-            d.report << std::pair{section.title, section.state};
-    }
     m_overview->setData(d);
 }
 
@@ -351,7 +270,6 @@ void DashboardPage::updateProvenance()
 void DashboardPage::updateSummary()
 {
     const Measurement reach = m_model->measurement(kReachRow);
-    const Measurement latency = m_model->measurement(kLatencyRow);
     const Measurement loss = m_model->measurement(kLossRow);
     const bool has = reach.state == MeasurementState::Ok || reach.state == MeasurementState::Stale;
     const bool online = has && reach.value.toString().startsWith(QLatin1String("Yes"));
@@ -360,47 +278,79 @@ void DashboardPage::updateSummary()
     QStringList detail;
     MeasurementState symbol = reach.state;
     if (has) {
-        title = online ? QStringLiteral("Ubuntu reaches the internet") : QStringLiteral("Ubuntu does not reach the internet");
-        if (!online && reach.state == MeasurementState::Ok)
+        const double lost = loss.value.toDouble();
+        const bool web = !online && webAnsweredWith(reach);
+        title = web        ? QStringLiteral("Online, but pings get no answer")
+                : !online  ? QStringLiteral("No answer from the internet")
+                : lost > 0 ? QStringLiteral("Online, but some answers got lost")
+                           : QStringLiteral("Online");
+        if (!online && !web && reach.state == MeasurementState::Ok)
             symbol = MeasurementState::Failed; // only the symbol: the row itself stays "OK", it was measured
-        if (latency.value.isValid() && online)
-            detail << QStringLiteral("%1 ms average to %2").arg(latency.value.toString(), pingTarget());
-        if (loss.value.isValid())
-            detail << QStringLiteral("%1% packet loss").arg(loss.value.toString());
-        if (reach.state == MeasurementState::Stale)
-            detail << QStringLiteral("measured %1").arg(MeasurementText::collectedText(reach));
+        detail << QStringLiteral("Checked at %1%2").arg(reach.collectedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss")),
+                                                 reach.state == MeasurementState::Stale ? QStringLiteral(", refresh for the current state") : QString());
+        if (loss.value.isValid() && (lost > 0 || !online))
+            detail << QStringLiteral("%1% lost").arg(loss.value.toString());
     } else if (reach.state == MeasurementState::Pending) {
-        title = QStringLiteral("Checking the internet connection\u2026");
+        title = QStringLiteral("Checking the connection…");
         detail << QStringLiteral("Sending %1 pings to %2").arg(kPingCount).arg(pingTarget());
     } else if (reach.state == MeasurementState::Failed) {
-        title = QStringLiteral("The internet check did not work");
+        title = QStringLiteral("The connection could not be checked");
         detail << reach.error;
     } else {
-        title = QStringLiteral("Internet connection not tested yet");
+        title = QStringLiteral("Not checked yet");
         detail << QStringLiteral("Press Refresh to measure");
     }
     int failed = 0;
     for (int row = 0; row < m_model->rowCount(); ++row)
         failed += m_model->measurement(row).state == MeasurementState::Failed && row != kReachRow;
     if (failed > 0)
-        detail << (failed == 1 ? QStringLiteral("1 other measurement failed") : QStringLiteral("%1 other measurements failed").arg(failed));
-
-    m_summaryTitle->setText(title);
-    m_summaryDetail->setText(detail.join(QStringLiteral(" \u00b7 ")));
-    const qreal ratio = devicePixelRatioF();
-    QPixmap mark(QSize(16, 22) * ratio);
-    mark.setDevicePixelRatio(ratio);
-    mark.fill(Qt::transparent);
-    {
-        QPainter p(&mark);
-        Stamp::paintSymbol(&p, {8, 11}, symbol);
-    }
-    m_summarySymbol->setPixmap(mark);
+        detail << (failed == 1 ? QStringLiteral("1 other measurement failed, see All values")
+                               : QStringLiteral("%1 other measurements failed, see All values").arg(failed));
+    m_overview->setStatus(symbol, title, detail.join(QStringLiteral(" · ")));
 }
 
-QString DashboardPage::summaryText() const
+QString DashboardPage::summaryText() const { return m_overview->words(QStringLiteral("status")); }
+
+// Some networks drop pings. A web request that worked within a minute of the
+// ping shows that the internet is there all the same.
+bool DashboardPage::webAnsweredWith(const Measurement &reach) const
 {
-    return m_summaryTitle->text() + QStringLiteral(". ") + m_summaryDetail->text();
+    return m_webAnsweredAt.isValid() && reach.collectedAt.isValid() && qAbs(m_webAnsweredAt.secsTo(reach.collectedAt)) <= 60;
+}
+
+void DashboardPage::setExternalChecking()
+{
+    if (m_external.state != MeasurementState::Ok)
+        m_external.state = MeasurementState::Pending;
+    m_overviewTimer->start();
+}
+
+void DashboardPage::applyExternalAddress(const ExternalAddress &address)
+{
+    m_external = {};
+    m_external.state = m_hideExternal ? MeasurementState::Unavailable : MeasurementState::Ok;
+    if (m_hideExternal)
+        m_external.error = QStringLiteral("Hidden in this picture");
+    else
+        m_external.value = address.ip;
+    m_external.collectedAt = address.collectedAt;
+    m_webAnsweredAt = address.collectedAt;
+    updateSummary();
+    m_overviewTimer->start();
+}
+
+void DashboardPage::applyExternalFailure(const ScriptResult &result)
+{
+    m_external.state = m_external.value.isValid() ? MeasurementState::Stale : MeasurementState::Failed;
+    m_external.error = result.message;
+    m_overviewTimer->start();
+}
+
+void DashboardPage::hideExternalAddress()
+{
+    m_hideExternal = true;
+    if (m_external.value.isValid())
+        applyExternalAddress({{}, {}, m_webAnsweredAt});
 }
 
 void DashboardPage::updateErrorSpans()
@@ -726,6 +676,8 @@ void DashboardPage::applySpeedTest(const SpeedTestResult &result)
         }
         setRowFromResult(row, m);
     };
+    m_speed = result;
+    m_speedError.clear();
     apply(kDownloadRow, result.download, QStringLiteral("download"));
     apply(kUploadRow, result.upload, QStringLiteral("upload"));
     m_model->markStale(QDateTime::currentDateTimeUtc()); // a saved result may be old
@@ -735,6 +687,7 @@ void DashboardPage::applySpeedTestFailure(const ScriptResult &result)
 {
     if (result.outcome == ScriptResult::Outcome::Cancelled)
         return; // the user stopped it: the previous values are still what was last measured
+    m_speedError = result.message;
     for (int row : {kDownloadRow, kUploadRow}) {
         Measurement m = m_model->measurement(row);
         if (m.state == MeasurementState::Ok || m.state == MeasurementState::Stale) {

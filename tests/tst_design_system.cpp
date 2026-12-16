@@ -197,6 +197,12 @@ private slots:
             row("codeText on codeBg") << c.codeText << c.codeBg;
             row("onAccent on accent") << c.onAccent << c.accent;
             row("onAccent on accentHover") << c.onAccent << c.accentHover;
+            row("onFill on fill") << c.onFill << c.fill;
+            row("onFill on fillHover") << c.onFill << c.fillHover;
+            row("upload on surface") << c.upload << c.surface;
+            row("accent on surface") << c.accent << c.surface;
+            row("ok on surface") << c.ok << c.surface;
+            row("failed on surface") << c.failed << c.surface;
             row("accent on sheet") << c.accent << c.sheet;
             row("accent on selection") << c.accent << c.selection;
             for (const auto &[fg, tint, name] : {std::tuple{c.ok, c.okTint, "ok"}, std::tuple{c.stale, c.staleTint, "stale"}, std::tuple{c.failed, c.failedTint, "failed"}}) {

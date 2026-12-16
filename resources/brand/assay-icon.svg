@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- Application icon: the Assay mark on a filled teal cartouche (legible at 16 px). -->
-  <path d="M9 1h14l8 8v14l-8 8H9l-8-8V9z" fill="#0F6B5C"/>
+  <!-- Application icon: the Assay mark on a filled blue cartouche (legible at 16 px). -->
+  <path d="M9 1h14l8 8v14l-8 8H9l-8-8V9z" fill="#1763D6"/>
   <path d="M8 21.5 12.5 12 16 18 19.5 10 24 21.5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
 </svg>

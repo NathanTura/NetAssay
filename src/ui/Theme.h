@@ -47,6 +47,12 @@ struct Palette
     QColor accentPale; // an older value on the same scale
     QColor selection;
 
+    // Filled buttons: deep enough for white text in both appearances.
+    QColor fill, fillHover, fillPressed, onFill;
+
+    // Data sent, next to data received in the accent colour.
+    QColor upload;
+
     // Status, used only for status; each has a quiet background.
     QColor ok, okTint;
     QColor stale, staleTint;

@@ -151,8 +151,52 @@ QFrame#commandRule {
 /* ---------- Dashboard ---------- */
 QLabel#summaryTitle {
     color: {{ink}};
+    font-family: "{{display}}";
+    font-size: 20px;
+    font-weight: 600;
+}
+QLabel#summaryTitle[mood="failed"] {
+    color: {{failed}};
+}
+QLabel#summaryDetail {
+    color: {{muted}};
+    font-size: 12px;
+}
+
+/* ---------- Dashboard panels ---------- */
+QFrame#panel {
+    background: {{surface}};
+    border: 1px solid {{ruleSoft}};
+    border-radius: 8px;
+}
+QLabel#panelTitle {
+    color: {{ink}};
     font-size: 15px;
     font-weight: 600;
+}
+QLabel#rateDown {
+    color: {{accent}};
+    font-size: 14px;
+    font-weight: 600;
+}
+QLabel#rateUp {
+    color: {{upload}};
+    font-size: 14px;
+    font-weight: 600;
+}
+QPushButton#linkButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    color: {{accent}};
+    font-weight: 400;
+    padding: 3px 4px;
+}
+QPushButton#linkButton:hover {
+    background: {{hover}};
+}
+QPushButton#linkButton:focus {
+    border-color: {{accent}};
 }
 QLabel#speedValue {
     color: {{ink}};
@@ -230,21 +274,21 @@ QTableCornerButton::section {
 
 /* ---------- Buttons ---------- */
 QPushButton {
-    background: {{accent}};
-    color: {{onAccent}};
-    border: 1px solid {{accent}};
+    background: {{fill}};
+    color: {{onFill}};
+    border: 1px solid {{fill}};
     border-radius: 6px;
     padding: 6px 15px;
     font-size: 13px;
     font-weight: 600;
 }
 QPushButton:hover {
-    background: {{accentHover}};
-    border-color: {{accentHover}};
+    background: {{fillHover}};
+    border-color: {{fillHover}};
 }
 QPushButton:pressed {
-    background: {{accentPressed}};
-    border-color: {{accentPressed}};
+    background: {{fillPressed}};
+    border-color: {{fillPressed}};
 }
 QPushButton:focus {
     border-color: {{ink}};

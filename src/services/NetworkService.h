@@ -114,6 +114,15 @@ QString bytes(qint64 bytes);           // "43.1 KB" (decimal, 1 KB = 1000 B) + e
 QString bitRate(double bitsPerSecond); // "12.4 kbit/s" (decimal SI units)
 } // namespace NetFormat
 
+struct ExternalAddress
+{
+    QString ip;
+    QString country; // two letters; empty when the server does not know it
+    QDateTime collectedAt;
+
+    static std::optional<ExternalAddress> fromEnvelope(const QJsonObject &envelope);
+};
+
 class NetworkService : public QObject
 {
     Q_OBJECT
@@ -122,6 +131,9 @@ public:
     explicit NetworkService(WslRunner *runner, QObject *parent = nullptr);
 
     void refresh();
+    // The address the internet sees. Asks one outside server, so only at start-up
+    // and when the user refreshes, never in the live updates.
+    void checkExternalAddress();
     bool isRefreshing() const { return m_refreshing; }
     const std::optional<NetworkSnapshot> &last() const { return m_last; }
 
@@ -138,10 +150,14 @@ signals:
     void refreshStarted();
     void refreshed(const NetworkSnapshot &snapshot, const ScriptResult &result);
     void refreshFailed(const ScriptResult &result);
+    void externalAddressStarted();
+    void externalAddressKnown(const ExternalAddress &address);
+    void externalAddressFailed(const ScriptResult &result);
 
 private:
     WslRunner *m_runner;
     bool m_refreshing = false;
+    bool m_askingExternal = false;
     std::optional<NetworkSnapshot> m_last;
     QHash<QString, QList<TrafficSample>> m_traffic;
 };
