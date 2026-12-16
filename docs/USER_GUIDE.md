@@ -28,9 +28,10 @@ NetAssay measures a network with Unix tools that run in Ubuntu on WSL 2. To inst
 
 ## Assay, the assistant
 
-Click the round button at the bottom right, or press F1. Assay offers the questions that fit the open page, such as "What is my gateway?", "Is this result recent?" or "Find configuration mistakes". Select a row, a packet or a device first and she offers to explain it.
+Click the round button, or press F1. Drag the button to any place in the window, with her window open or closed; it follows, and she is there again at the next start. Assay offers the questions that fit the open page, such as "What is my gateway?", "Is this result recent?" or "Find configuration mistakes". Select a row, a packet or a device first and she offers to explain it.
 
 - She stays open while you change pages, and the earlier answers stay until you press **Clear** or close the app.
+- Drag an edge of her window to resize it (the edges away from the button), or the title to move her. A double-click on an edge brings the normal size back.
 - **Technical details** under an answer shows the values with their status, time and command. **Copy** takes all of it.
 - Every answer names the page and the time of its values. She says when something is old, simulated or was never tested.
 - She starts no test and changes nothing.

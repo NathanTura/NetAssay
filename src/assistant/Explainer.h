@@ -19,7 +19,7 @@ struct AssayAnswer
     QString question;
     QString text;      // everyday words, short paragraphs
     QString technical; // values with status, time and command; may be empty
-    QString basis;     // "Network page, read at 14:03:22, measured in Ubuntu (WSL)"
+    QString basis;     // "Network, values from 14:03:22, measured in Ubuntu"
 };
 
 namespace Explainer {

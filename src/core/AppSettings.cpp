@@ -77,6 +77,15 @@ QByteArray windowGeometry() { return read("window/geometry").toByteArray(); }
 QByteArray splitterState() { return read("window/splitter").toByteArray(); }
 QString lastPage() { return read("window/page").toString(); }
 
+QSize assaySize() { return read("assay/size").toSize(); }
+void setAssaySize(const QSize &size) { write("assay/size", size); }
+QPointF assayPlace()
+{
+    const QVariant v = read("assay/place");
+    return v.isValid() ? v.toPointF() : QPointF(1, 1);
+}
+void setAssayPlace(const QPointF &place) { write("assay/place", place); }
+
 void setWindow(const QByteArray &geometry, const QByteArray &splitter, const QString &page)
 {
     write("window/geometry", geometry);

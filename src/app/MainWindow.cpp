@@ -85,6 +85,20 @@ MainWindow::MainWindow(BackendContext *backend, QWidget *parent)
     m_assay = new AssayPanel([this](const QString &id) { return contextOf(id); }, ui->centralWidget);
     m_assay->hide();
     m_assayButton = new AssayButton(ui->centralWidget);
+    const auto keepPlace = [this] {
+        if (m_remember)
+            AppSettings::setAssayPlace(m_assayPlace);
+    };
+    connect(m_assayButton, &AssayButton::dragged, this, &MainWindow::moveAssay);
+    connect(m_assayButton, &AssayButton::dropped, this, keepPlace);
+    connect(m_assay, &AssayPanel::dragStarted, this, [this] { m_assayHeldAt = m_assayButton->circle().topLeft(); });
+    connect(m_assay, &AssayPanel::dragged, this, [this](const QPoint &by) { moveAssay(m_assayHeldAt + by); });
+    connect(m_assay, &AssayPanel::dropped, this, keepPlace);
+    connect(m_assay, &AssayPanel::sizeWanted, this, &MainWindow::placeAssay);
+    connect(m_assay, &AssayPanel::sizeChosen, this, [this] {
+        if (m_remember)
+            AppSettings::setAssaySize(m_assay->wantedSize());
+    });
     connect(m_assay, &AssayPanel::closeRequested, this, [this] { setAssayOpen(false); });
     connect(m_assayButton, &AssayButton::clicked, this, [this] { setAssayOpen(!isAssayOpen()); });
     connect(new QShortcut(QKeySequence(Qt::Key_F1), this), &QShortcut::activated, this, [this] { setAssayOpen(!isAssayOpen()); });
@@ -171,6 +185,8 @@ void MainWindow::buildNavigationAndPages()
 void MainWindow::restoreWindow()
 {
     m_remember = true;
+    m_assay->setWantedSize(AppSettings::assaySize());
+    m_assayPlace = AppSettings::assayPlace();
     if (const QByteArray geometry = AppSettings::windowGeometry(); !geometry.isEmpty())
         restoreGeometry(geometry); // Qt moves it back onto a screen if that one is gone
     if (const QByteArray splitter = AppSettings::splitterState(); !splitter.isEmpty())
@@ -199,21 +215,33 @@ void MainWindow::setAssayOpen(bool open)
     if (!open && hadFocus)
         m_assayButton->setFocus(Qt::OtherFocusReason); // before it hides: Qt would pass the focus on as if by Tab
     placeAssay();
-    m_assay->setOpen(open, m_assayButton->geometry().center());
+    m_assay->setOpen(open, m_assayButton->circle().center());
     m_assayButton->raise(); // above the shadow of the card
     if (open)
         m_assay->setFocus(Qt::OtherFocusReason); // Esc closes, Tab goes to the questions
 }
 
+// The circle keeps a small distance to the edges; within that she can be anywhere.
+QRect MainWindow::assayRange() const
+{
+    constexpr int kEdge = 16;
+    const QSize room = ui->centralWidget->size() - QSize(AssayButton::kCircle + 2 * kEdge, AssayButton::kCircle + 2 * kEdge);
+    return {QPoint(kEdge, kEdge), room.expandedTo({1, 1})};
+}
+
+void MainWindow::moveAssay(const QPoint &circle)
+{
+    const QRect range = assayRange();
+    m_assayPlace = {qBound(0.0, double(circle.x() - range.x()) / range.width(), 1.0), qBound(0.0, double(circle.y() - range.y()) / range.height(), 1.0)};
+    placeAssay();
+}
+
 void MainWindow::placeAssay()
 {
-    constexpr int kEdge = 20, kGap = 10;
-    const QRect area = ui->centralWidget->rect();
-    constexpr int kAir = (AssayButton::kSize - AssayButton::kCircle) / 2; // shadow of the button
-    m_assayButton->move(area.width() - kEdge - AssayButton::kCircle - kAir, area.height() - kEdge - AssayButton::kCircle - kAir);
-    const int bottom = area.height() - kEdge - AssayButton::kCircle - kGap;
-    const int height = qMin(AssayPanel::kHeight, bottom - 12);
-    m_assay->place(QRect(area.width() - kEdge - AssayPanel::kWidth, bottom - height, AssayPanel::kWidth, height));
+    const QRect range = assayRange();
+    const QPoint circle(range.x() + qRound(m_assayPlace.x() * range.width()), range.y() + qRound(m_assayPlace.y() * range.height()));
+    m_assayButton->move(circle - QPoint(AssayButton::kAir, AssayButton::kAir));
+    m_assay->placeBeside(m_assayButton->circle(), ui->centralWidget->rect().adjusted(12, 12, -12, -12));
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event)

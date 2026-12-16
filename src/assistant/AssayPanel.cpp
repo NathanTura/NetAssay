@@ -3,14 +3,15 @@
 #include "ui/Motion.h"
 #include "ui/Theme.h"
 
+#include <QApplication>
 #include <QClipboard>
-#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPointer>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTimer>
@@ -18,7 +19,7 @@
 
 namespace {
 
-constexpr int kSide = 20;
+constexpr int kSide = 18;
 
 // A soft shadow under a rounded shape, strongest close to it.
 void paintShadow(QPainter *p, const QRectF &shape, double radius, int reach, int strength)
@@ -31,11 +32,12 @@ void paintShadow(QPainter *p, const QRectF &shape, double radius, int reach, int
     }
 }
 
-QLabel *textLabel(const QString &text, const char *name, QWidget *parent)
+QLabel *textLabel(const QString &text, const char *name, QWidget *parent, Qt::TextFormat format = Qt::PlainText)
 {
-    auto *l = new QLabel(text, parent);
+    auto *l = new QLabel(parent);
     l->setObjectName(QString::fromLatin1(name));
-    l->setTextFormat(Qt::PlainText); // values come from the network: never as markup
+    l->setTextFormat(format); // values come from the network: as markup only through richText()
+    l->setText(text);
     l->setWordWrap(true);
     l->setTextInteractionFlags(Qt::TextSelectableByMouse);
     return l;
@@ -44,10 +46,35 @@ QLabel *textLabel(const QString &text, const char *name, QWidget *parent)
 QPushButton *linkButton(const QString &text, QWidget *parent)
 {
     auto *b = new QPushButton(text, parent);
-    b->setObjectName(QStringLiteral("linkButton"));
+    b->setObjectName(QStringLiteral("assayLink"));
     b->setCursor(Qt::PointingHandCursor);
     return b;
 }
+
+// Assay's face: the symbol of her button, small, beside her name.
+class Face : public QWidget
+{
+public:
+    Face(int size, QWidget *parent)
+        : QWidget(parent)
+    {
+        setFixedSize(size, size);
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const Theme::Palette &c = Theme::colors();
+        QPainter p(this);
+        p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+        p.setPen(Qt::NoPen);
+        p.setBrush(c.fill);
+        p.drawEllipse(rect());
+        const int s = width() * 11 / 20;
+        p.drawPixmap(QRectF((width() - s) / 2.0, (height() - s) / 2.0, s, s), Theme::iconPixmap(QStringLiteral("assay"), c.onFill, s, devicePixelRatioF()), QRectF());
+    }
+};
 
 } // namespace
 
@@ -62,9 +89,9 @@ AssayButton::AssayButton(QWidget *parent)
     setFocusPolicy(Qt::StrongFocus);
     setFixedSize(sizeHint());
     setAccessibleName(QStringLiteral("Ask Assay"));
-    setToolTip(QStringLiteral("Ask Assay about this page (F1)"));
+    setToolTip(QStringLiteral("Ask Assay about this page (F1). Drag to move."));
     connect(this, &QAbstractButton::toggled, this, [this](bool on) {
-        setToolTip(on ? QStringLiteral("Close Assay (F1)") : QStringLiteral("Ask Assay about this page (F1)"));
+        setToolTip(on ? QStringLiteral("Close Assay (F1). Drag to move.") : QStringLiteral("Ask Assay about this page (F1). Drag to move."));
         const double from = m_open, to = on ? 1 : 0;
         Motion::run(this, "turn", Motion::kNormal, [this, from, to](double t) {
             m_open = from + (to - from) * t;
@@ -86,6 +113,40 @@ AssayButton::AssayButton(QWidget *parent)
 bool AssayButton::hitButton(const QPoint &pos) const
 {
     return QLineF(rect().toRectF().center(), pos).length() <= kCircle / 2.0;
+}
+
+void AssayButton::mousePressEvent(QMouseEvent *event)
+{
+    m_pressedAt = event->globalPosition().toPoint();
+    m_circleWas = circle().topLeft();
+    m_moving = false;
+    QAbstractButton::mousePressEvent(event);
+}
+
+void AssayButton::mouseMoveEvent(QMouseEvent *event)
+{
+    const QPoint way = event->globalPosition().toPoint() - m_pressedAt;
+    if (!m_moving && isDown() && way.manhattanLength() >= QApplication::startDragDistance()) {
+        m_moving = true; // from here on it is a move and no click any more
+        setCursor(Qt::ClosedHandCursor);
+    }
+    if (m_moving)
+        emit dragged(m_circleWas + way);
+    else
+        QAbstractButton::mouseMoveEvent(event);
+}
+
+void AssayButton::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (!m_moving) {
+        QAbstractButton::mouseReleaseEvent(event);
+        return;
+    }
+    m_moving = false;
+    setCursor(Qt::PointingHandCursor);
+    setDown(false); // without a click
+    emit released();
+    emit dropped();
 }
 
 void AssayButton::focusInEvent(QFocusEvent *event)
@@ -111,8 +172,7 @@ void AssayButton::paintEvent(QPaintEvent *)
     const Theme::Palette &c = Theme::colors();
     QPainter p(this);
     p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
-    const QPointF middle = rect().toRectF().center();
-    p.translate(middle);
+    p.translate(rect().toRectF().center());
     const double size = 1.0 - 0.05 * m_press;
     p.scale(size, size);
     const double r = kCircle / 2.0;
@@ -141,10 +201,48 @@ void AssayButton::paintEvent(QPaintEvent *)
     symbol(QStringLiteral("close"), m_open, -60 * (1 - m_open));
 }
 
+// ---- Questions beside each other ---------------------------------------------------------------
+
+ChipLayout::~ChipLayout()
+{
+    qDeleteAll(m_items);
+}
+
+QSize ChipLayout::minimumSize() const
+{
+    const QMargins m = contentsMargins();
+    return {60, m.top() + m.bottom()}; // the width decides; see heightForWidth()
+}
+
+void ChipLayout::setGeometry(const QRect &rect)
+{
+    QLayout::setGeometry(rect);
+    arrange(rect, true);
+}
+
+int ChipLayout::arrange(const QRect &rect, bool apply) const
+{
+    const QRect inner = rect.marginsRemoved(contentsMargins());
+    int x = inner.x(), y = inner.y(), row = 0;
+    for (QLayoutItem *item : m_items) {
+        const QSize size = item->sizeHint().boundedTo({inner.width(), 1000});
+        if (x > inner.x() && x + size.width() > inner.x() + inner.width()) {
+            x = inner.x();
+            y += row + m_gap;
+            row = 0;
+        }
+        if (apply)
+            item->setGeometry(QRect(QPoint(x, y), size));
+        x += size.width() + m_gap;
+        row = qMax(row, size.height());
+    }
+    return y + row - rect.y() + contentsMargins().bottom();
+}
+
 // ---- Opening and closing ----------------------------------------------------------------------
 
-// A picture of the card that grows out of the button. The real card waits
-// outside the window meanwhile, with the keyboard focus already in it.
+// A picture of the window that grows out of the button. The real one waits
+// outside meanwhile, with the keyboard focus already in it.
 class AssayZoom : public QWidget
 {
 public:
@@ -195,10 +293,13 @@ void AssayPanel::setOpen(bool open, const QPoint &origin)
     if (open == m_open)
         return;
     m_open = open;
+    Motion::cancel(this, "side");
+    m_late = {};
+    const QRect full = m_home.adjusted(-kShadow, -kShadow, kShadow, kShadow);
     if (open)
         refreshQuestions(); // before it is shown, so that the growing picture is complete
     if (!Motion::enabled()) {
-        setGeometry(m_home);
+        setGeometry(full);
         setVisible(open);
         raise();
         return;
@@ -206,43 +307,204 @@ void AssayPanel::setOpen(bool open, const QPoint &origin)
     if (!m_zoom)
         m_zoom = new AssayZoom(parentWidget());
     if (open) {
-        resize(m_home.size());
-        move(parentWidget()->width(), m_home.y());
+        resize(full.size());
+        move(parentWidget()->width(), full.y());
         show();
         raise();
         layout()->activate();
     }
-    m_zoom->show(grab(), m_home, origin);
+    m_zoom->show(grab(), full, origin);
     if (!open)
         hide();
     m_zoom->go(open, [this, open] {
-        if (open)
-            setGeometry(m_home);
         m_zoom->deleteLater();
         m_zoom = nullptr;
+        if (open)
+            moveHome();
     });
 }
 
-void AssayPanel::place(const QRect &card)
+// ---- Place ------------------------------------------------------------------------------------------
+
+void AssayPanel::placeBeside(const QRect &circle, const QRect &area)
 {
-    m_home = card.adjusted(-kShadow, -kShadow, kShadow, kShadow);
+    const QRect before = m_home;
+    const Qt::Edges freeBefore = m_free;
+    const int above = circle.top() - kGap - area.top();
+    const int below = area.bottom() - circle.bottom() - kGap;
+    const bool right = circle.center().x() >= area.center().x(); // the window reaches to the left then
+    const QSize size = m_wanted.boundedTo(area.size());
+    QRect r(QPoint(), size);
+    if (qMax(above, below) >= kSmallest.height()) {
+        // Above or below. It stays where it is until the other side is clearly better.
+        bool up = above >= below;
+        if (m_free & Qt::TopEdge && above >= kSmallest.height() && above + 60 > below)
+            up = true;
+        else if (m_free & Qt::BottomEdge && below >= kSmallest.height() && below + 60 > above)
+            up = false;
+        r.setHeight(qMin(size.height(), up ? above : below));
+        if (up)
+            r.moveBottom(circle.top() - kGap - 1);
+        else
+            r.moveTop(circle.bottom() + kGap + 1);
+        if (right)
+            r.moveRight(circle.right());
+        else
+            r.moveLeft(circle.left());
+        m_free = (right ? Qt::LeftEdge : Qt::RightEdge) | (up ? Qt::TopEdge : Qt::BottomEdge);
+    } else {
+        // Half-way up in a low window: beside the button.
+        r.setWidth(qMin(size.width(), right ? circle.left() - kGap - area.left() : area.right() - circle.right() - kGap));
+        if (right)
+            r.moveRight(circle.left() - kGap - 1);
+        else
+            r.moveLeft(circle.right() + kGap + 1);
+        r.moveBottom(circle.bottom());
+        m_free = (right ? Qt::LeftEdge : Qt::RightEdge) | Qt::TopEdge;
+    }
+    r.moveLeft(qBound(area.left(), r.left(), area.right() + 1 - r.width()));
+    r.moveTop(qBound(area.top(), r.top(), area.bottom() + 1 - r.height()));
+    m_home = r;
+    if (m_free != freeBefore)
+        putEdges();
+
+    // A change of sides is a jump: glide over what is left of it, while it keeps
+    // following the button.
+    const QPoint jump = before.topLeft() - r.topLeft();
+    if (m_free != freeBefore && isVisible() && !m_zoom && before.isValid() && Motion::enabled()) {
+        const QPointF from = m_late + jump;
+        Motion::run(this, "side", 200, [this, from](double t) {
+            m_late = from * (1 - t);
+            moveHome();
+        });
+        return;
+    }
+    moveHome();
+}
+
+void AssayPanel::moveHome()
+{
     if (!m_zoom)
-        setGeometry(m_home);
+        setGeometry(m_home.adjusted(-kShadow, -kShadow, kShadow, kShadow).translated(m_late.toPoint()));
 }
 
-void AssayPanel::paintEvent(QPaintEvent *)
+// ---- Resizing -------------------------------------------------------------------------------------
+
+// An edge of the window, invisible: only the mouse pointer shows that it can be
+// dragged. The edges next to the button stay where they are.
+class AssayEdge : public QWidget
 {
-    const Theme::Palette &c = Theme::colors();
-    QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing);
-    const QRectF card = rect().adjusted(kShadow, kShadow, -kShadow, -kShadow);
-    paintShadow(&p, card, 10, kShadow - 4, 16);
-    p.setPen(QPen(c.rule, 1));
-    p.setBrush(c.surface);
-    p.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
+public:
+    explicit AssayEdge(AssayPanel *panel)
+        : QWidget(panel)
+        , m_panel(panel)
+    {
+    }
+    void setEdges(Qt::Edges edges)
+    {
+        m_edges = edges;
+        const bool falling = edges == (Qt::LeftEdge | Qt::TopEdge) || edges == (Qt::RightEdge | Qt::BottomEdge);
+        setCursor(!(edges & (Qt::TopEdge | Qt::BottomEdge)) ? Qt::SizeHorCursor
+                  : !(edges & (Qt::LeftEdge | Qt::RightEdge)) ? Qt::SizeVerCursor
+                  : falling ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton)
+            return;
+        m_from = event->globalPosition().toPoint();
+        m_size = m_panel->card().size();
+        m_dragging = true;
+    }
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (!m_dragging)
+            return;
+        const QPoint way = event->globalPosition().toPoint() - m_from;
+        // The other direction keeps what was wanted, even if there is no room for it now.
+        QSize size = m_panel->wantedSize();
+        if (m_edges & (Qt::LeftEdge | Qt::RightEdge))
+            size.setWidth(m_size.width() + (m_edges & Qt::LeftEdge ? -way.x() : way.x()));
+        if (m_edges & (Qt::TopEdge | Qt::BottomEdge))
+            size.setHeight(m_size.height() + (m_edges & Qt::TopEdge ? -way.y() : way.y()));
+        m_panel->setWantedSize(size.expandedTo(AssayPanel::kSmallest));
+        emit m_panel->sizeWanted();
+    }
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (!m_dragging || event->button() != Qt::LeftButton)
+            return;
+        m_dragging = false;
+        // What did not fit is not remembered.
+        QSize size = m_panel->wantedSize();
+        if (m_edges & (Qt::LeftEdge | Qt::RightEdge))
+            size.setWidth(m_panel->card().width());
+        if (m_edges & (Qt::TopEdge | Qt::BottomEdge))
+            size.setHeight(m_panel->card().height());
+        m_panel->setWantedSize(size);
+        emit m_panel->sizeChosen();
+    }
+    void mouseDoubleClickEvent(QMouseEvent *) override
+    {
+        m_dragging = false;
+        m_panel->setWantedSize({});
+        emit m_panel->sizeWanted();
+        emit m_panel->sizeChosen();
+    }
+
+private:
+    AssayPanel *m_panel;
+    Qt::Edges m_edges;
+    QPoint m_from;
+    QSize m_size;
+    bool m_dragging = false;
+};
+
+void AssayPanel::setWantedSize(const QSize &size)
+{
+    m_wanted = size.isValid() ? size.expandedTo(kSmallest) : QSize(kWidth, kHeight);
 }
 
-// ---- The card ---------------------------------------------------------------------------------
+void AssayPanel::putEdges()
+{
+    constexpr int kOut = 6, kThick = 11, kCorner = 20; // outside the edge, in all, and the corner
+    const Qt::Edges side = m_free & (Qt::LeftEdge | Qt::RightEdge), end = m_free & (Qt::TopEdge | Qt::BottomEdge);
+    const QRect c = rect().adjusted(kShadow, kShadow, -kShadow, -kShadow);
+    const bool left = side == Qt::LeftEdge, top = end == Qt::TopEdge;
+    const int x = left ? c.left() - kOut : c.right() + 1 + kOut - kThick;
+    const int y = top ? c.top() - kOut : c.bottom() + 1 + kOut - kThick;
+    m_edges.at(0)->setGeometry(x, c.top(), kThick, c.height());
+    m_edges.at(1)->setGeometry(c.left(), y, c.width(), kThick);
+    m_edges.at(2)->setGeometry(left ? c.left() - kOut : c.right() + 1 + kOut - kCorner, top ? c.top() - kOut : c.bottom() + 1 + kOut - kCorner, kCorner, kCorner);
+    m_edges.at(0)->setEdges(side);
+    m_edges.at(1)->setEdges(end);
+    m_edges.at(2)->setEdges(m_free);
+    for (AssayEdge *e : std::as_const(m_edges))
+        e->raise(); // the corner last
+}
+
+void AssayPanel::resizeEvent(QResizeEvent *event)
+{
+    QFrame::resizeEvent(event);
+    putEdges();
+    fitQuestions();
+}
+
+// A long question is shortened to the width of the window.
+void AssayPanel::fitQuestions()
+{
+    const int room = qMax(60, width() - 2 * kShadow - 2 * kSide - 30);
+    for (QPushButton *b : std::as_const(m_buttons)) {
+        const QString words = b->property("words").toString();
+        const QString fitting = b->fontMetrics().elidedText(words, Qt::ElideRight, room);
+        b->setText(QString(fitting).replace(QLatin1Char('&'), QStringLiteral("&&")));
+        b->setToolTip(fitting == words ? QString() : words);
+    }
+}
+
+// ---- The window ---------------------------------------------------------------------------------
 
 AssayPanel::AssayPanel(Source source, QWidget *parent)
     : QFrame(parent)
@@ -256,30 +518,45 @@ AssayPanel::AssayPanel(Source source, QWidget *parent)
     layout->setContentsMargins(kShadow + 1, kShadow + 1, kShadow + 1, kShadow + 1);
     layout->setSpacing(0);
 
-    auto *head = new QHBoxLayout;
-    head->setContentsMargins(kSide, 16, 12, 12);
-    head->setSpacing(4);
+    // Title: also the handle to move her.
+    m_title = new QWidget(this);
+    m_title->setCursor(Qt::OpenHandCursor);
+    m_title->installEventFilter(this);
+    auto *head = new QHBoxLayout(m_title);
+    head->setContentsMargins(kSide, 14, 10, 12);
+    head->setSpacing(11);
     auto *names = new QVBoxLayout;
-    names->setSpacing(1);
-    auto *title = new QLabel(QStringLiteral("Assay"), this);
-    title->setObjectName(QStringLiteral("methodTitle"));
-    m_about = new QLabel(this);
+    names->setSpacing(0);
+    auto *name = new QLabel(QStringLiteral("Assay"), m_title);
+    name->setObjectName(QStringLiteral("methodTitle"));
+    m_about = new QLabel(m_title);
     m_about->setObjectName(QStringLiteral("recordFoot"));
-    names->addWidget(title);
+    names->addWidget(name);
     names->addWidget(m_about);
-    m_clear = linkButton(QStringLiteral("Clear"), this);
+    m_clear = linkButton(QStringLiteral("Clear"), m_title);
     m_clear->setToolTip(QStringLiteral("Remove all answers"));
     m_clear->hide();
-    auto *close = new QPushButton(this);
+    auto *close = new QPushButton(m_title);
     close->setObjectName(QStringLiteral("iconButton"));
     close->setIcon(Theme::icon(QStringLiteral("close"), &Theme::Palette::muted));
     close->setAccessibleName(QStringLiteral("Close Assay"));
     close->setToolTip(QStringLiteral("Close (F1)"));
+    close->setCursor(Qt::ArrowCursor);
+    head->addWidget(new Face(34, m_title));
     head->addLayout(names, 1);
-    head->addWidget(m_clear, 0, Qt::AlignTop);
-    head->addWidget(close, 0, Qt::AlignTop);
-    layout->addLayout(head);
+    head->addWidget(m_clear);
+    head->addWidget(close);
+    layout->addWidget(m_title);
 
+    const auto hairline = [this, layout] {
+        auto *rule = new QFrame(this);
+        rule->setObjectName(QStringLiteral("hairline"));
+        rule->setFixedHeight(1);
+        layout->addWidget(rule);
+    };
+    hairline();
+
+    // The conversation.
     m_scroll = new QScrollArea(this);
     m_scroll->setObjectName(QStringLiteral("assayScroll"));
     m_scroll->setWidgetResizable(true);
@@ -288,33 +565,78 @@ AssayPanel::AssayPanel(Source source, QWidget *parent)
     auto *contents = new QWidget;
     contents->setObjectName(QStringLiteral("assayContents"));
     m_entries = new QVBoxLayout(contents);
-    m_entries->setContentsMargins(kSide, 4, kSide, 16);
+    m_entries->setContentsMargins(kSide, 16, kSide, 8);
     m_entries->setSpacing(0);
-    m_hello = textLabel(QStringLiteral("Choose a question below. I explain what this page shows, using only its real values.\n\n"
-                                       "If something was not measured, I say so."), "stateBody", contents);
+    m_hello = new QWidget(contents);
+    auto *hello = new QVBoxLayout(m_hello);
+    hello->setContentsMargins(0, 2, 0, 0);
+    hello->setSpacing(6);
+    hello->addWidget(textLabel(QStringLiteral("What would you like to know?"), "assayHello", m_hello));
+    hello->addWidget(textLabel(QStringLiteral("I explain what this page shows, using only its real values. If something was not measured, I say so."), "stateBody", m_hello));
     m_entries->addWidget(m_hello);
     m_entries->addStretch(1);
     m_scroll->setWidget(contents);
     layout->addWidget(m_scroll, 1);
 
-    auto *rule = new QFrame(this);
-    rule->setObjectName(QStringLiteral("hairline"));
-    rule->setFixedHeight(1);
-    layout->addWidget(rule);
-    m_questions = new QVBoxLayout;
-    m_questions->setContentsMargins(12, 10, 12, 4);
-    m_questions->setSpacing(1);
-    layout->addLayout(m_questions);
-    auto *note = textLabel(QStringLiteral("Built-in explanations, no AI. Nothing leaves this PC."), "recordFoot", this);
-    note->setContentsMargins(kSide, 4, kSide, 12);
+    // What can be asked.
+    hairline();
+    m_questions = new QWidget(this);
+    auto *chips = new ChipLayout(7);
+    chips->setContentsMargins(kSide, 13, kSide, 4);
+    m_questions->setLayout(chips);
+    QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    policy.setHeightForWidth(true);
+    m_questions->setSizePolicy(policy);
+    layout->addWidget(m_questions);
+    auto *note = textLabel(QStringLiteral("Built-in explanations, no AI. Nothing leaves this PC."), "assayNote", this);
+    note->setContentsMargins(kSide, 5, kSide, 12);
     layout->addWidget(note);
+
+    for (int i = 0; i < 3; ++i)
+        m_edges << new AssayEdge(this);
 
     connect(close, &QPushButton::clicked, this, &AssayPanel::closeRequested);
     connect(m_clear, &QPushButton::clicked, this, &AssayPanel::clear);
-    // Pages announce changes in many ways; while the panel is open it simply looks.
+    // Pages announce changes in many ways; while the window is open it simply looks.
     m_watch = new QTimer(this);
     m_watch->setInterval(700);
     connect(m_watch, &QTimer::timeout, this, &AssayPanel::refreshQuestions);
+}
+
+void AssayPanel::paintEvent(QPaintEvent *)
+{
+    const Theme::Palette &c = Theme::colors();
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QRectF card = rect().adjusted(kShadow, kShadow, -kShadow, -kShadow);
+    paintShadow(&p, card, 14, kShadow - 4, 7);
+    p.setPen(QPen(c.rule, 1));
+    p.setBrush(c.surface);
+    p.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), 14, 14);
+}
+
+bool AssayPanel::eventFilter(QObject *object, QEvent *event)
+{
+    if (object == m_title) {
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        if (event->type() == QEvent::MouseButtonPress && mouse->button() == Qt::LeftButton) {
+            m_titleHeld = mouse->globalPosition().toPoint();
+            m_title->setCursor(Qt::ClosedHandCursor);
+            emit dragStarted();
+            return true;
+        }
+        if (event->type() == QEvent::MouseMove && m_titleHeld) {
+            emit dragged(mouse->globalPosition().toPoint() - *m_titleHeld);
+            return true;
+        }
+        if (event->type() == QEvent::MouseButtonRelease && m_titleHeld) {
+            m_titleHeld.reset();
+            m_title->setCursor(Qt::OpenHandCursor);
+            emit dropped();
+            return true;
+        }
+    }
+    return QFrame::eventFilter(object, event);
 }
 
 void AssayPanel::showEvent(QShowEvent *event)
@@ -343,7 +665,7 @@ void AssayPanel::refreshQuestions()
 {
     const PageContext context = m_source({});
     const QList<AssayQuestion> questions = Explainer::questions(context);
-    const QString about = QStringLiteral("About: %1%2").arg(context.title, context.part.isEmpty() ? QString() : QStringLiteral(", %1").arg(context.part));
+    const QString about = context.title + (context.part.isEmpty() ? QString() : QStringLiteral(" · ") + context.part);
     if (m_about->text() != about)
         m_about->setText(about);
 
@@ -358,22 +680,25 @@ void AssayPanel::refreshQuestions()
     while (m_buttons.size() > questions.size())
         delete m_buttons.takeLast();
     while (m_buttons.size() < questions.size()) {
-        auto *b = new QPushButton(this);
+        auto *b = new QPushButton(m_questions);
         b->setObjectName(QStringLiteral("assayQuestion"));
         b->setCursor(Qt::PointingHandCursor);
         connect(b, &QPushButton::clicked, this, [this, b] {
             ask({b->property("question").toString(), b->property("words").toString()});
         });
-        m_questions->addWidget(b);
+        m_questions->layout()->addWidget(b);
+        b->show();
         m_buttons << b;
     }
     for (int i = 0; i < questions.size(); ++i) {
         QPushButton *b = m_buttons.at(i);
         b->setProperty("question", questions.at(i).id);
         b->setProperty("words", questions.at(i).text);
-        b->setText(b->fontMetrics().elidedText(questions.at(i).text, Qt::ElideRight, kWidth - 56).replace(QLatin1Char('&'), QStringLiteral("&&")));
         b->setAccessibleName(questions.at(i).text);
     }
+    fitQuestions();
+    m_questions->layout()->invalidate();
+    m_questions->updateGeometry();
 }
 
 void AssayPanel::ask(const AssayQuestion &question)
@@ -386,12 +711,15 @@ void AssayPanel::ask(const AssayQuestion &question)
     m_clear->show();
     QWidget *entry = makeEntry(answer);
     m_entries->insertWidget(m_entries->count() - 1, entry);
-    // The start of the new answer comes to the top; its size is known only after the layout.
-    QTimer::singleShot(0, entry, [this, entry] {
-        m_scroll->widget()->layout()->activate();
+    // The start of the new answer comes to the top, or as far up as there is text
+    // below it. Where that is gets known only when the layout is done.
+    QTimer::singleShot(30, entry, [this, entry] {
         QScrollBar *bar = m_scroll->verticalScrollBar();
-        const int from = bar->value(), to = qMin(entry->y(), bar->maximum());
-        Motion::run(m_scroll, "scroll", Motion::kNormal, [bar, from, to](double t) { bar->setValue(from + int((to - from) * t)); });
+        const int from = bar->value();
+        Motion::run(m_scroll, "scroll", Motion::kNormal, [bar, from, entry = QPointer<QWidget>(entry)](double t) {
+            if (entry)
+                bar->setValue(from + int((qMin(qMax(0, entry->y() - 14), bar->maximum()) - from) * t));
+        });
     });
 }
 
@@ -400,24 +728,28 @@ QWidget *AssayPanel::makeEntry(const AssayAnswer &answer)
     auto *entry = new QWidget(m_scroll->widget());
     entry->setObjectName(QStringLiteral("assayEntry"));
     auto *v = new QVBoxLayout(entry);
-    v->setContentsMargins(0, 0, 0, 14);
+    v->setContentsMargins(0, 0, 0, 22);
     v->setSpacing(0);
-    if (m_answers.size() > 1) {
-        auto *rule = new QFrame(entry);
-        rule->setObjectName(QStringLiteral("hairline"));
-        rule->setFixedHeight(1);
-        v->addWidget(rule);
-        v->addSpacing(14);
-    }
-    v->addWidget(textLabel(answer.question, "sectionTitle", entry));
+
+    // The question at the right, as what the user said.
+    auto *asked = new QHBoxLayout;
+    asked->addStretch(1);
+    auto *question = new QLabel(answer.question, entry);
+    question->setObjectName(QStringLiteral("assayAsked"));
+    question->setTextFormat(Qt::PlainText);
+    question->setWordWrap(question->sizeHint().width() > 260);
+    asked->addWidget(question, question->wordWrap() ? 4 : 0);
+    v->addLayout(asked);
+    v->addSpacing(13);
+
+    v->addWidget(textLabel(richText(answer.text), "assayText", entry, Qt::RichText));
+    v->addSpacing(9);
+    v->addWidget(textLabel(answer.basis, "assayNote", entry));
     v->addSpacing(2);
-    v->addWidget(textLabel(answer.basis, "recordFoot", entry));
-    v->addSpacing(10);
-    v->addWidget(textLabel(answer.text, "assayText", entry));
-    v->addSpacing(6);
 
     auto *row = new QHBoxLayout;
     row->setSpacing(14);
+    v->addLayout(row);
     if (!answer.technical.isEmpty()) {
         auto *more = linkButton(QStringLiteral("Technical details"), entry);
         more->setCheckable(true);
@@ -428,11 +760,8 @@ QWidget *AssayPanel::makeEntry(const AssayAnswer &answer)
             details->setVisible(on);
         });
         row->addWidget(more);
-        v->addLayout(row);
-        v->addSpacing(4);
+        v->addSpacing(6);
         v->addWidget(details);
-    } else {
-        v->addLayout(row);
     }
     auto *copy = linkButton(QStringLiteral("Copy"), entry);
     copy->setAccessibleName(QStringLiteral("Copy this answer"));
@@ -452,6 +781,39 @@ QString AssayPanel::plainText(const AssayAnswer &a)
     if (!a.technical.isEmpty())
         text += QStringLiteral("\nTechnical details\n%1\n").arg(a.technical);
     return text;
+}
+
+QString AssayPanel::richText(const QString &answer)
+{
+    // Addresses and values with a unit: what the eye looks for.
+    static const QRegularExpression value(QStringLiteral("(?<![\\w.:])(\\d{1,3}(?:\\.\\d{1,3}){3}(?:/\\d{1,2})?|\\d+(?:\\.\\d+)? (?:ms|Mbps|KB|MB|GB|MiB|GiB)\\b|\\d+(?:\\.\\d+)?%)"));
+    QString html;
+    const QStringList paragraphs = answer.split(QStringLiteral("\n\n"));
+    for (int i = 0; i < paragraphs.size(); ++i) {
+        const int below = i + 1 < paragraphs.size() ? 10 : 0;
+        QString text;
+        const auto flush = [&](int margin) {
+            if (!text.isEmpty())
+                html += QStringLiteral("<p style=\"margin:0 0 %1px 0; line-height:120%\">%2</p>").arg(margin).arg(text);
+            text.clear();
+        };
+        const QStringList lines = paragraphs.at(i).split(QLatin1Char('\n'));
+        for (int n = 0; n < lines.size(); ++n) {
+            const bool point = lines.at(n).startsWith(QStringLiteral("• "));
+            // Escaped first: nothing from the network is ever taken as markup.
+            QString line = (point ? lines.at(n).mid(2) : lines.at(n)).toHtmlEscaped();
+            line.replace(value, QStringLiteral("<b>\\1</b>"));
+            if (point) {
+                flush(4);
+                const bool last = n + 1 == lines.size();
+                html += QStringLiteral("<table cellspacing=\"0\" cellpadding=\"0\" style=\"margin:0 0 %1px 0\"><tr><td width=\"14\">•</td><td style=\"line-height:118%\">%2</td></tr></table>").arg(last ? below : 3).arg(line);
+            } else {
+                text += (text.isEmpty() ? QString() : QStringLiteral("<br>")) + line;
+            }
+        }
+        flush(below);
+    }
+    return html;
 }
 
 void AssayPanel::clear()

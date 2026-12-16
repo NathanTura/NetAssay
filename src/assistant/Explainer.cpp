@@ -963,7 +963,7 @@ QString pageText(const PageContext &c)
 
 QString basisOf(const PageContext &c)
 {
-    QString s = QStringLiteral("%1 page").arg(c.title);
+    QString s = c.title;
     if (!c.part.isEmpty())
         s += QStringLiteral(", %1").arg(c.part);
     if (c.page == QLatin1String("reports"))

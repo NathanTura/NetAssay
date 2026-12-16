@@ -62,7 +62,7 @@ ContextFact &PageContext::add(const QString &id, const QString &label, const Mea
 QString PageContext::originText(Origin origin)
 {
     switch (origin) {
-    case Origin::Ubuntu:      return QStringLiteral("measured in Ubuntu (WSL)");
+    case Origin::Ubuntu:      return QStringLiteral("measured in Ubuntu");
     case Origin::Simulation:  return QStringLiteral("simulated, not a real network");
     case Origin::Calculation: return QStringLiteral("calculated, not measured");
     case Origin::ThisPc:      return QStringLiteral("from this PC");

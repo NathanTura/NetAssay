@@ -53,40 +53,66 @@ QSplitter#mainSplitter::handle:hover {
 }
 
 /* ---------- Assay, the assistant ---------- */
-/* The card itself is painted by AssayPanel, because it casts a shadow. */
+/* The window itself is painted by AssayPanel, because it casts a shadow. */
 QScrollArea#assayScroll,
 QWidget#assayContents {
     background: {{surface}};
+}
+QLabel#assayHello {
+    color: {{ink}};
+    font-family: "{{display}}";
+    font-size: 20px;
+    font-weight: 600;
+}
+QLabel#assayAsked {
+    background: {{selection}};
+    color: {{ink}};
+    border-radius: 12px;
+    padding: 7px 13px;
+    font-size: 13px;
 }
 QLabel#assayText {
     color: {{ink}};
     font-size: 14px;
 }
+QLabel#assayNote {
+    color: {{muted}};
+    font-size: 12px;
+}
 QLabel#assayDetails {
     background: {{codeBg}};
     color: {{codeText}};
-    border-radius: 6px;
+    border-radius: 8px;
     font-size: 12px;
-    padding: 9px 11px;
+    padding: 10px 12px;
 }
-QFrame#assayPanel QPushButton#linkButton {
-    padding: 3px 0;
+QPushButton#assayLink {
+    background: transparent;
+    border: none;
+    color: {{accent}};
+    font-size: 12px;
+    font-weight: 400;
+    padding: 4px 0;
+}
+QPushButton#assayLink:hover,
+QPushButton#assayLink:focus {
+    text-decoration: underline;
 }
 QPushButton#assayQuestion {
-    background: transparent;
-    color: {{accent}};
-    border: 1px solid transparent;
-    border-radius: 6px;
-    padding: 6px 7px;
+    background: {{surface}};
+    color: {{ink}};
+    border: 1px solid {{rule}};
+    border-radius: 14px;
+    padding: 5px 12px;
     font-size: 13px;
     font-weight: 400;
-    text-align: left;
 }
 QPushButton#assayQuestion:hover {
-    background: {{hover}};
+    background: {{selection}};
+    border-color: {{accent}};
 }
 QPushButton#assayQuestion:pressed {
-    background: {{selection}};
+    background: {{hover}};
 }
 QPushButton#assayQuestion:focus {
     border-color: {{accent}};

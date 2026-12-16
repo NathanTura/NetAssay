@@ -8,6 +8,8 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QTabWidget>
 #include <QTableView>
@@ -332,20 +334,21 @@ private slots:
         }
     }
 
-    void roundButtonOpensTheCardAboveIt()
+    void roundButtonOpensTheWindowAboveIt()
     {
         MainWindow w;
-        w.resize(1280, 800);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         AssayButton *button = w.assayButton();
         for (const QSize &size : {QSize(1280, 800), QSize(900, 580), QSize(1920, 1000)}) {
             w.resize(size);
-            QTRY_COMPARE(button->geometry().right() - 8, w.centralWidget()->width() - 21);
+            QTRY_VERIFY(w.centralWidget()->width() - button->circle().right() < 20); // lower right corner
+            QVERIFY(w.centralWidget()->height() - button->circle().bottom() < 20);
             QTest::mouseClick(button, Qt::LeftButton);
             QVERIFY(w.isAssayOpen() && w.assay()->isVisible() && button->isChecked());
             QVERIFY(w.centralWidget()->rect().contains(w.assay()->card()));
-            QVERIFY(w.assay()->card().bottom() < button->geometry().top() + 8);
+            QVERIFY(w.assay()->card().bottom() < button->circle().top());
+            QCOMPARE(w.assay()->card().right(), button->circle().right());
             QVERIFY(w.assay()->card().height() > 400);
             QTest::mouseClick(button, Qt::LeftButton);
             QVERIFY(!w.isAssayOpen() && !w.assay()->isVisible() && !button->isChecked());
@@ -356,6 +359,145 @@ private slots:
         w.setAssayOpen(true);
         QTest::keyClick(w.assay(), Qt::Key_Escape);
         QVERIFY(!w.isAssayOpen());
+    }
+
+    void draggingMovesHerAndIsNoClick()
+    {
+        MainWindow w;
+        w.resize(1280, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        AssayButton *button = w.assayButton();
+        const QRect all = w.centralWidget()->rect();
+        const auto dragTo = [&](const QPoint &target) { // the middle of the circle
+            const QPoint middle = button->rect().center();
+            const QPoint way = w.centralWidget()->mapToGlobal(target) - button->mapToGlobal(middle);
+            QTest::mousePress(button, Qt::LeftButton, {}, middle);
+            QTest::mouseMove(button, middle + way / 2);
+            QTest::mouseMove(button, button->mapFromGlobal(w.centralWidget()->mapToGlobal(target)));
+            QTest::mouseRelease(button, Qt::LeftButton);
+        };
+        for (bool open : {false, true}) {
+            w.setAssayOpen(open);
+            for (const QPoint &target : {QPoint(60, 60), QPoint(1200, 80), QPoint(640, 390), QPoint(80, 700), QPoint(1180, 700), QPoint(300, 300)}) {
+                dragTo(target);
+                QCOMPARE(w.isAssayOpen(), open); // still as it was
+                QVERIFY((button->circle().center() - target).manhattanLength() <= 4);
+                if (open) {
+                    QVERIFY2(all.contains(w.assay()->card()), qPrintable(QStringLiteral("%1,%2").arg(target.x()).arg(target.y())));
+                    QVERIFY(!w.assay()->card().intersects(button->circle())); // beside her, never over her
+                    QVERIFY(w.assay()->card().height() >= AssayPanel::kSmallest.height());
+                }
+            }
+        }
+        dragTo({-500, 5000}); // not out of the window
+        QVERIFY(all.contains(button->circle()));
+        QVERIFY(w.assay()->card().intersects(all));
+        // A low window, half-way up: her window opens at the side.
+        w.resize(900, 580);
+        dragTo({850, 280});
+        QVERIFY(w.assay()->card().right() < button->circle().left());
+        QVERIFY(w.centralWidget()->rect().contains(w.assay()->card()));
+        // Another size of the app keeps the relative place.
+        dragTo({0, 0});
+        w.resize(1600, 900);
+        QTRY_VERIFY(button->circle().left() < 20 && button->circle().top() < 20);
+    }
+
+    void titleMovesHerToo()
+    {
+        MainWindow w;
+        w.resize(1280, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.setAssayOpen(true);
+        const QPoint was = w.assayButton()->circle().topLeft();
+        const QPoint global = w.assay()->mapToGlobal(QPoint(AssayPanel::kShadow + 150, AssayPanel::kShadow + 12));
+        QWidget *title = w.assay()->childAt(w.assay()->mapFromGlobal(global));
+        QVERIFY(title);
+        QTest::mousePress(title, Qt::LeftButton, {}, title->mapFromGlobal(global));
+        QTest::mouseMove(title, title->mapFromGlobal(global - QPoint(200, 30)));
+        QTest::mouseRelease(title, Qt::LeftButton);
+        QCOMPARE(w.assayButton()->circle().topLeft(), was - QPoint(200, 30));
+        QVERIFY(w.isAssayOpen());
+    }
+
+    void herWindowIsResizedAtItsFreeEdges()
+    {
+        MainWindow w;
+        w.resize(1280, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.setAssayOpen(true);
+        AssayPanel *a = w.assay();
+        const QRect normal = a->card();
+        QCOMPARE(normal.size(), QSize(AssayPanel::kWidth, AssayPanel::kHeight));
+        const auto drag = [&](const QPoint &at, const QPoint &by) { // at: in the central widget
+            const QPoint global = w.centralWidget()->mapToGlobal(at);
+            QWidget *edge = w.centralWidget()->childAt(at);
+            QVERIFY(edge);
+            QTest::mousePress(edge, Qt::LeftButton, {}, edge->mapFromGlobal(global));
+            QTest::mouseMove(edge, edge->mapFromGlobal(global + by));
+            QTest::mouseRelease(edge, Qt::LeftButton);
+        };
+        drag({normal.left() - 2, normal.center().y()}, {-100, 40}); // left edge: only wider
+        QCOMPARE(a->card().size(), normal.size() + QSize(100, 0));
+        QCOMPARE(a->card().bottomRight(), normal.bottomRight());
+        drag({normal.center().x(), normal.top() - 2}, {30, 120}); // top edge: only lower
+        QCOMPARE(a->card().size(), normal.size() + QSize(100, -120));
+        drag(a->card().topLeft(), {-50, -20}); // corner: both
+        QCOMPARE(a->card().size(), normal.size() + QSize(150, -100));
+        QCOMPARE(a->card().bottomRight(), normal.bottomRight());
+
+        const QSize chosen = a->card().size();
+        w.showPage(4);
+        w.setAssayOpen(false);
+        w.setAssayOpen(true);
+        QCOMPARE(a->card().size(), chosen);
+
+        drag(a->card().topLeft(), {2000, 2000}); // never too small, never out of the window
+        QCOMPARE(a->card().size(), AssayPanel::kSmallest);
+        drag(a->card().topLeft(), {-3000, -3000});
+        QVERIFY(w.centralWidget()->rect().contains(a->card()));
+        QWidget *corner = w.centralWidget()->childAt(a->card().topLeft());
+        QTest::mouseDClick(corner, Qt::LeftButton);
+        QCOMPARE(a->card(), normal);
+
+        // At the upper left she opens downwards, and the other two edges are free.
+        QTest::mousePress(w.assayButton(), Qt::LeftButton, {}, w.assayButton()->rect().center());
+        QTest::mouseMove(w.assayButton(), QPoint(-3000, -3000));
+        QTest::mouseRelease(w.assayButton(), Qt::LeftButton);
+        QCOMPARE(a->freeEdges(), Qt::RightEdge | Qt::BottomEdge);
+        const QRect there = a->card();
+        drag(there.bottomRight(), {60, -80});
+        QCOMPARE(a->card(), there.adjusted(0, 0, 60, -80));
+    }
+
+    void newAnswerComesIntoView()
+    {
+        MainWindow w;
+        fill(w);
+        w.resize(1280, 800);
+        w.show();
+        w.setAssayOpen(true);
+        auto *scroll = w.assay()->findChild<QScrollArea *>(QStringLiteral("assayScroll"));
+        for (int i = 0; i < w.assay()->questionButtons().size(); ++i) {
+            w.assay()->questionButtons().at(i)->click();
+            QWidget *last = scroll->widget()->findChildren<QWidget *>(QStringLiteral("assayEntry")).last();
+            const auto top = [&] { return last->mapTo(scroll->viewport(), QPoint(0, 0)).y(); };
+            QTRY_VERIFY(top() >= 0 && (top() <= 20 || scroll->verticalScrollBar()->value() == scroll->verticalScrollBar()->maximum()));
+            QTest::qWait(60);
+            QVERIFY(top() >= 0 && top() < scroll->viewport()->height() - 60);
+        }
+    }
+
+    void answersAreNeverTakenAsMarkup()
+    {
+        const QString html = AssayPanel::richText(QStringLiteral("<b>x</b> & 10.0.0.1/24 took 23.4 ms\n\n\u2022 <img src=x>\n\u2022 50% lost"));
+        QVERIFY(html.contains(QStringLiteral("&lt;b&gt;x&lt;/b&gt; &amp; <b>10.0.0.1/24</b> took <b>23.4 ms</b>")));
+        QVERIFY(html.contains(QStringLiteral("&lt;img src=x&gt;")));
+        QVERIFY(!html.contains(QStringLiteral("<img")));
+        QVERIFY(html.contains(QStringLiteral("<b>50%</b>")));
     }
 
     void assayStaysOpenWhilePagesChange()

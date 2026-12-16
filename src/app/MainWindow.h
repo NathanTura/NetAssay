@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QPointF>
 #include <memory>
 
 namespace Ui {
@@ -65,8 +66,8 @@ public:
     // Size, sidebar width and page of the last time (not used by tests and developer options).
     void restoreWindow();
     void openSettings();
-    // Assay, the assistant: a round button at the bottom right and a card above it.
-    // She stays open, with her answers, while pages change.
+    // Assay, the assistant: a round button that can be dragged anywhere, and her
+    // window beside it. She stays open, with her answers, while pages change.
     void setAssayOpen(bool open);
     bool isAssayOpen() const;
     AssayPanel *assay() const { return m_assay; }
@@ -85,6 +86,8 @@ private:
     void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void placeAssay();
+    QRect assayRange() const;
+    void moveAssay(const QPoint &circle);
     void installShortcuts();
     void connectBackend();
     void onEnvironmentChecked(const EnvironmentInfo &info, const ScriptResult &result);
@@ -105,6 +108,8 @@ private:
     BackendContext *m_backend = nullptr;
     AssayPanel *m_assay = nullptr;
     AssayButton *m_assayButton = nullptr;
+    QPointF m_assayPlace{1, 1}; // lower right
+    QPoint m_assayHeldAt;
     bool m_firstValuesRequested = false;
     bool m_remember = false;
     QTimer *m_live = nullptr;

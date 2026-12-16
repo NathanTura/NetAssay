@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QByteArray>
+#include <QPointF>
+#include <QSize>
 #include <QString>
 
 // The user's choices, kept in one INI file in the app's configuration folder.
@@ -29,6 +31,10 @@ void setDistro(const QString &distro);
 QByteArray windowGeometry();
 QByteArray splitterState();
 QString lastPage();
+QSize assaySize(); // of the assistant's card; invalid until it was resized
+void setAssaySize(const QSize &size);
+QPointF assayPlace(); // of her button: 0,0 is the upper left corner, 1,1 the lower right one
+void setAssayPlace(const QPointF &place);
 void setWindow(const QByteArray &geometry, const QByteArray &splitter, const QString &page);
 
 } // namespace AppSettings

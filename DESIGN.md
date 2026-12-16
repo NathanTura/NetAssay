@@ -40,7 +40,7 @@ Each state has its own shape, so it can be read without colour: tick (OK), movin
 - **Tables:** quiet header, hairlines, one continuous highlight per row (`TableStyle`).
 - **Overview:** fills the window. The connection is the centre of it: internet, gateway and this PC, large, across the full width. Below it the network activity on the page itself, and one side surface (340 to 450 px) for short lines of text. Hairlines separate the parts; there are no cards. Below 880 px the side surface moves underneath (`Overview`).
 - **Inspector:** beside the table in a wide window, below it in a narrow one, and closable (`MethodPanel`).
-- **Assay:** a round 52 px button at the bottom right, the only thing that floats over the pages, and a card of 380 x 620 px above it. The card is a surface of its own, so it has a border and a shadow. It stays while pages change (`AssayPanel`).
+- **Assay:** a round 52 px button, the only thing that floats over the pages, and her window of 380 x 600 px. The button can be dragged anywhere; the window opens on the side with more room, follows, and glides when it has to change sides. Its edges can be dragged and show that only by the mouse pointer. It stays while pages change (`AssayPanel`).
 - **Speed dial:** a round button that becomes the dial while a test runs (`SpeedDial`).
 
 ## Motion
