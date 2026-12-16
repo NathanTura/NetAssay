@@ -312,6 +312,7 @@ public:
         setAccessibleDescription(words());
         // On the internet this connection is known by its external address.
         m_values[0]->setText(known(m_data.external) ? m_data.external.value.toString()
+                             : m_data.external.state == MeasurementState::Unavailable ? m_data.external.error
                              : m_data.external.state == MeasurementState::Pending ? QStringLiteral("Looking up your address…")
                                                                                   : QStringLiteral("Your address there is unknown"));
         m_values[0]->setToolTip(known(m_data.external) ? QStringLiteral("Your address on the internet, as Cloudflare sees it") : m_data.external.error);

@@ -54,6 +54,8 @@ public:
     void addDevice(Topo::DeviceType type, const QPointF &pos);
     void connectDevices(int a, int b);
     void deleteSelected();
+    void removeCables(int device);
+    void editDevice(int id); // selects it and puts the cursor in its name
     void undo();
     void redo();
     void sendPing();
@@ -84,6 +86,7 @@ private:
     void rebuildInspector();
     void fillDevice(class QVBoxLayout *layout, const Topo::Device &d);
     void fillLink(QVBoxLayout *layout, const Topo::Link &l);
+    void showMenu(int device, int link, const QPointF &scenePos, const QPoint &globalPos);
     void openFile();
     void saveFile();
     void savePicture();

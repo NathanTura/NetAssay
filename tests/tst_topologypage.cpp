@@ -3,6 +3,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDropEvent>
+#include <QMenu>
+#include <QContextMenuEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -122,6 +124,117 @@ private slots:
         QTest::keyClick(page.view(), Qt::Key_Escape);
         QVERIFY(!page.view()->connectMode());
         QVERIFY(!connectButton->isChecked());
+    }
+
+    void aCableIsPulledFromADevice()
+    {
+        TopologyPage page;
+        page.resize(1100, 760);
+        page.show();
+        page.addDevice(DeviceType::Switch, {-160, 0});
+        page.addDevice(DeviceType::Pc, {160, 0});
+        page.addDevice(DeviceType::Pc, {0, 140});
+        const int sw = idOf(page, "SW1"), a = idOf(page, "PC1"), b = idOf(page, "PC2");
+        QVERIFY(sw && a && b);
+        QWidget *port = page.view()->viewport();
+        const QPointF before = page.network().device(sw)->pos;
+
+        // Drag from the handle to a device.
+        QTest::mousePress(port, Qt::LeftButton, {}, page.view()->handleOf(sw));
+        QVERIFY(page.view()->isPullingCable());
+        QTest::mouseMove(port, viewPos(page, a));
+        QTest::mouseRelease(port, Qt::LeftButton, {}, viewPos(page, a));
+        QCOMPARE(page.network().links().size(), 1);
+        QVERIFY(page.network().links().first().touches(sw) && page.network().links().first().touches(a));
+        QVERIFY(!page.view()->isPullingCable());
+        QCOMPARE(page.network().device(sw)->pos, before); // the device stayed where it was
+
+        // Click the handle, then the device.
+        QTest::mouseClick(port, Qt::LeftButton, {}, page.view()->handleOf(sw));
+        QVERIFY(page.view()->isPullingCable());
+        QVERIFY(page.resultText().contains(QStringLiteral("click the device")));
+        QTest::mouseClick(port, Qt::LeftButton, {}, viewPos(page, b));
+        QCOMPARE(page.network().links().size(), 2);
+
+        // Dropped on empty canvas or with Esc: nothing happens.
+        QTest::mousePress(port, Qt::LeftButton, {}, page.view()->handleOf(sw));
+        QTest::mouseRelease(port, Qt::LeftButton, {}, QPoint(15, port->height() - 15));
+        QVERIFY(!page.view()->isPullingCable());
+        page.view()->pullCable(sw);
+        QTest::keyClick(page.view(), Qt::Key_Escape);
+        QVERIFY(!page.view()->isPullingCable());
+        QCOMPARE(page.network().links().size(), 2);
+
+        // A taken port is refused with the reason, as with the Connect button.
+        page.view()->pullCable(a);
+        QTest::mouseClick(port, Qt::LeftButton, {}, viewPos(page, b));
+        QCOMPARE(page.network().links().size(), 2);
+        QVERIFY(page.resultIsFailure());
+        page.undo();
+        QCOMPARE(page.network().links().size(), 1);
+    }
+
+    void theRightClickMenuWorksOnWhatIsUnderTheMouse()
+    {
+        TopologyPage page;
+        page.resize(1100, 760);
+        page.show();
+        page.addDevice(DeviceType::Switch, {-160, 0});
+        page.addDevice(DeviceType::Pc, {160, 0});
+        page.connectDevices(idOf(page, "SW1"), idOf(page, "PC1"));
+        QWidget *port = page.view()->viewport();
+        // Opens the menu at this place and chooses the action that starts with these words.
+        const auto choose = [&](const QPoint &at, const QString &words) {
+            QTest::mousePress(port, Qt::RightButton, {}, at);
+            QContextMenuEvent ask(QContextMenuEvent::Mouse, at, port->mapToGlobal(at));
+            QCoreApplication::sendEvent(port, &ask);
+            QTest::mouseRelease(port, Qt::RightButton, {}, at);
+            auto *menu = page.findChild<QMenu *>(QStringLiteral("topologyMenu"));
+            if (!menu)
+                return false;
+            bool found = false;
+            for (QAction *a : menu->actions()) {
+                if (!found && a->isEnabled() && a->text().startsWith(words)) {
+                    found = true;
+                    a->trigger();
+                }
+            }
+            delete menu;
+            return found;
+        };
+
+        const QPoint pc = viewPos(page, idOf(page, "PC1"));
+        QVERIFY(choose(pc, QStringLiteral("Edit PC1")));
+        QCOMPARE(page.view()->selectedDevice(), idOf(page, "PC1"));
+        auto *name = page.inspector()->findChild<QLineEdit *>(QStringLiteral("deviceName"));
+        QVERIFY(name);
+        QCOMPARE(name->selectedText(), QStringLiteral("PC1")); // ready to type over
+
+        const QPoint cable = page.view()->mapFromScene(QPointF(0, 0));
+        QVERIFY(choose(cable, QStringLiteral("Switch the cable off")));
+        QVERIFY(!page.network().links().first().up);
+        QVERIFY(choose(cable, QStringLiteral("Switch the cable on")));
+        QVERIFY(page.network().links().first().up);
+        QVERIFY(choose(cable, QStringLiteral("Delete the cable")));
+        QVERIFY(page.network().links().isEmpty());
+        QCOMPARE(page.network().devices().size(), 2);
+        page.undo();
+
+        QVERIFY(choose(viewPos(page, idOf(page, "SW1")), QStringLiteral("Remove its cables")));
+        QVERIFY(page.network().links().isEmpty());
+        QVERIFY(!choose(viewPos(page, idOf(page, "SW1")), QStringLiteral("Remove its cables"))); // none left: greyed out
+        QVERIFY(choose(viewPos(page, idOf(page, "SW1")), QStringLiteral("Connect a cable")));
+        QVERIFY(page.view()->isPullingCable());
+        QTest::mouseClick(port, Qt::LeftButton, {}, viewPos(page, idOf(page, "PC1")));
+        QCOMPARE(page.network().links().size(), 1);
+
+        QVERIFY(choose(viewPos(page, idOf(page, "PC1")), QStringLiteral("Delete")));
+        QCOMPARE(page.network().devices().size(), 1);
+        QVERIFY(choose(QPoint(60, port->height() - 60), QStringLiteral("Add router here")));
+        QCOMPARE(page.network().devices().last().type, DeviceType::Router);
+
+        QTest::mouseDClick(port, Qt::LeftButton, {}, viewPos(page, idOf(page, "SW1")));
+        QCOMPARE(page.view()->selectedDevice(), idOf(page, "SW1"));
     }
 
     void draggingMovesADeviceAndUndoBringsItBack()

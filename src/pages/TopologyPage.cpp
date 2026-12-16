@@ -5,6 +5,7 @@
 #include "ui/Theme.h"
 #include "widgets/PageHeader.h"
 
+#include <algorithm>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -266,6 +267,11 @@ TopologyPage::TopologyPage(QWidget *parent)
     connect(m_view, &TopologyView::connectModeEnded, this, [this] { m_connect->setChecked(false); });
     connect(m_view, &TopologyView::connectRequested, this, &TopologyPage::connectDevices);
     connect(m_view, &TopologyView::deviceDropped, this, &TopologyPage::addDevice);
+    connect(m_view, &TopologyView::menuRequested, this, &TopologyPage::showMenu);
+    connect(m_view, &TopologyView::editRequested, this, &TopologyPage::editDevice);
+    connect(m_view, &TopologyView::cableHanging, this,
+            [this] { setMessage(QStringLiteral("Now click the device the cable goes to. Esc drops it."), false); });
+    connect(m_view, &TopologyView::cableDropped, this, [this] { setMessage({}, false); });
     connect(m_view, &TopologyView::deleteRequested, this, &TopologyPage::deleteSelected);
     connect(m_view, &TopologyView::selectionChanged, this, &TopologyPage::rebuildInspector);
     connect(m_view, &TopologyView::devicesMoved, this, [this](const QHash<int, QPointF> &positions) {
@@ -464,6 +470,74 @@ void TopologyPage::deleteSelected()
     rebuildInspector();
 }
 
+void TopologyPage::removeCables(int device)
+{
+    QList<int> cables;
+    for (const Link &l : m_network.links()) {
+        if (l.touches(device))
+            cables << l.id;
+    }
+    if (cables.isEmpty())
+        return;
+    remember();
+    for (const int id : std::as_const(cables))
+        m_network.removeLink(id);
+    changed(true);
+    rebuildInspector();
+}
+
+void TopologyPage::editDevice(int id)
+{
+    m_view->selectDevice(id);
+    if (auto *name = m_inspector->findChild<QLineEdit *>(QStringLiteral("deviceName"))) {
+        name->setFocus(Qt::OtherFocusReason);
+        name->selectAll();
+    }
+}
+
+// Only actions that work on the thing under the mouse.
+void TopologyPage::showMenu(int device, int link, const QPointF &scenePos, const QPoint &globalPos)
+{
+    auto *menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("topologyMenu"));
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    const int chosen = int(m_view->selectedDevices().size());
+    if (device && chosen > 1) {
+        menu->addAction(QStringLiteral("Delete %1 devices\tDel").arg(chosen), this, &TopologyPage::deleteSelected);
+    } else if (const Device *d = m_network.device(device)) {
+        menu->addAction(QStringLiteral("Edit %1").arg(d->name), this, [this, device] { editDevice(device); });
+        menu->addAction(QStringLiteral("Connect a cable"), this, [this, device] {
+            m_view->pullCable(device);
+            setMessage(QStringLiteral("Now click the device the cable goes to. Esc drops it."), false);
+        });
+        if (d->type != DeviceType::Switch)
+            menu->addAction(QStringLiteral("Ping from here"), this, [this, device] { m_from->setCurrentIndex(m_from->findData(device)); });
+        menu->addSeparator();
+        const bool wired = std::any_of(m_network.links().cbegin(), m_network.links().cend(), [device](const Link &l) { return l.touches(device); });
+        menu->addAction(QStringLiteral("Remove its cables"), this, [this, device] { removeCables(device); })->setEnabled(wired);
+        menu->addAction(QStringLiteral("Delete\tDel"), this, &TopologyPage::deleteSelected);
+    } else if (const Link *l = m_network.link(link)) {
+        menu->addAction(l->up ? QStringLiteral("Switch the cable off") : QStringLiteral("Switch the cable on"), this, [this, link, on = !l->up] {
+            if (!m_network.link(link))
+                return;
+            remember();
+            m_network.setLinkUp(link, on);
+            changed(true);
+            rebuildInspector();
+        });
+        menu->addSeparator();
+        menu->addAction(QStringLiteral("Delete the cable\tDel"), this, &TopologyPage::deleteSelected);
+    } else {
+        for (const DeviceType type : {DeviceType::Pc, DeviceType::Laptop, DeviceType::Server, DeviceType::Switch, DeviceType::Router})
+            menu->addAction(QStringLiteral("Add %1 here").arg(typeName(type).toLower().replace(QLatin1String("pc"), QLatin1String("PC"))), this,
+                            [this, type, scenePos] { addDevice(type, scenePos); });
+        menu->addSeparator();
+        menu->addAction(QStringLiteral("Undo\tCtrl+Z"), this, &TopologyPage::undo)->setEnabled(!m_undo.isEmpty());
+        menu->addAction(QStringLiteral("Show everything"), this, [this] { m_view->fitAll(); });
+    }
+    menu->popup(globalPos);
+}
+
 void TopologyPage::savePicture()
 {
     const QImage image = m_view->picture();
@@ -567,7 +641,8 @@ void TopologyPage::rebuildInspector()
         auto *title = new QLabel(QStringLiteral("Nothing selected"), panel);
         title->setObjectName(QStringLiteral("methodTitle"));
         layout->addWidget(title);
-        layout->addWidget(note(QStringLiteral("Click a device or a cable to see and change its settings.\n\n"
+        layout->addWidget(note(QStringLiteral("Click a device or a cable to see and change its settings. Right-click it for more.\n\n"
+                                              "Pull a cable from the round plus beside a device to another device.\n\n"
                                               "Drag devices to move them, or drag over empty canvas to select several. Ctrl and the mouse wheel zoom.\n\n"
                                               "Keyboard: Space goes to the next device, the arrow keys move it, Delete "
                                               "removes it."), panel));

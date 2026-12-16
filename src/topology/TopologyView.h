@@ -34,6 +34,13 @@ public:
     void setConnectMode(bool on);
     bool connectMode() const { return m_connectMode; }
 
+    // One cable without the Connect button: it hangs on the mouse until a device
+    // is clicked. Esc, a right-click or a click on empty canvas drops it.
+    void pullCable(int device);
+    bool isPullingCable() const { return m_oneCable; }
+    // Where the cable handle of a device is, in view coordinates.
+    QPoint handleOf(int device) const;
+
     int selectedDevice() const; // 0 when none
     QList<int> selectedDevices() const;
     // The whole drawing as a picture, without selection and grid. Null when empty.
@@ -60,6 +67,11 @@ signals:
     void connectModeEnded();
     void selectionChanged();
     void deleteRequested();
+    void editRequested(int device);
+    // Right-click or the menu key. Both ids are 0 on empty canvas.
+    void menuRequested(int device, int link, const QPointF &scenePos, const QPoint &globalPos);
+    void cableHanging(); // pulled out, waiting for the second device
+    void cableDropped();
     void stepShown(int index);
     void playingFinished();
 
@@ -70,6 +82,8 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void contextMenuEvent(QContextMenuEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
@@ -78,7 +92,10 @@ protected:
 
 private:
     int deviceAt(const QPoint &viewPos) const;
+    int handleAt(const QPoint &viewPos) const;
     void setConnectSource(int id);
+    void setConnectTarget(int id);
+    void finishCable(int target);
     void clearHighlights();
     void runHop(const Step &step, int index);
     void nextStep();
@@ -92,6 +109,9 @@ private:
 
     bool m_connectMode = false;
     int m_connectFrom = 0;
+    int m_connectOver = 0;   // the device the loose end is over
+    bool m_oneCable = false; // pulled from a handle or the menu, not with Connect
+    QPoint m_pulledAt;
     QGraphicsLineItem *m_rubber = nullptr;
 
     QVariantAnimation *m_animation = nullptr;

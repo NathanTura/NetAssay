@@ -82,8 +82,8 @@ Capture only on networks you own or are allowed to analyse.
 
 A model that never touches a real network.
 
-1. Add devices with the buttons and join them with **Connect**.
-2. Click a device to set its address, mask and gateway.
+1. Add devices with the buttons. To join two, pull a cable from the round plus beside one device to the other, or use **Connect**.
+2. Click a device to set its address, mask and gateway. Right-click a device, a cable or the empty canvas to edit, connect, switch off, delete or add.
 3. Choose two devices and press **Send simulated ping**. **Packet steps** explains each step, and **Problems** lists wrong settings.
 
 **Menu → Examples** has three ready-made networks. One contains a fault to find.

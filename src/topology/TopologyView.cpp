@@ -2,6 +2,8 @@
 
 #include "ui/Theme.h"
 
+#include <QApplication>
+#include <QContextMenuEvent>
 #include <QDragEnterEvent>
 #include <QGraphicsItem>
 #include <QGraphicsScene>
@@ -15,6 +17,7 @@
 
 #include <cmath>
 #include <functional>
+#include <utility>
 
 namespace Topo {
 
@@ -22,6 +25,8 @@ namespace {
 
 constexpr int kHopMs = 420;
 constexpr int kPauseMs = 520;
+constexpr QPointF kHandle(46, -3); // the cable handle: middle of the right edge of a device
+constexpr double kHandleRadius = 9;
 const QRectF kWorkspace(-900, -600, 1800, 1200);
 enum ItemKind { DeviceKind = QGraphicsItem::UserType + 1, LinkKind, PacketKind };
 
@@ -117,6 +122,7 @@ public:
     {
         setFlags(ItemIsSelectable | ItemIsMovable | ItemSendsGeometryChanges);
         setCursor(Qt::OpenHandCursor);
+        setAcceptHoverEvents(true);
         setPos(inside(d.pos)); // where the file says, also off the grid
         if (d.isHost()) {
             m_address = d.ports.first().ip ? QStringLiteral("%1/%2").arg(ipText(*d.ports.first().ip)).arg(d.ports.first().prefix)
@@ -143,7 +149,9 @@ public:
     QPainterPath shape() const override
     {
         QPainterPath path;
+        path.setFillRule(Qt::WindingFill);
         path.addRect(-46, -36, 92, 106);
+        path.addEllipse(kHandle, kHandleRadius + 3, kHandleRadius + 3);
         return path;
     }
     void paint(QPainter *p, const QStyleOptionGraphicsItem *, QWidget *) override
@@ -173,9 +181,28 @@ public:
         p->setPen(c.ink2);
         p->setFont(addressFont);
         p->drawText(QRectF(-90, 52, 180, 17), Qt::AlignCenter, m_address);
+        if (!m_hover && !isSelected())
+            return;
+        // The handle a cable is pulled from: a plug with a plus.
+        p->setPen(QPen(c.sheet, 2));
+        p->setBrush(c.accent);
+        p->drawEllipse(kHandle, kHandleRadius, kHandleRadius);
+        p->setPen(QPen(c.onAccent, 1.8, Qt::SolidLine, Qt::RoundCap));
+        p->drawLine(kHandle - QPointF(4, 0), kHandle + QPointF(4, 0));
+        p->drawLine(kHandle - QPointF(0, 4), kHandle + QPointF(0, 4));
     }
 
 protected:
+    void hoverEnterEvent(QGraphicsSceneHoverEvent *) override
+    {
+        m_hover = true;
+        update();
+    }
+    void hoverLeaveEvent(QGraphicsSceneHoverEvent *) override
+    {
+        m_hover = false;
+        update();
+    }
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override
     {
         if (change == ItemPositionChange)
@@ -190,6 +217,7 @@ private:
     DeviceType m_type;
     QString m_name, m_address;
     Mark m_mark = None;
+    bool m_hover = false;
 };
 
 namespace {
@@ -317,6 +345,8 @@ void TopologyView::refresh()
     m_rebuilding = true;
     m_rubber = nullptr;
     m_connectFrom = 0;
+    m_connectOver = 0;
+    const bool dropped = std::exchange(m_oneCable, false);
     m_devices.clear();
     m_links.clear();
     scene()->clear();
@@ -354,6 +384,8 @@ void TopologyView::refresh()
             m_links.value(link)->setSelected(true);
     }
     m_rebuilding = false;
+    if (dropped)
+        emit cableDropped();
 }
 
 int TopologyView::selectedDevice() const
@@ -490,6 +522,8 @@ QPointF TopologyView::freeSpot() const
 void TopologyView::setConnectMode(bool on)
 {
     m_connectMode = on;
+    if (m_oneCable)
+        finishCable(0);
     setConnectSource(0);
     setDragMode(on ? NoDrag : RubberBandDrag);
     viewport()->setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor);
@@ -499,6 +533,7 @@ void TopologyView::setConnectMode(bool on)
 
 void TopologyView::setConnectSource(int id)
 {
+    setConnectTarget(0);
     if (DeviceItem *old = m_devices.value(m_connectFrom))
         old->setMark(DeviceItem::None);
     delete m_rubber;
@@ -509,6 +544,55 @@ void TopologyView::setConnectSource(int id)
         m_rubber = scene()->addLine(QLineF(d->pos(), d->pos()), QPen(Theme::colors().accent, 2, Qt::DashLine));
         m_rubber->setZValue(-2);
     }
+}
+
+void TopologyView::setConnectTarget(int id)
+{
+    if (id == m_connectFrom)
+        id = 0;
+    if (id == m_connectOver)
+        return;
+    if (DeviceItem *old = m_devices.value(m_connectOver))
+        old->setMark(DeviceItem::None);
+    m_connectOver = id;
+    if (DeviceItem *d = m_devices.value(id))
+        d->setMark(DeviceItem::Active); // the cable would go here
+}
+
+QPoint TopologyView::handleOf(int device) const
+{
+    const DeviceItem *d = m_devices.value(device);
+    return d ? mapFromScene(d->pos() + kHandle) : QPoint();
+}
+
+int TopologyView::handleAt(const QPoint &viewPos) const
+{
+    const int id = deviceAt(viewPos);
+    const DeviceItem *d = m_devices.value(id);
+    return d && QLineF(mapToScene(viewPos), d->pos() + kHandle).length() <= kHandleRadius + 3 ? id : 0;
+}
+
+void TopologyView::pullCable(int device)
+{
+    if (!m_devices.contains(device))
+        return;
+    stopPlaying();
+    setConnectSource(device);
+    m_oneCable = true;
+    viewport()->setCursor(Qt::CrossCursor);
+    setFocus();
+}
+
+// Plugs the loose end in, or drops the cable when target is 0.
+void TopologyView::finishCable(int target)
+{
+    const int from = m_connectFrom;
+    m_oneCable = false;
+    setConnectSource(0);
+    viewport()->setCursor(Qt::ArrowCursor);
+    emit cableDropped();
+    if (target && target != from)
+        emit connectRequested(from, target);
 }
 
 int TopologyView::deviceAt(const QPoint &viewPos) const
@@ -522,6 +606,20 @@ int TopologyView::deviceAt(const QPoint &viewPos) const
 
 void TopologyView::mousePressEvent(QMouseEvent *event)
 {
+    const QPoint at = event->position().toPoint();
+    if (m_oneCable) {
+        finishCable(event->button() == Qt::LeftButton ? deviceAt(at) : 0);
+        return;
+    }
+    if (event->button() == Qt::RightButton)
+        return; // contextMenuEvent follows; the selection must not change before it
+    if (!m_connectMode && event->button() == Qt::LeftButton) {
+        if (const int id = handleAt(at)) {
+            m_pulledAt = at;
+            pullCable(id);
+            return;
+        }
+    }
     if (!m_connectMode || event->button() != Qt::LeftButton) {
         QGraphicsView::mousePressEvent(event);
         return;
@@ -540,7 +638,8 @@ void TopologyView::mousePressEvent(QMouseEvent *event)
 
 void TopologyView::mouseMoveEvent(QMouseEvent *event)
 {
-    if (m_connectMode && m_rubber) {
+    if (m_rubber) {
+        setConnectTarget(deviceAt(event->position().toPoint()));
         m_rubber->setLine(QLineF(m_rubber->line().p1(), mapToScene(event->position().toPoint())));
         return;
     }
@@ -549,6 +648,14 @@ void TopologyView::mouseMoveEvent(QMouseEvent *event)
 
 void TopologyView::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_oneCable) {
+        const QPoint at = event->position().toPoint();
+        if ((at - m_pulledAt).manhattanLength() < QApplication::startDragDistance())
+            emit cableHanging(); // only clicked: the next click says where it goes
+        else
+            finishCable(deviceAt(at));
+        return;
+    }
     if (m_connectMode) {
         // Dragging from one device to another works as well as two clicks.
         const int id = deviceAt(event->position().toPoint());
@@ -561,6 +668,42 @@ void TopologyView::mouseReleaseEvent(QMouseEvent *event)
     }
     QGraphicsView::mouseReleaseEvent(event);
     reportMoves();
+}
+
+void TopologyView::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    const QPoint at = event->position().toPoint();
+    const int id = m_connectMode || m_oneCable || event->button() != Qt::LeftButton || handleAt(at) ? 0 : deviceAt(at);
+    if (id)
+        emit editRequested(id);
+    else
+        mousePressEvent(event); // two quick clicks are still two clicks
+}
+
+void TopologyView::contextMenuEvent(QContextMenuEvent *event)
+{
+    event->accept();
+    if (m_connectMode || m_oneCable)
+        return;
+    QPoint at = event->pos();
+    int device = 0, link = 0;
+    if (event->reason() == QContextMenuEvent::Keyboard) {
+        device = selectedDevice();
+        link = device ? 0 : selectedLink();
+        at = device ? mapFromScene(m_devices.value(device)->pos()) : viewport()->rect().center();
+    } else {
+        device = deviceAt(at);
+        for (QGraphicsItem *i : items(at)) {
+            if (!device && !link && i->type() == LinkKind)
+                link = static_cast<LinkItem *>(i)->id();
+        }
+    }
+    // What was right-clicked becomes the selection, unless it is a part of one.
+    if (device && !selectedDevices().contains(device))
+        selectDevice(device);
+    else if (link && (link != selectedLink() || !selectedDevices().isEmpty()))
+        selectLink(link);
+    emit menuRequested(device, link, snapped(mapToScene(at)), viewport()->mapToGlobal(at));
 }
 
 void TopologyView::reportMoves()
@@ -583,6 +726,10 @@ void TopologyView::keyPressEvent(QKeyEvent *event)
         emit deleteRequested();
         return;
     case Qt::Key_Escape:
+        if (m_oneCable) {
+            finishCable(0);
+            return;
+        }
         if (m_connectMode) {
             emit connectModeEnded();
             return;
@@ -604,6 +751,10 @@ void TopologyView::keyPressEvent(QKeyEvent *event)
     }
     case Qt::Key_Return:
     case Qt::Key_Enter:
+        if (m_oneCable) {
+            finishCable(selectedDevice());
+            return;
+        }
         if (m_connectMode && selectedDevice()) {
             if (m_connectFrom && m_connectFrom != selectedDevice()) {
                 const int from = m_connectFrom;
@@ -700,7 +851,7 @@ void TopologyView::dropEvent(QDropEvent *event)
 void TopologyView::clearHighlights()
 {
     for (DeviceItem *d : std::as_const(m_devices))
-        d->setMark(d->id() == m_connectFrom ? DeviceItem::Source : DeviceItem::None);
+        d->setMark(d->id() == m_connectFrom ? DeviceItem::Source : d->id() == m_connectOver ? DeviceItem::Active : DeviceItem::None);
     for (LinkItem *l : std::as_const(m_links))
         l->setLit(false);
     delete m_packet;
