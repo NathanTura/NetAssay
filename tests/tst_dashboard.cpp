@@ -1,5 +1,9 @@
 // Tests for the Dashboard's measurement record and method panel.
 
+#include <QLineEdit>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QHeaderView>
 #include <QScrollBar>
 #include <QTableView>
@@ -13,6 +17,7 @@
 #include "services/SessionRecord.h"
 #include "widgets/Overview.h"
 #include "widgets/PageHeader.h"
+#include "widgets/WebsiteCheck.h"
 #include "pages/MethodPanel.h"
 #include "widgets/StatusLegend.h"
 #include "widgets/StatusStamp.h"
@@ -281,7 +286,6 @@ private slots:
         page.setRecord(&record);
         const auto words = [&page](const char *part) { return page.overview()->words(QString::fromLatin1(part)); };
         QCOMPARE(words("path"), QStringLiteral("Internet not tested, your address there Not tested, gateway Not tested, this PC Not tested"));
-        QCOMPARE(words("traffic"), QStringLiteral("—, —")); // not "0 bit/s"
         QCOMPARE(words("speed"), QStringLiteral("Not tested"));
         QCOMPARE(page.overview()->hostTable()->rowCount(), 0);
 
@@ -297,8 +301,6 @@ private slots:
         page.applyExternalAddress(address);
         QTRY_VERIFY(words("path").startsWith(QStringLiteral("Internet answers in 23.4 ms, your address there 203.0.113.7")));
         const QDateTime now = ping.collectedAt;
-        page.setTraffic({{now.addSecs(-2), 4000, 2000}, {now, 12400, 1000}});
-        QTRY_COMPARE(words("traffic"), QStringLiteral("12.4 kbit/s, 1.0 kbit/s"));
 
         SpeedTestResult speed;
         speed.time = now;
@@ -344,6 +346,78 @@ private slots:
         QVERIFY(!words("path").contains(QStringLiteral("203.0.113.7")));
     }
 
+    void aWebsiteIsCheckedInThreeSteps()
+    {
+        QCOMPARE(WebsiteCheck::hostIn(QStringLiteral(" https://example.com/a?b=1 ")), QStringLiteral("example.com"));
+        QCOMPARE(WebsiteCheck::hostIn(QStringLiteral("example.com/a")), QStringLiteral("example.com"));
+        QCOMPARE(WebsiteCheck::hostIn(QStringLiteral("2606:4700::1")), QStringLiteral("2606:4700::1"));
+
+        const auto fixture = [](const char *name) {
+            QFile f(QStringLiteral(NETMAN_TEST_FIXTURES "/") + QLatin1String(name));
+            ScriptResult r;
+            if (f.open(QIODevice::ReadOnly)) {
+                r.outcome = ScriptResult::Outcome::Ok;
+                r.envelope = QJsonDocument::fromJson(f.readAll()).object();
+            }
+            return r;
+        };
+        const auto port = [](const char *result, const QJsonValue &connectMs) {
+            ScriptResult r;
+            r.outcome = ScriptResult::Outcome::Ok;
+            r.envelope = {{QStringLiteral("script"), QStringLiteral("diagnostics/port_check")}, {QStringLiteral("status"), QStringLiteral("ok")},
+                          {QStringLiteral("collected_at"), QStringLiteral("2026-12-16T06:00:00Z")},
+                          {QStringLiteral("data"), QJsonObject{{QStringLiteral("target"), QStringLiteral("example.com")}, {QStringLiteral("port"), 443},
+                                                               {QStringLiteral("result"), QLatin1String(result)}, {QStringLiteral("connect_ms"), connectMs}}}};
+            return r;
+        };
+
+        WebsiteCheck check;
+        QSignalSpy asked(&check, &WebsiteCheck::checkRequested);
+        for (const char *bad : {"", "a b", "x;reboot", "$(id)"}) {
+            check.input()->setText(QString::fromLatin1(bad));
+            check.button()->click();
+            QVERIFY(!check.verdict().isEmpty());
+        }
+        QCOMPARE(asked.count(), 0); // nothing wrong ever leaves the field
+
+        check.input()->setText(QStringLiteral("https://example.com/"));
+        QTest::keyClick(check.input(), Qt::Key_Return);
+        QCOMPARE(asked.count(), 1);
+        QCOMPARE(asked.first().at(0).toString(), QStringLiteral("example.com"));
+        QCOMPARE(asked.first().at(1).toBool(), false);
+        QVERIFY(!check.button()->isEnabled()); // one at a time
+        check.applyName(fixture("dns_forward_recorded.json"));
+        QCOMPARE(check.state(WebsiteCheck::Name), MeasurementState::Ok);
+        QVERIFY(check.nameIsKnown());
+        check.applyPing(fixture("ping_noreply_recorded.json"));
+        QCOMPARE(check.state(WebsiteCheck::Ping), MeasurementState::Failed);
+        QVERIFY(!check.button()->isEnabled()); // the website is still being tried
+        check.applyWeb(port("open", 71.4));
+        QCOMPARE(check.stepText(WebsiteCheck::Web), QStringLiteral("Accepts connections, 71 ms"));
+        QCOMPARE(check.verdict(), QStringLiteral("example.com is up")); // although it ignores pings
+        QVERIFY(check.button()->isEnabled());
+
+        // An address needs no name; a host without a website is not "down".
+        check.input()->setText(QStringLiteral("1.1.1.1"));
+        check.button()->click();
+        QCOMPARE(asked.last().at(1).toBool(), true);
+        QCOMPARE(check.state(WebsiteCheck::Name), MeasurementState::NotTested);
+        check.applyWeb(port("closed", QJsonValue()));
+        check.applyPing(fixture("ping_ok_recorded.json"));
+        QCOMPARE(check.verdict(), QStringLiteral("1.1.1.1 is on, but has no website that answers"));
+
+        // Without an address nothing else is tested, and that is said.
+        check.input()->setText(QStringLiteral("no.invalid"));
+        check.button()->click();
+        ScriptResult unknown;
+        unknown.outcome = ScriptResult::Outcome::ScriptError;
+        unknown.message = QStringLiteral("no answer from the resolver");
+        check.applyName(unknown);
+        QCOMPARE(check.verdict(), QStringLiteral("no.invalid was not found"));
+        QCOMPARE(check.state(WebsiteCheck::Web), MeasurementState::NotTested);
+        QVERIFY(check.button()->isEnabled());
+    }
+
     void theOverviewLeadsToTheOtherPagesAndTheRecord()
     {
         DashboardPage page;
@@ -358,7 +432,7 @@ private slots:
         for (const QList<QVariant> &call : asked)
             pages << call.first().toString();
         pages.sort();
-        QCOMPARE(pages, (QStringList{QStringLiteral("monitor"), QStringLiteral("network"), QStringLiteral("speedtest")}));
+        QCOMPARE(pages, (QStringList{QStringLiteral("diagnostics"), QStringLiteral("monitor"), QStringLiteral("network"), QStringLiteral("speedtest")}));
         page.overview()->refreshButton()->click();
         QCOMPARE(refreshed.count(), 1);
 

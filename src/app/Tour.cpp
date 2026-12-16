@@ -16,6 +16,7 @@
 #include "services/MonitorService.h"
 #include "services/PacketService.h"
 #include "services/SessionRecord.h"
+#include "widgets/WebsiteCheck.h"
 #include "widgets/Overview.h"
 
 #include <QCheckBox>
@@ -122,6 +123,8 @@ void runTour(MainWindow &window, BackendContext &backend, const QString &folder,
     shoot(QStringLiteral("utilities-subnet"));
 
     show("dashboard");
+    window.dashboard()->overview()->websiteCheck()->input()->setText(QStringLiteral("example.com"));
+    window.dashboard()->overview()->websiteCheck()->button()->click();
     shoot(QStringLiteral("dashboard"), 7000);
     window.dashboard()->showRecord();
     shoot(QStringLiteral("dashboard-measurements"), 600);

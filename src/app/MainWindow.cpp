@@ -33,6 +33,8 @@
 #include "services/PacketService.h"
 #include "core/WslRunner.h"
 #include "ui/Theme.h"
+#include "widgets/Overview.h"
+#include "widgets/WebsiteCheck.h"
 #include "widgets/Rail.h"
 
 #include <QPushButton>
@@ -277,6 +279,23 @@ void MainWindow::connectBackend()
     connect(m_dashboard, &DashboardPage::pageRequested, this, [this](const QString &id) {
         showPage(PageRegistry::indexOf(id));
     });
+    // "Check a website": the name first; then, with an address, a ping and the web port.
+    WebsiteCheck *check = m_dashboard->overview()->websiteCheck();
+    connect(check, &WebsiteCheck::checkRequested, this, [this, check](const QString &host, bool isAddress) {
+        const auto reach = [this, check, host] {
+            m_backend->diagnostics()->ping(host, 3, [check](const ScriptResult &r) { check->applyPing(r); });
+            m_backend->diagnostics()->checkPort(host, 443, [check](const ScriptResult &r) { check->applyWeb(r); });
+        };
+        if (isAddress) {
+            reach();
+            return;
+        }
+        m_backend->diagnostics()->dnsLookup(false, host, [check, reach](const ScriptResult &r) {
+            check->applyName(r);
+            if (check->nameIsKnown())
+                reach();
+        });
+    });
     EnvironmentService *env = m_backend->environment();
     connect(m_rail, &Rail::checkRequested, this, &MainWindow::checkEnvironment);
     connect(env, &EnvironmentService::checkStarted, this, [this, command] {
@@ -298,18 +317,6 @@ void MainWindow::connectBackend()
     connect(net, &NetworkService::externalAddressStarted, m_dashboard, &DashboardPage::setExternalChecking);
     connect(net, &NetworkService::externalAddressKnown, m_dashboard, &DashboardPage::applyExternalAddress);
     connect(net, &NetworkService::externalAddressFailed, m_dashboard, &DashboardPage::applyExternalFailure);
-    // Live traffic while the overview is looked at. It starts after the first
-    // good result and pauses after a failure, so a stopped WSL is not hammered.
-    m_live = new QTimer(this);
-    connect(net, &NetworkService::refreshed, m_live, [this, net] {
-        m_dashboard->setTraffic(net->traffic().value(QStringLiteral("eth0")));
-        m_live->start(kLiveMs);
-    });
-    connect(net, &NetworkService::refreshFailed, m_live, &QTimer::stop);
-    connect(m_live, &QTimer::timeout, this, [this, net] {
-        if (m_dashboard->wantsLiveTraffic() && !net->isRefreshing())
-            net->refresh();
-    });
     ConnectionsService *sockets = m_backend->connections();
     connect(sockets, &ConnectionsService::refreshStarted, m_dashboard,
             [this] { m_dashboard->markRunning({DashboardPage::kListeningRow}); });

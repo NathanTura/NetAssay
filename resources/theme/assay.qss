@@ -174,15 +174,13 @@ QLabel#panelTitle {
     font-size: 15px;
     font-weight: 600;
 }
-QLabel#rateDown {
-    color: {{accent}};
-    font-size: 14px;
+QLabel#checkVerdict {
+    color: {{ink}};
+    font-size: 15px;
     font-weight: 600;
 }
-QLabel#rateUp {
-    color: {{upload}};
-    font-size: 14px;
-    font-weight: 600;
+QLabel#checkVerdict[problem="true"] {
+    color: {{failed}};
 }
 QPushButton#linkButton {
     background: transparent;

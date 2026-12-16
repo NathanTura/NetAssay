@@ -2,7 +2,6 @@
 
 #include "core/Measurement.h"
 #include "services/MonitorService.h"
-#include "services/NetworkService.h"
 #include "services/SpeedTestService.h"
 
 #include <QFrame>
@@ -17,7 +16,7 @@ class QTableWidget;
 class QVBoxLayout;
 class SpeedView;
 class PathView;
-class TrafficChart;
+class WebsiteCheck;
 
 // What the overview shows. Everything in it was measured; a part that was not
 // measured is empty and says so, and is never shown as a zero.
@@ -31,7 +30,6 @@ struct OverviewData
     Measurement external; // address seen from the internet
     Measurement address, gateway, dns; // Dashboard rows 01-03
 
-    QList<TrafficSample> traffic; // of eth0
     QList<HostStats> hosts;
     std::optional<SpeedTestResult> speed; // the last finished test
     QString speedError;                   // why a newer one did not work
@@ -54,8 +52,8 @@ private:
     QVBoxLayout *m_body = nullptr;
 };
 
-// The Dashboard's first view. Four things and no more: the connection, live
-// traffic, the watched hosts and the last speed test. Anything that has a page
+// The Dashboard's first view. Four things and no more: the connection, a check
+// of any website, the watched hosts and the last speed test. Anything that has a page
 // of its own stays there.
 class Overview : public QWidget
 {
@@ -73,6 +71,7 @@ public:
     QPushButton *refreshButton() const { return m_refresh; }
     QPushButton *detailsButton() const { return m_details; }
     QTableWidget *hostTable() const { return m_hosts; }
+    WebsiteCheck *websiteCheck() const { return m_check; }
 
 signals:
     void pageRequested(const QString &pageId);
@@ -94,14 +93,12 @@ private:
     QLabel *m_detail = nullptr;
     QPushButton *m_details = nullptr;
     QPushButton *m_refresh = nullptr;
-    TrafficChart *m_chart = nullptr;
-    QLabel *m_down = nullptr;
-    QLabel *m_up = nullptr;
+    WebsiteCheck *m_check = nullptr;
     QTableWidget *m_hosts = nullptr;
     QWidget *m_noHosts = nullptr;
     SpeedView *m_speed = nullptr;
     PathView *m_path = nullptr;
-    Panel *m_trafficPanel = nullptr;
+    Panel *m_checkPanel = nullptr;
     Panel *m_hostPanel = nullptr;
     Panel *m_speedPanel = nullptr;
     Panel *m_pathPanel = nullptr;

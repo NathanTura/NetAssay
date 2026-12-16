@@ -223,21 +223,9 @@ void DashboardPage::pingTargetChanged()
     updateInspector();
 }
 
-bool DashboardPage::wantsLiveTraffic() const
-{
-    return isVisible() && m_tabs->currentIndex() == 0 && !window()->isMinimized();
-}
-
-void DashboardPage::setTraffic(const QList<TrafficSample> &samples)
-{
-    m_traffic = samples;
-    m_overviewTimer->start();
-}
-
 void DashboardPage::updateOverview()
 {
     OverviewData d;
-    d.traffic = m_traffic;
     d.external = m_external;
     d.address = m_model->measurement(kAddressRow);
     d.gateway = m_model->measurement(kGatewayRow);

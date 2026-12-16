@@ -38,7 +38,7 @@ Each state has its own shape, so it can be read without colour: tick (OK), movin
 - **Sidebar:** icon and name; the open page has a tinted ground and a short accent bar. The connection to Ubuntu is at the foot.
 - **Icons:** one set of line icons in `resources/icons`, 20 px grid, 1.5 px strokes.
 - **Tables:** quiet header, hairlines, one continuous highlight per row (`TableStyle`).
-- **Overview:** four panels and no more: connection, live traffic, watched hosts, last speed test. No icons beside titles, no tiles that repeat the sidebar. Whatever has a page of its own stays there (`Overview`).
+- **Overview:** four panels and no more: connection, website check, watched hosts, last speed test. No icons beside titles, no tiles that repeat the sidebar. Whatever has a page of its own stays there (`Overview`).
 - **Inspector:** beside the table in a wide window, below it in a narrow one, and closable (`MethodPanel`).
 - **Speed dial:** a round button that becomes the dial while a test runs (`SpeedDial`).
 

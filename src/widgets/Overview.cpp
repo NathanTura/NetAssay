@@ -3,14 +3,13 @@
 #include "ui/Theme.h"
 #include "widgets/StatusStamp.h"
 #include "widgets/TableStyle.h"
-#include "widgets/TrafficGraph.h"
+#include "widgets/WebsiteCheck.h"
 
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPushButton>
 #include <QStyle>
 #include <QTableWidget>
@@ -37,29 +36,6 @@ void text(QPainter &p, const QRectF &box, const QString &s, const QFont &font, c
     p.setPen(colour);
     p.drawText(box, int(align) | Qt::TextSingleLine, QFontMetricsF(font).elidedText(s, Qt::ElideRight, box.width()));
 }
-
-// An icon that follows the appearance by itself.
-class IconView : public QWidget
-{
-public:
-    IconView(const QString &name, int size, QColor Theme::Palette::*colour, QWidget *parent)
-        : QWidget(parent)
-        , m_name(name)
-        , m_colour(colour)
-    {
-        setFixedSize(size, size);
-    }
-
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter(this).drawPixmap(0, 0, Theme::iconPixmap(m_name, Theme::colors().*m_colour, width(), devicePixelRatioF()));
-    }
-
-private:
-    QString m_name;
-    QColor Theme::Palette::*m_colour;
-};
 
 // "Online" with a coloured dot; the word says the same as the colour.
 class StateDelegate : public RowDelegate
@@ -121,89 +97,6 @@ QPushButton *Panel::addLink(const QString &text)
     m_titleRow->addWidget(b);
     return b;
 }
-
-// ---- Traffic ------------------------------------------------------------------------------------
-
-// Received and sent over the last two minutes. Every corner of a line is the
-// average between two real counter readings; nothing is smoothed or filled in.
-class TrafficChart : public QWidget
-{
-public:
-    explicit TrafficChart(QWidget *parent)
-        : QWidget(parent)
-    {
-        setMinimumSize(180, 96);
-    }
-    void setSamples(const QList<TrafficSample> &samples)
-    {
-        m_samples = samples;
-        setAccessibleDescription(samples.isEmpty() ? QStringLiteral("No traffic was measured yet")
-                                                   : QStringLiteral("%1 readings").arg(samples.size()));
-        update();
-    }
-
-protected:
-    static constexpr int kSeconds = 120;
-
-    void paintEvent(QPaintEvent *) override
-    {
-        const Theme::Palette &c = Theme::colors();
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        const QRectF plot(70, 8, width() - 74, height() - 28);
-        const double top = TrafficGraph::scaleFor(m_samples);
-        for (int i = 0; i <= 2; ++i) {
-            const double y = std::round(plot.bottom() - plot.height() * i / 2) + 0.5;
-            p.setPen(QPen(i == 0 ? c.rule : c.ruleSoft, 1));
-            p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
-            if (!m_samples.isEmpty() || i == 0)
-                text(p, {0, y - 9, 62, 18}, i == 0 ? QStringLiteral("0") : NetFormat::bitRate(top * i / 2).replace(QLatin1String(".0 "), QLatin1String(" ")), Theme::uiFont(11), c.muted,
-                     Qt::AlignRight | Qt::AlignVCenter);
-        }
-        text(p, {plot.left(), plot.bottom() + 3, 120, 16}, QStringLiteral("2 min ago"), Theme::uiFont(11), c.muted);
-        text(p, {plot.right() - 60, plot.bottom() + 3, 60, 16}, QStringLiteral("now"), Theme::uiFont(11), c.muted, Qt::AlignRight | Qt::AlignVCenter);
-        if (m_samples.isEmpty()) {
-            text(p, plot, QStringLiteral("Nothing measured yet"), Theme::uiFont(13), c.muted, Qt::AlignCenter);
-            return;
-        }
-
-        const QDateTime now = m_samples.last().time;
-        p.setClipRect(plot.adjusted(-1, -3, 3, 1));
-        for (const bool received : {true, false}) {
-            const QColor colour = received ? c.accent : c.upload;
-            QPainterPath line;
-            QPointF last;
-            double firstX = 0;
-            for (const TrafficSample &s : m_samples) {
-                const double rate = received ? s.rxBitsPerSecond : s.txBitsPerSecond;
-                const QPointF at(plot.right() - plot.width() * s.time.secsTo(now) / kSeconds, plot.bottom() - plot.height() * qMin(1.0, rate / top));
-                if (line.elementCount() == 0) {
-                    line.moveTo(at);
-                    firstX = at.x();
-                } else {
-                    line.lineTo(at);
-                }
-                last = at;
-            }
-            QPainterPath ground = line;
-            ground.lineTo(last.x(), plot.bottom());
-            ground.lineTo(firstX, plot.bottom());
-            ground.closeSubpath();
-            QColor tint = colour;
-            tint.setAlpha(received ? 50 : 40);
-            p.fillPath(ground, tint);
-            p.setPen(QPen(colour, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            p.setBrush(Qt::NoBrush);
-            p.drawPath(line);
-            p.setPen(Qt::NoPen);
-            p.setBrush(colour);
-            p.drawEllipse(last, 2.8, 2.8);
-        }
-    }
-
-private:
-    QList<TrafficSample> m_samples;
-};
 
 // ---- Speed test -----------------------------------------------------------------------------------
 
@@ -431,22 +324,10 @@ Overview::Overview(QWidget *parent)
     m_path = new PathView(this);
     m_pathPanel->body()->addWidget(m_path);
 
-    // Live traffic; the figures beside the title are its legend too.
-    m_trafficPanel = new Panel(QStringLiteral("Traffic right now"), this);
-    m_trafficPanel->setToolTip(QStringLiteral("Traffic of Ubuntu (eth0). Windows programs such as a browser do not appear here."));
-    for (const auto &[icon, colour, label, object, name] : {std::tuple{"arrow-down", &Theme::Palette::accent, &m_down, "rateDown", "Received"},
-                                                            std::tuple{"arrow-up", &Theme::Palette::upload, &m_up, "rateUp", "Sent"}}) {
-        auto *arrow = new IconView(QString::fromLatin1(icon), 16, colour, this);
-        arrow->setToolTip(QString::fromLatin1(name));
-        *label = new QLabel(this);
-        (*label)->setObjectName(QString::fromLatin1(object));
-        (*label)->setToolTip(QString::fromLatin1(name));
-        m_trafficPanel->titleRow()->addSpacing(12);
-        m_trafficPanel->titleRow()->addWidget(arrow);
-        m_trafficPanel->titleRow()->addWidget(*label);
-    }
-    m_chart = new TrafficChart(this);
-    m_trafficPanel->body()->addWidget(m_chart, 1);
+    m_checkPanel = new Panel(QStringLiteral("Check a website"), this);
+    connect(m_checkPanel->addLink(QStringLiteral("More tests")), &QPushButton::clicked, this, [this] { emit pageRequested(QStringLiteral("diagnostics")); });
+    m_check = new WebsiteCheck(this);
+    m_checkPanel->body()->addWidget(m_check);
 
     m_hostPanel = new Panel(QStringLiteral("Watched hosts"), this);
     connect(m_hostPanel->addLink(QStringLiteral("View all")), &QPushButton::clicked, this, [this] { emit pageRequested(QStringLiteral("monitor")); });
@@ -522,10 +403,6 @@ void Overview::setStatus(MeasurementState state, const QString &title, const QSt
 
 void Overview::setData(const OverviewData &d)
 {
-    m_chart->setSamples(d.traffic);
-    const QString none = QStringLiteral("—");
-    m_down->setText(d.traffic.isEmpty() ? none : NetFormat::bitRate(d.traffic.last().rxBitsPerSecond));
-    m_up->setText(d.traffic.isEmpty() ? none : NetFormat::bitRate(d.traffic.last().txBitsPerSecond));
     showHosts(d.hosts);
     m_speed->setResult(d.speed, d.speedError);
     m_path->setData(d);
@@ -563,8 +440,6 @@ QString Overview::words(const QString &part) const
 {
     if (part == QLatin1String("status"))
         return m_title->text() + QStringLiteral(". ") + m_detail->text();
-    if (part == QLatin1String("traffic"))
-        return QStringLiteral("%1, %2").arg(m_down->text(), m_up->text());
     if (part == QLatin1String("speed"))
         return m_speed->words();
     if (part == QLatin1String("path"))
@@ -583,10 +458,10 @@ void Overview::arrange(int columns)
     if (columns == m_columns)
         return;
     m_columns = columns;
-    for (QWidget *w : {m_pathPanel, m_trafficPanel, m_hostPanel, m_speedPanel})
+    for (QWidget *w : {m_pathPanel, m_checkPanel, m_hostPanel, m_speedPanel})
         m_grid->removeWidget(w);
     m_grid->addWidget(m_pathPanel, 0, 0, 1, 2);
-    m_grid->addWidget(m_trafficPanel, 1, 0, 1, 2);
+    m_grid->addWidget(m_checkPanel, 1, 0, 1, 2);
     if (columns == 2) {
         m_grid->addWidget(m_hostPanel, 2, 0);
         m_grid->addWidget(m_speedPanel, 2, 1);
@@ -596,5 +471,5 @@ void Overview::arrange(int columns)
     }
     m_grid->setColumnStretch(0, 1);
     m_grid->setColumnStretch(1, 1);
-    m_grid->setRowStretch(1, 1); // the chart takes the height that is left
+    m_grid->setRowStretch(4, 1); // the height that is left stays empty
 }

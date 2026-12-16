@@ -93,7 +93,5 @@ private:
     BackendContext *m_backend = nullptr;
     bool m_firstValuesRequested = false;
     bool m_remember = false;
-    QTimer *m_live = nullptr;
     QSystemTrayIcon *m_tray = nullptr;
-    static constexpr int kLiveMs = 2000;
 };

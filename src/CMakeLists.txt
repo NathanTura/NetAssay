@@ -51,6 +51,8 @@ qt_add_library(netman_core STATIC
 
     widgets/MonoLabel.h
     widgets/ReadingWidth.h
+    widgets/WebsiteCheck.h
+    widgets/WebsiteCheck.cpp
     widgets/TableStyle.h
     widgets/TableStyle.cpp
     widgets/TableTextSelection.h
