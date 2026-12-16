@@ -56,6 +56,7 @@ One place decides how things move: `src/ui/Motion`. Movement explains a change t
 | Hold to fill | Clear history (`HoldButton`) | it cannot be undone; a click asks instead |
 | Grey rows, then uncovered | First load of Network, Connections, Diagnostics | a list will appear here |
 | Grows from its origin | Menus, lists, Assay | what opened it |
+| Confetti, once | Topology | a challenge was really solved |
 | Symbol turns into a cross | Assay button | the same button closes her |
 | Dimmed window | Settings, search | where to look |
 | Packets leave This PC, pass the gateway, reach the internet | Dashboard | a ping is on its way right now; nothing comes back while no answer is known |

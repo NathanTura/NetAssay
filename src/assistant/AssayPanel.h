@@ -94,6 +94,7 @@ public:
     {
         std::function<QList<AssayQuestion>()> offered; // for the open page
         std::function<AssayAnswer(const AssayQuestion &)> run;
+        std::function<QString()> only; // a heading when nothing else may be asked now; else empty
     };
 
     explicit AssayPanel(Source source, QWidget *parent = nullptr);
@@ -101,6 +102,7 @@ public:
 
     void refreshQuestions(); // after the page or its selection changed
     void ask(const AssayQuestion &question);
+    void say(const AssayAnswer &answer) { add(answer); } // something happened that she comments on
     void clear();
 
     const QList<AssayAnswer> &answers() const { return m_answers; }

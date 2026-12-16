@@ -216,7 +216,13 @@ void MainWindow::giveAssaySimulations()
         QList<AssayQuestion> list;
         if (ui->pageStack->currentWidget() != m_topology)
             return list;
+        if (m_topology->inChallenge() && !m_topology->challengeIsOver() && m_topology->hintsUsed() < int(m_topology->challenge()->hints.size()))
+            list << AssayQuestion{prefix + QStringLiteral("hint"), QStringLiteral("Give me a hint")};
+        if (m_topology->inChallenge() && !m_topology->challengeIsOver())
+            return list << AssayQuestion{prefix + QStringLiteral("giveup"), QStringLiteral("I give up")};
+        const AssayQuestion challenge{prefix + QStringLiteral("challenge"), QStringLiteral("Challenge me")};
         if (m_topology->network().devices().isEmpty()) {
+            list << challenge;
             const QList<Topo::Example> all = Topo::examples();
             for (int i = 0; i < all.size(); ++i)
                 list << AssayQuestion{prefix + example + QString::number(i), all.at(i).title};
@@ -224,13 +230,31 @@ void MainWindow::giveAssaySimulations()
         }
         for (const Topo::Simulation &one : Topo::simulationsFor(m_topology->network()))
             list << AssayQuestion{prefix + one.id, one.title};
-        return list;
+        return list << challenge;
     };
     s.run = [this, prefix, example](const AssayQuestion &q) {
         AssayAnswer a;
         a.question = q.text;
         a.basis = QStringLiteral("Topology, simulated, not a real network");
         const QString id = q.id.mid(prefix.size());
+        if (id == QLatin1String("challenge")) {
+            m_topology->startChallenge(m_topology->suggestedLevel());
+            const Topo::Challenge &c = *m_topology->challenge();
+            a.text = QStringLiteral("%1 I built this simulated network and hid %2 in it. The clock is running.\n\nClick the devices, compare their settings and send pings. "
+                                    "It is repaired when everyone reaches everyone, by address and by name. Your own drawing is safe and comes back afterwards.")
+                         .arg(c.complaint, c.solution.size() > 1 ? QStringLiteral("%1 mistakes").arg(c.solution.size()) : QStringLiteral("a mistake"));
+            return a;
+        }
+        if (id == QLatin1String("hint")) {
+            const QString hint = m_topology->nextHint();
+            a.text = hint.isEmpty() ? QStringLiteral("I have no more hints.") : hint;
+            return a;
+        }
+        if (id == QLatin1String("giveup")) {
+            a.text = QStringLiteral("No problem. This is what was wrong:\n%1\n\nI repaired it, so you can look at how it should be. Undo shows the broken one again.")
+                         .arg(QStringLiteral("\u2022 ") + m_topology->giveUp().join(QStringLiteral("\n\u2022 ")));
+            return a;
+        }
         if (id.startsWith(example)) {
             m_topology->loadExample(id.mid(example.size()).toInt());
             a.text = QStringLiteral("I drew this example for you. Undo takes it away again.\n\nNow you can let me simulate something in it, such as a broken cable. All of it is simulated and touches no real network.");
@@ -256,7 +280,26 @@ void MainWindow::giveAssaySimulations()
         }
         return a;
     };
+    s.only = [this] {
+        const bool open = ui->pageStack->currentWidget() == m_topology && m_topology->inChallenge() && !m_topology->challengeIsOver();
+        return open ? QStringLiteral("Challenge") : QString(); // the other answers would give it away
+    };
     m_assay->setSimulations(s);
+    connect(m_topology, &TopologyPage::challengeChanged, m_assay, [this] {
+        if (isAssayOpen())
+            m_assay->refreshQuestions();
+    });
+    connect(m_topology, &TopologyPage::challengeSolved, m_assay, [this](bool best) {
+        if (!isAssayOpen())
+            return;
+        AssayAnswer a;
+        a.basis = QStringLiteral("Topology, simulated, not a real network");
+        const int hints = m_topology->hintsUsed();
+        a.text = QStringLiteral("Found it! Repaired in %1%2.%3\n\n%4\n\nEveryone reaches everyone again.")
+                     .arg(m_topology->challengeTime(), hints == 0 ? QStringLiteral(", without a single hint") : hints == 1 ? QStringLiteral(", with 1 hint") : QStringLiteral(", with %1 hints").arg(hints),
+                          best ? QStringLiteral(" That is your best time.") : QString(), m_topology->challenge()->solution.join(QLatin1Char('\n')));
+        m_assay->say(a);
+    });
 }
 
 bool MainWindow::isAssayOpen() const

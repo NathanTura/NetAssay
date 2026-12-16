@@ -1,11 +1,15 @@
 #pragma once
 
+#include "topology/Challenge.h"
 #include "topology/Simulator.h"
 
+#include <QElapsedTimer>
 #include <QPushButton>
 #include <QWidget>
 
 class QComboBox;
+class QFrame;
+class QTimer;
 class QLabel;
 class QListWidget;
 class QScrollArea;
@@ -59,6 +63,21 @@ public:
     void undo();
     void redo();
     void sendPing();
+
+    // Find the hidden mistake. The own drawing waits meanwhile and comes back at the end.
+    void startChallenge(Topo::ChallengeLevel level);
+    void startChallenge(const Topo::Challenge &challenge);
+    QString nextHint();      // each one is plainer; empty when there are no more
+    QStringList giveUp();    // repairs it and returns what was wrong
+    void endChallenge();     // back to the own drawing
+    bool inChallenge() const { return m_challenge.has_value(); }
+    bool isChallengeSolved() const { return m_solved; }
+    bool challengeIsOver() const { return m_challenge && m_challengeMs > 0; } // solved or given up
+    const std::optional<Topo::Challenge> &challenge() const { return m_challenge; }
+    int hintsUsed() const { return m_hints; }
+    Topo::ChallengeLevel suggestedLevel() const { return m_nextLevel; }
+    QString challengeTime() const; // "1:07"
+
     // Plays a ping on the drawing. With `changed` the drawing becomes that network
     // first, as one step that Undo takes back.
     void showSimulation(const std::optional<Topo::Network> &changed, int from, const QString &target);
@@ -75,6 +94,10 @@ public:
     QWidget *inspector() const { return m_inspector; }
     QString resultText() const;
     bool resultIsFailure() const;
+
+signals:
+    void challengeChanged();
+    void challengeSolved(bool isBest);
 
 protected:
     void hideEvent(QHideEvent *event) override;
@@ -100,6 +123,25 @@ private:
     QList<QJsonObject> m_undo;
     QList<QJsonObject> m_redo;
     QString m_storage;
+
+    void checkChallenge();
+    void showChallenge();
+    std::optional<Topo::Challenge> m_challenge;
+    QJsonObject m_mine;            // the own drawing during a challenge
+    QList<QJsonObject> m_mineUndo;
+    bool m_solved = false;
+    int m_hints = 0;
+    Topo::ChallengeLevel m_nextLevel = Topo::ChallengeLevel::Easy;
+    QElapsedTimer m_challengeClock;
+    qint64 m_challengeMs = 0;      // once it is over
+    QTimer *m_challengeTick = nullptr;
+    QFrame *m_challengeBar = nullptr;
+    QLabel *m_challengeText = nullptr;
+    QLabel *m_challengeTimeLabel = nullptr;
+    QPushButton *m_hintButton = nullptr;
+    QPushButton *m_giveUpButton = nullptr;
+    QPushButton *m_againButton = nullptr;
+    QPushButton *m_backButton = nullptr;
 
     Topo::TopologyView *m_view = nullptr;
     QPushButton *m_connect = nullptr;

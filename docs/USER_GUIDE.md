@@ -120,6 +120,13 @@ On this page Assay offers simulations. Each is worked out on a copy of the drawi
 - Only simulations that fit the drawing are offered. A drawing without a router gets no "Router fails".
 - With an empty drawing Assay offers the examples first.
 
+**Challenge: find the mistake.** Choose **Challenge me** in Assay, or Menu, Challenge. The app builds a network that worked and hides a typical typing mistake in it: a wrong gateway, address, mask, route or DNS server. Medium adds a second router, Hard hides two mistakes.
+
+- The bar above the drawing says who cannot reach whom, and the time runs. Compare the settings and send pings.
+- It is repaired when everyone reaches everyone, by address and by name. Any repair counts, deleting devices does not.
+- Hints get plainer one by one. Best times are kept per level, without hints only.
+- The Problems list is hidden meanwhile. Your own drawing is kept and comes back with **My drawing**.
+
 ### Reports
 
 Shows what this session measured and saves it as TXT, JSON, HTML or PDF. Tick **Leave out MAC addresses and hostname** before you share one. IP addresses and program names stay in it.

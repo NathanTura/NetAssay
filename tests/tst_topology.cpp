@@ -3,8 +3,10 @@
 #include <QJsonArray>
 #include <QElapsedTimer>
 #include <QRegularExpression>
+#include <QSet>
 #include <QtTest>
 
+#include "topology/Challenge.h"
 #include "topology/Simulations.h"
 #include "topology/Simulator.h"
 
@@ -460,6 +462,34 @@ private slots:
             if (p.text.contains(QStringLiteral("both use")))
                 QVERIFY(p.device && p.other && p.device != p.other); // both are told
         }
+    }
+
+    void everyChallengeIsBrokenAndCanBeRepaired()
+    {
+        QSet<QString> kinds;
+        for (quint32 seed = 1; seed <= 400; ++seed) {
+            QRandomGenerator random(seed);
+            const auto level = ChallengeLevel(seed % 3);
+            const Challenge c = makeChallenge(level, random);
+            const QByteArray where = QByteArray("seed ") + QByteArray::number(seed) + ": " + c.solution.join(QLatin1Char(' ')).toUtf8();
+            QVERIFY2(isRepaired(c.healthy, c.healthy), where.constData());
+            QVERIFY2(!isRepaired(c.broken, c.healthy), where.constData());
+            Simulator s;
+            const PingResult r = s.ping(c.broken, c.from, c.target);
+            const bool right = r.ok && r.summary.startsWith(c.broken.device(c.to)->name + QLatin1Char(' '));
+            QVERIFY2(!right, where.constData()); // what the complaint says is true
+            QCOMPARE(c.solution.size(), level == ChallengeLevel::Hard ? 2 : 1);
+            QCOMPARE(c.hints.size(), c.solution.size() * 3);
+            for (const QString &hint : c.hints)
+                QVERIFY2(!hint.isEmpty() && !hint.contains(QLatin1Char('%')), where.constData());
+            QVERIFY2(c.hints.at(1).contains(c.broken.device(c.suspect)->name), where.constData());
+            kinds << c.hints.at(2).section(QStringLiteral("check "), 1);
+            // Removing the device with the mistake is no repair.
+            Network cheat = c.broken;
+            cheat.removeDevice(c.suspect);
+            QVERIFY2(!isRepaired(cheat, c.healthy), where.constData());
+        }
+        QVERIFY2(kinds.size() >= 7, qPrintable(QStringList(kinds.values()).join(QLatin1Char('|')))); // all sorts turn up
     }
 };
 

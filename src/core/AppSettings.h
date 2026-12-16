@@ -34,6 +34,8 @@ QByteArray splitterState();
 QString lastPage();
 QHash<QString, double> dashboardShares(); // where the dividers of the Dashboard are
 void setDashboardShares(const QHash<QString, double> &shares);
+qint64 bestChallenge(int level); // in ms, 0 when there is none
+void setBestChallenge(int level, qint64 ms);
 QSize assaySize(); // of the assistant's card; invalid until it was resized
 void setAssaySize(const QSize &size);
 QPointF assayPlace(); // of her button: 0,0 is the upper left corner, 1,1 the lower right one

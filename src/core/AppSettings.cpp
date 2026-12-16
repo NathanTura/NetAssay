@@ -94,6 +94,9 @@ void setDashboardShares(const QHash<QString, double> &shares)
     write("dashboard/shares", map);
 }
 
+qint64 bestChallenge(int level) { return read(qPrintable(QStringLiteral("challenge/best%1").arg(level))).toLongLong(); }
+void setBestChallenge(int level, qint64 ms) { write(qPrintable(QStringLiteral("challenge/best%1").arg(level)), ms); }
+
 QSize assaySize() { return read("assay/size").toSize(); }
 void setAssaySize(const QSize &size) { write("assay/size", size); }
 QPointF assayPlace()

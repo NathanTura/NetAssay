@@ -15,7 +15,7 @@ A network utility manager for Windows 11, written in C++ with Qt 6. The measurin
 | Diagnostics | Ping, traceroute, forward and reverse DNS lookup, check of one port | `ping`, `traceroute`, `dig`, Bash `/dev/tcp` |
 | Speed test | Download, upload and latency, with a data limit you set | `curl` |
 | Packet analysis | Captures traffic, opens PCAP files, filters and decodes packets | `dumpcap`, `tshark` |
-| Topology | A network **simulator**: build a network and follow a ping through it | none, pure C++ |
+| Topology | A network **simulator**: build a network, follow a ping through it, or find a hidden mistake against the clock | none, pure C++ |
 | Reports | Saves the session's measurements as TXT, JSON, HTML or PDF | none |
 | Utilities | Calendar, clock, system information, file comparison, subnet calculator | `lscpu`, `free`, `df`, `diff`, `cmp` |
 

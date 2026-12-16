@@ -118,6 +118,29 @@ QPushButton#assayQuestion:focus {
     border-color: {{accent}};
 }
 
+/* ---------- Challenge on the Topology page ---------- */
+QFrame#challengeBar {
+    background: {{selection}};
+    border: none;
+    border-radius: 8px;
+}
+QFrame#challengeBar[solved="true"] {
+    background: {{okTint}};
+}
+QLabel#challengeText {
+    color: {{ink}};
+    font-size: 13px;
+}
+QLabel#challengeTime {
+    color: {{accent}};
+    font-family: "{{display}}";
+    font-size: 18px;
+    font-weight: 600;
+}
+QLabel#challengeTime[solved="true"] {
+    color: {{ok}};
+}
+
 /* ---------- Page header ---------- */
 QWidget#pageHeader {
     background: {{sheet}};

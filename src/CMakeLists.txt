@@ -45,6 +45,8 @@ qt_add_library(netman_core OBJECT
     topology/Network.cpp
     topology/Simulator.h
     topology/Simulator.cpp
+    topology/Challenge.h
+    topology/Challenge.cpp
     topology/Simulations.h
     topology/Simulations.cpp
     topology/TopologyView.h
@@ -59,6 +61,8 @@ qt_add_library(netman_core OBJECT
     widgets/ReadingWidth.h
     widgets/WebsiteCheck.h
     widgets/WebsiteCheck.cpp
+    widgets/Celebration.h
+    widgets/Celebration.cpp
     widgets/ToggleSwitch.h
     widgets/ToggleSwitch.cpp
     widgets/HoldButton.h

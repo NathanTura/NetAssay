@@ -1,8 +1,10 @@
 #include "pages/TopologyPage.h"
 
 #include "app/PageRegistry.h"
+#include "core/AppSettings.h"
 #include "topology/TopologyView.h"
 #include "ui/Motion.h"
+#include "widgets/Celebration.h"
 #include "widgets/ToggleSwitch.h"
 #include "ui/Theme.h"
 #include "widgets/PageHeader.h"
@@ -25,6 +27,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
+#include <QRandomGenerator>
 #include <QSaveFile>
 #include <QScrollArea>
 #include <QShortcut>
@@ -171,10 +174,42 @@ TopologyPage::TopologyPage(QWidget *parent)
     const QList<Example> all = examples();
     for (int i = 0; i < all.size(); ++i)
         exampleMenu->addAction(all.at(i).title, this, [this, i] { loadExample(i); });
+    QMenu *challengeMenu = menu->addMenu(QStringLiteral("Challenge: find the mistake"));
+    for (const ChallengeLevel level : {ChallengeLevel::Easy, ChallengeLevel::Medium, ChallengeLevel::Hard})
+        challengeMenu->addAction(levelName(level), this, [this, level] { startChallenge(level); });
     m_menuButton->setProperty("hasMenu", true);
     m_menuButton->setMenu(menu);
     tools->addWidget(m_menuButton);
     body->addLayout(tools);
+
+    // The challenge, while there is one.
+    m_challengeBar = new QFrame(this);
+    m_challengeBar->setObjectName(QStringLiteral("challengeBar"));
+    auto *bar = new QHBoxLayout(m_challengeBar);
+    bar->setContentsMargins(14, 8, 8, 8);
+    bar->setSpacing(8);
+    m_challengeText = new QLabel(m_challengeBar);
+    m_challengeText->setObjectName(QStringLiteral("challengeText"));
+    m_challengeText->setWordWrap(true);
+    m_challengeTimeLabel = new QLabel(m_challengeBar);
+    m_challengeTimeLabel->setObjectName(QStringLiteral("challengeTime"));
+    m_hintButton = compact(QStringLiteral("Hint"), m_challengeBar);
+    m_giveUpButton = compact(QStringLiteral("Give up"), m_challengeBar);
+    m_againButton = compact(QStringLiteral("Next challenge"), m_challengeBar);
+    m_backButton = compact(QStringLiteral("My drawing"), m_challengeBar);
+    m_backButton->setToolTip(QStringLiteral("End the challenge and bring your own drawing back"));
+    bar->addWidget(m_challengeText, 1);
+    for (QWidget *w : std::initializer_list<QWidget *>{m_challengeTimeLabel, m_hintButton, m_giveUpButton, m_againButton, m_backButton})
+        bar->addWidget(w);
+    m_challengeBar->hide();
+    body->addWidget(m_challengeBar);
+    m_challengeTick = new QTimer(this);
+    m_challengeTick->setInterval(250);
+    connect(m_challengeTick, &QTimer::timeout, this, [this] { m_challengeTimeLabel->setText(challengeTime()); });
+    connect(m_hintButton, &QPushButton::clicked, this, [this] { nextHint(); });
+    connect(m_giveUpButton, &QPushButton::clicked, this, [this] { giveUp(); });
+    connect(m_againButton, &QPushButton::clicked, this, [this] { startChallenge(m_nextLevel); });
+    connect(m_backButton, &QPushButton::clicked, this, &TopologyPage::endChallenge);
 
     // Workspace and inspector.
     auto *vertical = new QSplitter(Qt::Vertical, this);
@@ -375,8 +410,9 @@ void TopologyPage::changed(bool rebuildView)
         m_replay->setEnabled(false);
         setMessage(QStringLiteral("The network has changed. Send the ping again."), false);
     }
-    if (!m_storage.isEmpty())
+    if (!m_storage.isEmpty() && !m_challenge) // a challenge never replaces the own drawing
         saveTo(m_storage);
+    checkChallenge();
 }
 
 void TopologyPage::setMessage(const QString &text, bool isProblem)
@@ -393,6 +429,8 @@ bool TopologyPage::resultIsFailure() const { return m_message->property("problem
 
 void TopologyPage::setNetwork(const Network &network, bool undoable)
 {
+    if (undoable && m_challenge)
+        endChallenge(); // something else was opened
     if (undoable)
         remember();
     m_network = network;
@@ -587,6 +625,11 @@ void TopologyPage::updateTargets()
 void TopologyPage::updateProblems()
 {
     m_problems->clear();
+    if (m_challenge && !challengeIsOver()) { // that would be too easy
+        new QListWidgetItem(QStringLiteral("Hidden during the challenge. Look at the settings and send pings."), m_problems);
+        m_tabs->setTabText(1, QStringLiteral("Problems"));
+        return;
+    }
     const QList<Problem> list = Simulator::check(m_network);
     for (const Problem &p : list) {
         const QString kind = p.severity == Problem::Severity::Error     ? QStringLiteral("Error")
@@ -601,6 +644,147 @@ void TopologyPage::updateProblems()
         new QListWidgetItem(m_network.devices().isEmpty() ? QStringLiteral("The workspace is empty.")
                                                           : QStringLiteral("No problems found in the settings."), m_problems);
     m_tabs->setTabText(1, list.isEmpty() ? QStringLiteral("Problems") : QStringLiteral("Problems (%1)").arg(list.size()));
+}
+
+// ---- Challenge -------------------------------------------------------------------------------------
+
+void TopologyPage::startChallenge(ChallengeLevel level)
+{
+    startChallenge(makeChallenge(level, *QRandomGenerator::global()));
+}
+
+void TopologyPage::startChallenge(const Challenge &challenge)
+{
+    if (!m_challenge) {
+        m_mine = m_network.toJson();
+        m_mineUndo = m_undo;
+    }
+    m_challenge = challenge;
+    m_solved = false;
+    m_hints = 0;
+    m_challengeMs = 0;
+    m_undo.clear(); // nothing before this belongs to the challenge
+    m_redo.clear();
+    m_challengeClock.start();
+    m_challengeTick->start();
+    setNetwork(challenge.broken, false);
+    // The ping that should work is ready to be sent.
+    m_from->setCurrentIndex(m_from->findData(challenge.from));
+    const int known = m_to->findData(challenge.target);
+    if (known >= 0)
+        m_to->setCurrentIndex(known);
+    else
+        m_to->setEditText(challenge.target);
+    showChallenge();
+    emit challengeChanged();
+}
+
+QString TopologyPage::challengeTime() const
+{
+    const qint64 s = (m_challengeTick->isActive() ? m_challengeClock.elapsed() : m_challengeMs) / 1000;
+    return QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QLatin1Char('0'));
+}
+
+void TopologyPage::showChallenge()
+{
+    m_challengeBar->setVisible(m_challenge.has_value());
+    if (!m_challenge)
+        return;
+    const bool over = !m_challengeTick->isActive();
+    QString text;
+    if (m_solved)
+        text = QStringLiteral("Repaired in %1%2. %3").arg(challengeTime(), m_hints == 0 ? QStringLiteral(" without a hint") : m_hints == 1 ? QStringLiteral(" with 1 hint") : QStringLiteral(" with %1 hints").arg(m_hints), m_challenge->solution.join(QLatin1Char(' ')));
+    else if (over)
+        text = m_challenge->solution.join(QLatin1Char(' '));
+    else
+        text = QStringLiteral("%1 %2 Find the %3 and repair it.").arg(levelName(m_challenge->level) + QLatin1Char('.'), m_challenge->complaint, m_challenge->solution.size() > 1 ? QStringLiteral("%1 mistakes").arg(m_challenge->solution.size()) : QStringLiteral("mistake"));
+    if (!over && m_hints > 0)
+        text += QStringLiteral("\nHint: %1").arg(m_challenge->hints.at(m_hints - 1));
+    m_challengeText->setText(text);
+    m_challengeTimeLabel->setText(challengeTime());
+    m_hintButton->setVisible(!over);
+    m_hintButton->setEnabled(m_hints < m_challenge->hints.size());
+    m_giveUpButton->setVisible(!over);
+    m_againButton->setVisible(over);
+    if (m_challengeBar->property("solved").toBool() != m_solved) {
+        m_challengeBar->setProperty("solved", m_solved);
+        for (QWidget *w : std::initializer_list<QWidget *>{m_challengeBar, m_challengeText, m_challengeTimeLabel}) {
+            w->setProperty("solved", m_solved);
+            w->style()->unpolish(w);
+            w->style()->polish(w);
+        }
+    }
+}
+
+QString TopologyPage::nextHint()
+{
+    if (!m_challenge || !m_challengeTick->isActive() || m_hints >= m_challenge->hints.size())
+        return {};
+    ++m_hints;
+    showChallenge();
+    emit challengeChanged();
+    return m_challenge->hints.at(m_hints - 1);
+}
+
+QStringList TopologyPage::giveUp()
+{
+    if (!m_challenge || !m_challengeTick->isActive())
+        return {};
+    m_challengeMs = qMax<qint64>(1, m_challengeClock.elapsed());
+    m_challengeTick->stop();
+    remember(); // Undo shows the broken one again
+    m_network = m_challenge->healthy;
+    changed(true);
+    rebuildInspector();
+    m_view->selectDevice(m_challenge->suspect);
+    showChallenge();
+    emit challengeChanged();
+    return m_challenge->solution;
+}
+
+void TopologyPage::endChallenge()
+{
+    if (!m_challenge)
+        return;
+    m_challengeTick->stop();
+    m_challenge.reset();
+    m_solved = false;
+    m_undo = m_mineUndo;
+    m_redo.clear();
+    setNetwork(Network::fromJson(m_mine, nullptr).value_or(Network{}), false);
+    showChallenge();
+    emit challengeChanged();
+}
+
+// After every change: does everyone reach everyone again?
+void TopologyPage::checkChallenge()
+{
+    if (!m_challenge || m_solved || !m_challengeTick->isActive() || !isRepaired(m_network, m_challenge->healthy))
+        return;
+    m_challengeMs = qMax<qint64>(1, m_challengeClock.elapsed());
+    m_challengeTick->stop();
+    m_solved = true;
+    m_nextLevel = m_challenge->level == ChallengeLevel::Easy ? ChallengeLevel::Medium : ChallengeLevel::Hard;
+    // Best times are kept only where the drawing is kept, so not in tests. Hints cost the record.
+    bool best = false;
+    if (!m_storage.isEmpty() && m_hints == 0) {
+        const qint64 before = AppSettings::bestChallenge(int(m_challenge->level));
+        best = before <= 0 || m_challengeMs < before;
+        if (best)
+            AppSettings::setBestChallenge(int(m_challenge->level), m_challengeMs);
+    }
+    updateProblems();
+    showChallenge();
+    // Not from inside the change that is still being worked on.
+    QTimer::singleShot(0, this, [this, best] {
+        if (!m_solved)
+            return;
+        Celebration::over(m_view);
+        const Device *to = m_network.device(m_challenge->to); // its address may be another one now
+        showSimulation(std::nullopt, m_challenge->from, m_challenge->byName ? to->name : ipText(*to->ports.first().ip));
+        emit challengeSolved(best);
+        emit challengeChanged();
+    });
 }
 
 void TopologyPage::showSimulation(const std::optional<Network> &changed, int from, const QString &target)

@@ -13,6 +13,9 @@
 #include <QStackedWidget>
 #include <QTabWidget>
 #include <QTableView>
+#include <QListWidget>
+#include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include "app/MainWindow.h"
@@ -314,11 +317,11 @@ private slots:
         AssayPanel *a = w.assay();
         QVERIFY(a->simulationButtons().isEmpty()); // only on the Topology page
         w.showPage(PageRegistry::indexOf(QStringLiteral("topology")));
-        QCOMPARE(a->simulationButtons().size(), Topo::examples().size()); // an empty drawing: examples first
-        a->simulationButtons().first()->click();
+        QCOMPARE(a->simulationButtons().size(), Topo::examples().size() + 1); // an empty drawing: a challenge or the examples
+        a->simulationButtons().at(1)->click();
         QCOMPARE(w.topologyPage()->network().devices().size(), 7);
         a->refreshQuestions();
-        QCOMPARE(a->simulationButtons().size(), 7);
+        QCOMPARE(a->simulationButtons().size(), 8);
 
         const QJsonObject drawn = w.topologyPage()->network().toJson();
         const auto newestAction = [a] {
@@ -329,7 +332,7 @@ private slots:
             }
             return found;
         };
-        for (int i = 0; i < a->simulationButtons().size(); ++i) {
+        for (int i = 0; i + 1 < a->simulationButtons().size(); ++i) { // without the challenge
             a->simulationButtons().at(i)->click();
             QVERIFY(a->answers().last().text.contains(QStringLiteral("simulated")));
             QVERIFY(a->answers().last().basis.contains(QStringLiteral("simulated")));
@@ -700,6 +703,72 @@ private slots:
         auto *conversation = w.assay()->findChildren<QScrollArea *>(QStringLiteral("assayScroll")).first();
         QVERIFY2(conversation->height() >= 90, qPrintable(QString::number(conversation->height())));
         QVERIFY(conversation->widget()->width() <= conversation->viewport()->width());
+    }
+
+    void challengeIsPlayedRepairedAndGivesTheDrawingBack()
+    {
+        MainWindow w;
+        w.resize(1280, 800);
+        w.show();
+        w.showPage(PageRegistry::indexOf(QStringLiteral("topology")));
+        TopologyPage *t = w.topologyPage();
+        t->loadExample(1);
+        const QJsonObject mine = t->network().toJson();
+        w.setAssayOpen(true);
+        AssayPanel *a = w.assay();
+        QPushButton *go = a->simulationButtons().last();
+        QCOMPARE(go->accessibleName(), QStringLiteral("Challenge me"));
+        go->click();
+        QVERIFY(t->inChallenge());
+        a->refreshQuestions();
+        QVERIFY(a->questionButtons().isEmpty()); // nothing that gives it away
+        QCOMPARE(a->simulationButtons().size(), 2);
+        QCOMPARE(t->problemList()->count(), 1);
+        QVERIFY(t->problemList()->item(0)->text().contains(QStringLiteral("Hidden")));
+
+        a->simulationButtons().first()->click(); // a hint
+        QCOMPARE(t->hintsUsed(), 1);
+        QCOMPARE(a->answers().last().text, t->challenge()->hints.first());
+
+        // Repairing it, here by the known solution, wins at once.
+        QSignalSpy solved(t, &TopologyPage::challengeSolved);
+        t->setNetwork(t->challenge()->healthy, false);
+        QVERIFY(t->isChallengeSolved());
+        QTRY_COMPARE(solved.size(), 1);
+        QVERIFY(a->answers().last().text.contains(QStringLiteral("Found it!")));
+        QVERIFY(!t->resultIsFailure());
+        QCOMPARE(t->suggestedLevel(), Topo::ChallengeLevel::Medium);
+        t->endChallenge();
+        QCOMPARE(t->network().toJson(), mine);
+
+        // Giving up shows the solution, and the drawing is still safe.
+        t->startChallenge(Topo::ChallengeLevel::Hard);
+        const QStringList solution = t->giveUp();
+        QCOMPARE(solution.size(), 2);
+        QVERIFY(t->challengeIsOver() && !t->isChallengeSolved());
+        t->undo(); // back to the broken one, without a win
+        QVERIFY(!t->isChallengeSolved());
+        t->loadExample(0); // something else ends it
+        QVERIFY(!t->inChallenge());
+        t->undo();
+        QCOMPARE(t->network().toJson(), mine);
+    }
+
+    void aChallengeNeverReplacesTheSavedDrawing()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("workspace.json"));
+        TopologyPage t;
+        QVERIFY(t.setStorage(file).isEmpty());
+        t.loadExample(1);
+        QFile saved(file);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        const QByteArray before = saved.readAll();
+        saved.close();
+        t.startChallenge(Topo::ChallengeLevel::Easy);
+        t.addDevice(Topo::DeviceType::Pc, {0, 200});
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll(), before);
     }
 };
 

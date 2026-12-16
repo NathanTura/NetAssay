@@ -514,22 +514,29 @@ void AssayPanel::fitQuestions()
 {
     const int room = qMax(60, width() - 2 * kShadow - 2 * kSide - 30);
     for (QPushButton *b : m_buttons + m_simulationButtons) {
+        b->ensurePolished(); // otherwise a new one is measured without its border
         const QString words = b->property("words").toString();
         const QString fitting = b->fontMetrics().elidedText(words, Qt::ElideRight, room);
         b->setText(QString(fitting).replace(QLatin1Char('&'), QStringLiteral("&&")));
         b->setToolTip(fitting == words ? QString() : words);
     }
     // As high as they need, but the answers keep the larger part.
-    const int inner = width() - 2 * kShadow - 2;
-    int high = 0;
-    for (QWidget *host : {m_questions, m_simulationsHost}) {
-        if (!host->isHidden())
-            high += host->layout()->heightForWidth(inner);
-    }
-    if (!m_simulationsTitle->isHidden())
-        high += m_simulationsTitle->sizeHint().height();
     const int card = height() - 2 * kShadow, rest = 112; // title and footnote
-    m_askScroll->setFixedHeight(qBound(0, high, qMax(40, card - rest - card * 2 / 5)));
+    const int most = qMax(40, card - rest - card * 2 / 5);
+    const auto heightFor = [this](int wide) {
+        int high = 0;
+        for (QWidget *part : std::initializer_list<QWidget *>{m_questions, m_simulationsTitle, m_simulationsHost}) {
+            const int h = part == m_simulationsTitle ? part->sizeHint().height() : part->layout()->heightForWidth(wide);
+            part->setFixedHeight(h);
+            high += part->isHidden() ? 0 : h;
+        }
+        return high;
+    };
+    const int inner = width() - 2 * kShadow - 2;
+    int high = heightFor(inner);
+    if (high > most)
+        high = heightFor(inner - m_askScroll->verticalScrollBar()->sizeHint().width()); // the bar takes some width
+    m_askScroll->setFixedHeight(qMin(high, most));
 }
 
 // ---- The window ---------------------------------------------------------------------------------
@@ -717,14 +724,15 @@ void AssayPanel::keyPressEvent(QKeyEvent *event)
 void AssayPanel::refreshQuestions()
 {
     const PageContext context = m_source({});
-    const QList<AssayQuestion> questions = Explainer::questions(context);
+    const QString only = m_simulations.only ? m_simulations.only() : QString();
+    const QList<AssayQuestion> questions = only.isEmpty() ? Explainer::questions(context) : QList<AssayQuestion>();
     const QString about = context.title + (context.part.isEmpty() ? QString() : QStringLiteral(" · ") + context.part);
     if (m_about->text() != about)
         m_about->setText(about);
 
     const QList<AssayQuestion> simulations = m_simulations.offered ? m_simulations.offered() : QList<AssayQuestion>();
 
-    QStringList key{context.page};
+    QStringList key{context.page, only};
     for (const AssayQuestion &q : questions + simulations)
         key << q.id + QLatin1Char('\t') + q.text;
     const QString offered = key.join(QLatin1Char('\n'));
@@ -733,7 +741,9 @@ void AssayPanel::refreshQuestions()
     m_offered = offered;
     offer(m_questions, m_buttons, questions);
     offer(m_simulationsHost, m_simulationButtons, simulations);
+    m_simulationsTitle->setText(only.isEmpty() ? QStringLiteral("Simulate") : only);
     m_simulationsTitle->setVisible(!simulations.isEmpty());
+    m_questions->setVisible(!questions.isEmpty());
     m_simulationsHost->setVisible(!simulations.isEmpty());
     fitQuestions();
     for (QWidget *host : {m_questions, m_simulationsHost}) {
@@ -823,8 +833,13 @@ QWidget *AssayPanel::makeEntry(const AssayAnswer &answer)
     question->setTextFormat(Qt::PlainText);
     question->setWordWrap(question->sizeHint().width() > 260);
     asked->addWidget(question, question->wordWrap() ? 4 : 0);
-    v->addLayout(asked);
-    v->addSpacing(13);
+    if (answer.question.isEmpty()) { // she speaks up by herself
+        question->hide();
+        delete asked;
+    } else {
+        v->addLayout(asked);
+        v->addSpacing(13);
+    }
 
     v->addWidget(textLabel(richText(answer.text), "assayText", entry, Qt::RichText));
     v->addSpacing(9);
