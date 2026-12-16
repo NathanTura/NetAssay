@@ -2,6 +2,7 @@
 
 #include "core/InputValidator.h"
 
+#include <QTextDocumentFragment>
 #include <QJsonArray>
 #include <QTimer>
 
@@ -228,6 +229,33 @@ std::optional<PortResult> PortResult::fromEnvelope(const QJsonObject &envelope, 
     r.connectMs = optDouble(d.value(QStringLiteral("connect_ms")));
     r.collectedAt = collected(envelope);
     return r;
+}
+
+std::optional<WebResult> WebResult::fromEnvelope(const QJsonObject &envelope, QString *error)
+{
+    if (!checkEnvelope(envelope, "diagnostics/web_check", error))
+        return std::nullopt;
+    const QJsonObject d = envelope.value(QStringLiteral("data")).toObject();
+    WebResult r;
+    r.target = s(d, "target");
+    r.status = d.value(QStringLiteral("status")).toInt();
+    // The title comes from a stranger's page: entities are decoded, markup is not kept.
+    r.title = QTextDocumentFragment::fromHtml(s(d, "title").toHtmlEscaped().replace(QLatin1String("&amp;"), QLatin1String("&"))).toPlainText().simplified();
+    r.url = s(d, "url");
+    r.address = s(d, "address");
+    r.reason = s(d, "reason");
+    r.timeMs = optDouble(d.value(QStringLiteral("time_ms")));
+    for (const QJsonValue &v : envelope.value(QStringLiteral("sources")).toArray())
+        r.sources << v.toString();
+    return r;
+}
+
+quint64 DiagnosticsService::checkWebsite(const QString &host, Callback done)
+{
+    const QString script = QStringLiteral("diagnostics/web_check.sh");
+    if (const QString why = InputValidator::targetProblem(host); !why.isEmpty())
+        return reject(script, {host}, why, std::move(done));
+    return m_runner->run({script, {host}, 40000}, std::move(done));
 }
 
 quint64 DiagnosticsService::checkPort(const QString &target, int port, Callback done)

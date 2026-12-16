@@ -32,7 +32,7 @@ NetAssay measures a network with Unix tools that run in Ubuntu on WSL 2. To inst
 The first view has four parts:
 
 - **Connection:** whether the internet answers, your address there, the gateway and this PC's address. Addresses can be selected and copied.
-- **Check a website:** type a name and press **Check**. Three tests run: is the name known, does it answer a ping, does its web port (443) accept connections. Many websites ignore pings and are up all the same.
+- **Check a website:** type a name and press **Check**. Three tests run: is the name known, does it answer a ping, does its page open. Many websites ignore pings and are up all the same. Open a website by its name, not by the address found: one server often holds many websites, and its bare address can show "404 Not Found".
 - **Watched hosts:** the hosts of the Host monitor page.
 - **Last speed test:** the newest result, with its date.
 

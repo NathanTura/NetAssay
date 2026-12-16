@@ -361,13 +361,11 @@ private slots:
             }
             return r;
         };
-        const auto port = [](const char *result, const QJsonValue &connectMs) {
+        const auto page = [](const QJsonObject &data) {
             ScriptResult r;
             r.outcome = ScriptResult::Outcome::Ok;
-            r.envelope = {{QStringLiteral("script"), QStringLiteral("diagnostics/port_check")}, {QStringLiteral("status"), QStringLiteral("ok")},
-                          {QStringLiteral("collected_at"), QStringLiteral("2026-12-16T06:00:00Z")},
-                          {QStringLiteral("data"), QJsonObject{{QStringLiteral("target"), QStringLiteral("example.com")}, {QStringLiteral("port"), 443},
-                                                               {QStringLiteral("result"), QLatin1String(result)}, {QStringLiteral("connect_ms"), connectMs}}}};
+            r.envelope = {{QStringLiteral("schema"), 1}, {QStringLiteral("script"), QStringLiteral("diagnostics/web_check")}, {QStringLiteral("status"), QStringLiteral("ok")},
+                          {QStringLiteral("collected_at"), QStringLiteral("2026-12-16T06:00:00Z")}, {QStringLiteral("data"), data}};
             return r;
         };
 
@@ -390,10 +388,11 @@ private slots:
         QCOMPARE(check.state(WebsiteCheck::Name), MeasurementState::Ok);
         QVERIFY(check.nameIsKnown());
         check.applyPing(fixture("ping_noreply_recorded.json"));
-        QCOMPARE(check.state(WebsiteCheck::Ping), MeasurementState::Failed);
+        QCOMPARE(check.state(WebsiteCheck::Ping), MeasurementState::Unavailable); // no red cross: this is normal
         QVERIFY(!check.button()->isEnabled()); // the website is still being tried
-        check.applyWeb(port("open", 71.4));
-        QCOMPARE(check.stepText(WebsiteCheck::Web), QStringLiteral("Accepts connections, 71 ms"));
+        check.applyWeb(page({{QStringLiteral("result"), QStringLiteral("page")}, {QStringLiteral("status"), 200}, {QStringLiteral("time_ms"), 1240.0},
+                             {QStringLiteral("title"), QStringLiteral("Tom &amp; Jerry <b>x</b>")}}));
+        QCOMPARE(check.stepText(WebsiteCheck::Web), QStringLiteral("Opens in 1.2 s: “Tom & Jerry <b>x</b>”")); // markup stays text
         QCOMPARE(check.verdict(), QStringLiteral("example.com is up")); // although it ignores pings
         QVERIFY(check.button()->isEnabled());
 
@@ -402,9 +401,16 @@ private slots:
         check.button()->click();
         QCOMPARE(asked.last().at(1).toBool(), true);
         QCOMPARE(check.state(WebsiteCheck::Name), MeasurementState::NotTested);
-        check.applyWeb(port("closed", QJsonValue()));
+        check.applyWeb(page({{QStringLiteral("result"), QStringLiteral("none")}, {QStringLiteral("reason"), QStringLiteral("Connection refused")}}));
         check.applyPing(fixture("ping_ok_recorded.json"));
         QCOMPARE(check.verdict(), QStringLiteral("1.1.1.1 is on, but has no website that answers"));
+
+        // A server asked by its address may not know which website is meant.
+        check.button()->click();
+        check.applyPing(fixture("ping_noreply_recorded.json"));
+        check.applyWeb(page({{QStringLiteral("result"), QStringLiteral("page")}, {QStringLiteral("status"), 404}, {QStringLiteral("time_ms"), 90.0}}));
+        QCOMPARE(check.stepText(WebsiteCheck::Web), QStringLiteral("Error 404, page not found"));
+        QCOMPARE(check.verdict(), QStringLiteral("1.1.1.1 answers with an error page"));
 
         // Without an address nothing else is tested, and that is said.
         check.input()->setText(QStringLiteral("no.invalid"));

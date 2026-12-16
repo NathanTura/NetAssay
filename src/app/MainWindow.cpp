@@ -279,12 +279,12 @@ void MainWindow::connectBackend()
     connect(m_dashboard, &DashboardPage::pageRequested, this, [this](const QString &id) {
         showPage(PageRegistry::indexOf(id));
     });
-    // "Check a website": the name first; then, with an address, a ping and the web port.
+    // "Check a website": the name first; then, with an address, a ping and the page itself.
     WebsiteCheck *check = m_dashboard->overview()->websiteCheck();
     connect(check, &WebsiteCheck::checkRequested, this, [this, check](const QString &host, bool isAddress) {
         const auto reach = [this, check, host] {
             m_backend->diagnostics()->ping(host, 3, [check](const ScriptResult &r) { check->applyPing(r); });
-            m_backend->diagnostics()->checkPort(host, 443, [check](const ScriptResult &r) { check->applyWeb(r); });
+            m_backend->diagnostics()->checkWebsite(host, [check](const ScriptResult &r) { check->applyWeb(r); });
         };
         if (isAddress) {
             reach();

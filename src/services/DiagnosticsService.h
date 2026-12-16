@@ -74,6 +74,21 @@ struct PortResult
     static std::optional<PortResult> fromEnvelope(const QJsonObject &envelope, QString *error);
 };
 
+// What a website answered when asked for by name, as a browser does.
+struct WebResult
+{
+    QString target;
+    int status = 0;  // HTTP status, 0 when no web server could be reached
+    QString title;   // of the page, plain text, may be empty
+    QString url;     // after redirects
+    QString address; // the server that answered
+    QString reason;  // why nothing answered
+    std::optional<double> timeMs;
+    QStringList sources;
+
+    static std::optional<WebResult> fromEnvelope(const QJsonObject &envelope, QString *error);
+};
+
 struct DnsRecord
 {
     QString name;
@@ -126,6 +141,7 @@ public:
     quint64 traceroute(const QString &target, int maxHops, Callback done);
     quint64 dnsLookup(bool reverse, const QString &query, Callback done);
     quint64 checkPort(const QString &target, int port, Callback done);
+    quint64 checkWebsite(const QString &host, Callback done);
     void cancel(quint64 id);
 
     // The command line each script will run (shown to the learner before running).

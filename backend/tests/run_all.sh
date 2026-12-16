@@ -452,6 +452,33 @@ for bad in "127.0.0.1 0" "127.0.0.1 65536" "127.0.0.1 22-80" "-x 80" "a;b 80" "1
     check "port check refuses '$bad'" test "$rc" -eq 2
 done
 
+# ------------------------------------------------------------- diagnostics/web_check.sh
+# With a stand-in for curl, so no website is asked.
+W="$BACKEND/diagnostics/web_check.sh"
+fake=$(mktemp -d)
+cat >"$fake/curl" <<'END'
+#!/bin/bash
+while [[ $# -gt 1 ]]; do [[ "$1" == "-o" ]] && page="$2"; shift; done
+case "$MODE $1" in
+    "page "*) printf '<html><head>\n<TITLE lang="en">\n Hello &amp; welcome\n</TITLE>' >"$page"; printf '200\x1f0.250\x1f%s\x1f192.0.2.5' "$1" ;;
+    "http-only http:"*) : >"$page"; printf '404\x1f0.100\x1f%s\x1f192.0.2.5' "$1" ;;
+    *) echo "curl: (7) Failed to connect" >&2; printf '000\x1f0.0\x1f%s\x1f' "$1"; exit 7 ;;
+esac
+END
+chmod +x "$fake/curl"
+web() { MODE="$1" PATH="$fake:$PATH" bash "$W" "$2"; }
+check "web check: status, title and time" \
+    "$JQ" -e '.data | .result == "page" and .status == 200 and .title == "Hello &amp; welcome" and .time_ms == 250 and .url == "https://example.com/"' <<<"$(web page example.com)"
+check "web check: falls back to http" "$JQ" -e '.data | .status == 404 and .url == "http://example.com/" and .title == null' <<<"$(web http-only example.com)"
+check "web check: nothing there is an answer with a reason" \
+    "$JQ" -e '.status == "ok" and .data.result == "none" and .data.reason == "Failed to connect"' <<<"$(web down example.com)"
+check "web check: an IPv6 address is put in brackets" "$JQ" -e '.data.url == "https://[2001:db8::1]/"' <<<"$(web page 2001:db8::1)"
+for bad in '' 'a;b' '-x' 'example.com/../' 'file:///etc/passwd'; do
+    web page "$bad" >/dev/null; rc=$?
+    check "web check refuses '$bad'" test "$rc" -eq 2
+done
+rm -rf "$fake"
+
 # ------------------------------------------------------------- DNS: nothing recorded may be lost
 out=$(bash "$BACKEND/diagnostics/dns_lookup.sh" forward localhost)
 check "DNS lookup names every command it ran" \
@@ -488,6 +515,7 @@ ping|monitoring/monitor.sh|2 1 4 127.0.0.1
 ss|connections/sockets.sh|
 curl|speedtest/speedtest.sh|2 2
 curl|network/external_ip.sh|
+curl|diagnostics/web_check.sh|example.com
 tshark|packet_analysis/interfaces.sh|
 dumpcap|packet_analysis/interfaces.sh|
 dumpcap|packet_analysis/capture.sh|lo 1 1 $BACKEND/tests/never.pcapng

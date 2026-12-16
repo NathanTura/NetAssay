@@ -194,6 +194,7 @@ Report Report::build(const SessionRecord &record, const QDateTime &now)
         ReportTable lookups{QStringLiteral("DNS lookup"), {QStringLiteral("Time"), QStringLiteral("Query"), QStringLiteral("Server"),
                                                            QStringLiteral("Answer")}, {}};
         ReportTable ports{QStringLiteral("Port check"), {QStringLiteral("Time"), QStringLiteral("Host"), QStringLiteral("Port"), QStringLiteral("Result")}, {}};
+        ReportTable webs{QStringLiteral("Website check"), {QStringLiteral("Time"), QStringLiteral("Website"), QStringLiteral("HTTP status"), QStringLiteral("Duration"), QStringLiteral("Page")}, {}};
         QJsonArray raw;
         bool anyGood = false;
         const QString dash = QStringLiteral("-");
@@ -235,6 +236,14 @@ Report Report::build(const SessionRecord &record, const QDateTime &now)
                                                                                  : QStringLiteral("No answer")};
                 if (p && !s.sources.contains(p->command))
                     s.sources << p->command;
+            } else if (t.script == QLatin1String("diagnostics/web_check.sh")) {
+                const auto p = t.ok() ? WebResult::fromEnvelope(t.envelope, &error) : std::nullopt;
+                webs.rows << QStringList{time, t.args.value(0), p && p->status ? QString::number(p->status) : dash, p && p->timeMs ? ms(p->timeMs) : dash,
+                                         !p ? failure : p->status ? (p->title.isEmpty() ? QStringLiteral("Answered") : p->title) : QStringLiteral("No answer: %1").arg(p->reason)};
+                for (const QString &source : p ? p->sources : QStringList()) {
+                    if (!s.sources.contains(source))
+                        s.sources << source;
+                }
             } else if (t.script == QLatin1String("diagnostics/dns_lookup.sh")) {
                 const auto d = t.ok() ? DnsResult::fromEnvelope(t.envelope, &error) : std::nullopt;
                 if (d) {
@@ -252,7 +261,7 @@ Report Report::build(const SessionRecord &record, const QDateTime &now)
             }
             s.collectedAt = t.finishedAt;
         }
-        for (const ReportTable &t : {pings, traces, lookups, ports}) {
+        for (const ReportTable &t : {pings, traces, lookups, ports, webs}) {
             if (!t.rows.isEmpty())
                 s.tables << t;
             else
