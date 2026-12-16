@@ -6,6 +6,7 @@
 #include "widgets/TrafficGraph.h"
 #include "widgets/WebsiteCheck.h"
 
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHelpEvent>
@@ -15,10 +16,12 @@
 #include <QPushButton>
 #include <QSplitter>
 #include <QStyle>
+#include <QTimer>
 #include <QToolTip>
 #include <QVBoxLayout>
-#include <QVariantAnimation>
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 
@@ -96,60 +99,146 @@ QPushButton *Section::addLink(const QString &text)
 
 // ---- The connection -----------------------------------------------------------------------------------
 
+// Timings of the ping on the Dashboard, in milliseconds.
+namespace PingMotion {
+constexpr double kFlight = 800;     // from this PC to the internet
+constexpr double kPause = 200;      // then the next one: ping sends one a second, too
+constexpr double kHurry = 2.5;      // the result is known: the packet under way goes this much faster
+constexpr double kReturn = 860;     // the answer, from the internet to this PC
+constexpr double kCountFrom = 560;  // into the return: the number starts to count
+constexpr double kCount = 400;
+constexpr double kTail = 130;       // the tail ends where the packet was this long ago
+constexpr double kQuiet = 260;      // an older answer steps back when a new ping starts
+constexpr double kFadeOut = 420;    // a packet that gets no answer
+constexpr double kBreak = 340;      // the line falls apart into dashes
+constexpr double kShakeFrom = 200;
+constexpr double kLost = 640;       // all of "no answer"
+constexpr double kFill = 420;       // a line without a ping: a web request was answered
+constexpr double kRing = 620;       // one ring around an icon
+constexpr double kHop = 320;        // an icon gives way and comes back
+constexpr double kShake = 400;
+constexpr double kWords = 100;      // words on the line go or come
+constexpr int kAddress = 360;       // an address appears from left to right
+constexpr int kFrame = 16;
+constexpr double kLongestStep = 50; // after a stall it goes on from where it was
+} // namespace PingMotion
+
+// An address that can be selected. A new one is uncovered from left to right;
+// the text itself is the real one from the first moment.
+class AddressLabel : public QLabel
+{
+public:
+    using QLabel::QLabel;
+    void setAddress(const QString &address, bool real)
+    {
+        if (address == text())
+            return;
+        setText(address);
+        if (real && isVisible() && Motion::enabled())
+            Motion::run(this, "resolve", PingMotion::kAddress, [this](double t) { uncover(t); });
+        else
+            settle();
+    }
+    void settle()
+    {
+        Motion::cancel(this, "resolve");
+        uncover(1);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QLabel::paintEvent(event);
+        if (m_part >= 1)
+            return;
+        constexpr double soft = 28;
+        const double edge = m_part * (width() + soft) - soft;
+        QColor solid = Theme::colors().sheet, clear = solid;
+        clear.setAlpha(0);
+        QLinearGradient cover(edge, 0, edge + soft, 0);
+        cover.setColorAt(0, clear);
+        cover.setColorAt(1, solid);
+        QPainter(this).fillRect(rect(), cover);
+    }
+
+private:
+    void uncover(double part)
+    {
+        m_part = part;
+        update();
+    }
+    double m_part = 1;
+};
+
 // The centre of the page: internet, gateway and this PC, large, with the way
-// between them. A line is solid and green only where an answer came back, and
-// carries the time that answer took; otherwise it is dashed.
+// between them. A line is solid only where an answer came back, and carries the
+// time that answer took; otherwise it is dashed.
+//
+// While a real ping runs, packets go out from this PC. Nothing comes back
+// before the result is known; then either the answer travels back and draws the
+// line, or the packet is lost beyond the gateway and the line breaks.
 class PathView : public QWidget
 {
 public:
     explicit PathView(QWidget *parent)
         : QWidget(parent)
-        , m_trip(new QVariantAnimation(this))
     {
         setMinimumSize(500, 190);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        m_trip->setStartValue(0.0);
-        m_trip->setEndValue(1.0);
-        m_trip->setDuration(1600);
-        m_trip->setLoopCount(-1);
-        connect(m_trip, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
-        for (QLabel *&label : m_values) {
-            label = new QLabel(this);
+        m_frames.setTimerType(Qt::PreciseTimer);
+        m_frames.setInterval(PingMotion::kFrame);
+        connect(&m_frames, &QTimer::timeout, this, [this] { tick(); });
+        for (AddressLabel *&label : m_values) {
+            label = new AddressLabel(this);
             label->setObjectName(QStringLiteral("pathAddress"));
             label->setTextFormat(Qt::PlainText);
             label->setTextInteractionFlags(Qt::TextSelectableByMouse);
         }
     }
-    // A dot goes there and back for as long as a real ping has no answer yet.
     void setPinging(bool on)
     {
-        if (on && Motion::enabled())
-            m_trip->start();
-        else
-            m_trip->stop();
-        update();
+        if (on == m_pinging)
+            return;
+        m_pinging = on;
+        m_resultDue = !on; // it is in the next data
+        if (!on)
+            return;
+        m_before = m_data.reach;
+        m_outcome = Outcome::Unknown;
+        if (canMove())
+            sendPacket();
     }
     void setData(const OverviewData &data)
     {
-        const bool before = m_data.online || m_data.webOnly;
         m_data = data;
-        if (!before && (data.online || data.webOnly)) {
-            if (isVisible()) // the connection is there (again): the line is drawn once
-                Motion::run(this, "line", Motion::kSlow, [this](double t) {
-                    m_drawn = t;
-                    update();
-                }, {}, QEasingCurve::InOutCubic);
-            else
-                m_drawn = 1;
+        const bool due = std::exchange(m_resultDue, false);
+        const Answer old = std::exchange(m_next, answerOf(data));
+        if (!canMove()) {
+            settle();
+        } else if (due && isNewResult()) {
+            // An earlier value that is kept after a failed ping is no answer.
+            const bool answered = data.online && data.reach.state == MeasurementState::Ok;
+            m_outcome = answered ? Outcome::Answered : Outcome::Lost;
+            if (answered && m_phase != Phase::Out)
+                begin(Phase::Back);
+            else if (!answered && (m_phase != Phase::Out || m_time >= PingMotion::kFlight))
+                sendPacket(); // the one that gets lost
+        } else if (m_phase == Phase::Idle && m_next.reached && !old.reached) {
+            begin(Phase::Fill);
+        } else if (m_phase == Phase::Idle || (m_phase == Phase::Out && m_outcome == Outcome::Unknown)) {
+            m_shown = m_next;
+        } else if (!m_next.reached && !m_next.broken) {
+            settle(); // forgotten, because another target was chosen
         }
+
         setAccessibleDescription(words());
-        m_values[0]->setText(known(m_data.external)                                ? m_data.external.value.toString()
-                             : m_data.external.state == MeasurementState::Unavailable ? m_data.external.error
-                             : m_data.external.state == MeasurementState::Pending     ? QStringLiteral("Asking…")
-                                                                                      : QStringLiteral("Unknown"));
+        m_values[0]->setAddress(known(m_data.external)                                ? m_data.external.value.toString()
+                                : m_data.external.state == MeasurementState::Unavailable ? m_data.external.error
+                                : m_data.external.state == MeasurementState::Pending     ? QStringLiteral("Asking…")
+                                                                                         : QStringLiteral("Unknown"), known(m_data.external));
         m_values[0]->setToolTip(known(m_data.external) ? QStringLiteral("Your address on the internet, as Cloudflare sees it") : m_data.external.error);
-        m_values[1]->setText(valueOr(m_data.gateway));
-        m_values[2]->setText(valueOr(m_data.address));
+        m_values[1]->setAddress(valueOr(m_data.gateway), known(m_data.gateway));
+        m_values[2]->setAddress(valueOr(m_data.address), known(m_data.address));
         place();
         update();
     }
@@ -161,83 +250,452 @@ public:
             s += QStringLiteral(" in %1 ms").arg(m_data.latency.value.toString());
         return s + QStringLiteral(", your address there %1, gateway %2, this PC %3").arg(valueOr(m_data.external), valueOr(m_data.gateway), valueOr(m_data.address));
     }
+    // What stands above the line at this moment.
+    QString caption() const
+    {
+        if (m_phase == Phase::Back && m_next.hasTime && m_time >= PingMotion::kCountFrom) {
+            const double t = (m_time - PingMotion::kCountFrom) / PingMotion::kCount;
+            return t >= 1 ? m_next.above : milliseconds(m_next.ms * eased(QEasingCurve::OutCubic, t));
+        }
+        return captionNow().above;
+    }
+    QString movement() const
+    {
+        switch (m_phase) {
+        case Phase::Idle: return m_frames.isActive() ? QStringLiteral("settling") : QStringLiteral("still");
+        case Phase::Out:  return QStringLiteral("out");
+        case Phase::Back: return QStringLiteral("back");
+        case Phase::Lost: return QStringLiteral("lost");
+        case Phase::Fill: return QStringLiteral("fill");
+        }
+        return {};
+    }
 
 protected:
     void resizeEvent(QResizeEvent *) override { place(); }
+    void showEvent(QShowEvent *) override
+    {
+        m_onScreen = true;
+        if (m_pinging && canMove())
+            sendPacket();
+    }
+    // Also sent when the window is minimised.
+    void hideEvent(QHideEvent *) override
+    {
+        m_onScreen = false;
+        settle();
+        for (AddressLabel *label : m_values)
+            label->settle();
+    }
 
     void paintEvent(QPaintEvent *) override
     {
         const Theme::Palette &c = Theme::colors();
         QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        const bool noPing = known(m_data.reach) && !m_data.online;
-        const bool reached = m_data.online || m_data.webOnly;
+        p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
         const double icon = iconSize();
-        const double y = top() + icon / 2;
+        const double y = lineY();
 
+        for (int i = 0; i < 3; ++i) {
+            const Node &n = m_nodes[i];
+            if (n.ring < 0)
+                continue;
+            const double t = n.ring / PingMotion::kRing;
+            QColor ring = c.*n.colour;
+            ring.setAlphaF(float(0.55 * (1 - t) * (1 - t)));
+            const double r = icon * 0.5 + kRingWidens * eased(QEasingCurve::OutCubic, t);
+            p.setPen(QPen(ring, 2.5 - 1.5 * t));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(QPointF(centre(i), y), r, r);
+        }
+
+        drawLine(p, 0);
+        drawLine(p, 1);
+        drawPacket(p);
+
+        const bool newGlobe = m_phase == Phase::Back || (m_phase == Phase::Lost && m_time >= PingMotion::kShakeFrom);
         int i = 0;
         for (const auto &[file, name, meaning, lit] :
-             {std::tuple{"network-large", "Internet", "Your public address", reached}, std::tuple{"gateway-large", "Gateway", "The way out of this PC", known(m_data.gateway)},
+             {std::tuple{"network-large", "Internet", "Your public address", newGlobe ? m_next.reached : m_shown.reached},
+              std::tuple{"gateway-large", "Gateway", "The way out of this PC", known(m_data.gateway)},
               std::tuple{"computer-large", "This PC", "Ubuntu, eth0", known(m_data.address)}}) {
-            const double x = centre(i++);
-            p.drawPixmap(QPointF(x - icon / 2, top()), Theme::iconPixmap(QString::fromLatin1(file), lit ? c.accent : c.muted, int(icon), devicePixelRatioF()));
+            const Node &n = m_nodes[i];
+            const double x = centre(i);
+            const double hop = n.hop < 0 ? 0 : std::sin(n.hop / PingMotion::kHop * kPi);
+            p.save();
+            p.translate(x, y);
+            if (n.kick) // pushed back by what it sends
+                p.translate(5 * hop, 0);
+            else
+                p.scale(1 + 0.07 * hop, 1 + 0.07 * hop);
+            if (n.shake >= 0)
+                p.translate(6 * std::sin(n.shake / PingMotion::kShake * 6 * kPi) * (1 - n.shake / PingMotion::kShake), 0);
+            p.drawPixmap(QPointF(-icon / 2, -icon / 2), pixmap(i, QString::fromLatin1(file), lit ? c.accent : c.muted));
+            p.restore();
             text(p, {x - slot() / 2, top() + icon + 8, slot(), 28}, QString::fromLatin1(name), Theme::uiFont(19, QFont::DemiBold), c.ink, Qt::AlignCenter);
             text(p, {x - slot() / 2, top() + icon + 62, slot(), 20}, QString::fromLatin1(meaning), Theme::uiFont(13), c.muted, Qt::AlignCenter);
+            ++i;
         }
-
-        // Without an answer only the way to the internet is marked: whether the
-        // gateway works was not tested by itself.
-        const bool broken = !reached && (noPing || m_data.reach.state == MeasurementState::Failed);
-        for (int k = 0; k < 2; ++k) {
-            const double from = centre(k) + icon / 2 + 22;
-            const double to = centre(k + 1) - icon / 2 - 22;
-            // Drawn from this PC outwards: first to the gateway, then to the internet.
-            const double part = !reached ? 0 : k == 1 ? qMin(1.0, 2 * m_drawn) : qMax(0.0, 2 * m_drawn - 1);
-            if (part < 1) {
-                p.setPen(QPen(broken && k == 0 ? c.failed : c.rule, 3, Qt::DashLine, Qt::RoundCap));
-                p.drawLine(QPointF(from, y), QPointF(to, y));
-            }
-            if (part > 0) {
-                p.setPen(QPen(c.ok, 3, Qt::SolidLine, Qt::RoundCap));
-                p.drawLine(QPointF(to - (to - from) * part, y), QPointF(to, y));
-            }
-            if (m_trip->state() == QAbstractAnimation::Running) {
-                const double t = m_trip->currentValue().toDouble();
-                const double way = t < 0.5 ? QEasingCurve(QEasingCurve::InOutSine).valueForProgress(2 * t) : 1 - QEasingCurve(QEasingCurve::InOutSine).valueForProgress(2 * t - 1);
-                const double x = centre(2) + (centre(0) - centre(2)) * way;
-                if (x >= from && x <= to) {
-                    p.setPen(QPen(c.sheet, 2));
-                    p.setBrush(c.accent);
-                    p.drawEllipse(QPointF(x, y), 6, 6);
-                }
-            }
-            if (k > 0)
-                continue;
-            QString above, below;
-            if (m_data.online && known(m_data.latency)) {
-                const double lost = m_data.loss.value.toDouble();
-                above = QStringLiteral("%1 ms").arg(m_data.latency.value.toDouble(), 0, 'f', 0);
-                below = QStringLiteral("%1 answers, %2").arg(m_data.target, lost > 0 ? QStringLiteral("%1% lost").arg(m_data.loss.value.toString()) : QStringLiteral("nothing lost"));
-            } else if (m_data.webOnly) {
-                above = QStringLiteral("Web works");
-                below = QStringLiteral("%1 does not answer pings").arg(m_data.target);
-            } else if (noPing) {
-                above = QStringLiteral("No answer");
-                below = QStringLiteral("from %1").arg(m_data.target);
-            } else if (m_data.reach.state == MeasurementState::Pending) {
-                above = QStringLiteral("Checking…");
-            }
-            const auto put = [&](const QString &s, double at, const QFont &font, const QColor &colour) {
-                const double w = QFontMetricsF(font).horizontalAdvance(s) + 4;
-                if (w <= to - from + 24) // no room in a narrow window: the status line says it too
-                    text(p, {(from + to - w) / 2, at, w, 26}, s, font, colour, Qt::AlignCenter);
-            };
-            put(above, y - 34, Theme::uiFont(19, QFont::DemiBold), broken ? c.failed : c.ink);
-            put(below, y + 8, Theme::uiFont(13), c.muted);
-        }
+        drawCaption(p);
     }
 
 private:
+    static constexpr double kPi = 3.14159265358979;
+    static constexpr double kRingWidens = 20;
+    static constexpr double kPacket = 7;                // radius
+    static constexpr double kGap = 2, kBrokenGap = 3.4; // between dashes, in line widths
+
+    // The part of the data that the line and the words on it show.
+    struct Answer
+    {
+        QString above, below;
+        bool reached = false;
+        bool broken = false;
+        bool hasTime = false;
+        double ms = 0;
+        QColor Theme::Palette::*line = &Theme::Palette::ok;
+    };
+    enum class Phase { Idle, Out, Back, Lost, Fill };
+    enum class Outcome { Unknown, Answered, Lost };
+    struct Node // times since something began; below zero: nothing
+    {
+        double ring = -1, hop = -1, shake = -1;
+        bool kick = false;
+        QColor Theme::Palette::*colour = &Theme::Palette::accent;
+        bool moves() const { return ring >= 0 || hop >= 0 || shake >= 0; }
+    };
+
+    static double eased(QEasingCurve::Type curve, double t) { return QEasingCurve(curve).valueForProgress(qBound(0.0, t, 1.0)); }
+    static QString milliseconds(double ms) { return QStringLiteral("%1 ms").arg(ms, 0, 'f', 0); }
+    static QColor between(const QColor &a, const QColor &b, double t)
+    {
+        const auto mix = [t](int from, int to) { return int(std::lround(from + (to - from) * t)); };
+        return {mix(a.red(), b.red()), mix(a.green(), b.green()), mix(a.blue(), b.blue())};
+    }
+    static Answer answerOf(const OverviewData &d)
+    {
+        Answer a;
+        const bool noPing = known(d.reach) && !d.online;
+        a.reached = d.online || d.webOnly;
+        a.broken = !a.reached && (noPing || d.reach.state == MeasurementState::Failed);
+        if (d.online && known(d.latency)) {
+            const double lost = d.loss.value.toDouble();
+            a.hasTime = true;
+            a.ms = d.latency.value.toDouble();
+            a.above = milliseconds(a.ms);
+            a.below = QStringLiteral("%1 answers, %2").arg(d.target, lost > 0 ? QStringLiteral("%1% lost").arg(d.loss.value.toString()) : QStringLiteral("nothing lost"));
+            if (lost > 0)
+                a.line = &Theme::Palette::stale;
+        } else if (d.webOnly) {
+            a.above = QStringLiteral("Web works");
+            a.below = QStringLiteral("%1 does not answer pings").arg(d.target);
+        } else if (noPing) {
+            a.above = QStringLiteral("No answer");
+            a.below = QStringLiteral("from %1").arg(d.target);
+        } else if (d.reach.state == MeasurementState::Pending) {
+            a.above = QStringLiteral("Checking…");
+        }
+        return a;
+    }
+    bool isNewResult() const
+    {
+        const Measurement &now = m_data.reach;
+        return (known(now) || now.state == MeasurementState::Failed)
+               && (now.collectedAt != m_before.collectedAt || now.state != m_before.state || now.error != m_before.error);
+    }
+
+    // ---- What happens when ----
+
+    bool canMove() const { return m_onScreen && Motion::enabled() && !window()->isMinimized(); }
+    void begin(Phase phase)
+    {
+        m_phase = phase;
+        m_time = 0;
+        if (phase == Phase::Back)
+            react(0, m_next.line);
+        if (!m_frames.isActive()) {
+            m_clock.start();
+            m_frames.start();
+        }
+        update();
+    }
+    void sendPacket()
+    {
+        if (m_phase != Phase::Out) {
+            if (m_phase != Phase::Idle)
+                m_shown = m_next; // a new ping before the last answer was drawn to its end
+            m_quiet = 0;
+        }
+        begin(Phase::Out);
+        m_nodes[2].hop = 0;
+        m_nodes[2].kick = true;
+    }
+    // An icon gives way, with one ring around it.
+    void react(int node, QColor Theme::Palette::*ring)
+    {
+        Node &n = m_nodes[node];
+        n.hop = n.ring = 0;
+        n.kick = false;
+        n.colour = ring;
+    }
+    void settle()
+    {
+        m_frames.stop();
+        for (Node &n : m_nodes)
+            n = {};
+        rest();
+    }
+    // The end state; a last ring may still fade.
+    void rest()
+    {
+        m_phase = Phase::Idle;
+        m_outcome = Outcome::Unknown;
+        m_shown = m_next;
+        m_quiet = 0;
+        update();
+    }
+    void tick()
+    {
+        if (!canMove()) {
+            settle();
+            return;
+        }
+        using namespace PingMotion;
+        const QRegion before = moving();
+        const double ms = qMin(double(m_clock.restart()), kLongestStep);
+        for (Node &n : m_nodes) {
+            for (const auto &[time, length] : {std::pair{&n.ring, kRing}, std::pair{&n.hop, kHop}, std::pair{&n.shake, kShake}}) {
+                if (*time >= 0 && (*time += ms) >= length)
+                    *time = -1;
+            }
+        }
+        const double was = m_time;
+        const auto passed = [this, was](double time) { return was < time && m_time >= time; };
+        switch (m_phase) {
+        case Phase::Idle:
+            break;
+        case Phase::Out:
+            m_time += m_time < kFlight && m_outcome != Outcome::Unknown ? ms * kHurry : ms;
+            m_quiet = qMin(1.0, m_quiet + ms / kQuiet);
+            if (passed(kFlight / 2))
+                react(1, &Theme::Palette::accent);
+            if (m_outcome == Outcome::Lost && wayOut(m_time) >= lossAt()) {
+                m_lostAt = qMax(lossAt(), wayOut(was));
+                begin(Phase::Lost);
+            } else if (m_outcome == Outcome::Answered && m_time >= kFlight) {
+                begin(Phase::Back);
+            } else {
+                if (passed(kFlight))
+                    react(0, &Theme::Palette::accent);
+                if (m_time >= kFlight + kPause) {
+                    if (m_pinging)
+                        sendPacket();
+                    else
+                        rest(); // it ended, and there is nothing new to show
+                }
+            }
+            break;
+        case Phase::Back:
+            m_time += ms;
+            if (passed(kReturn / 2))
+                react(1, m_next.line);
+            if (passed(kReturn))
+                react(2, m_next.line);
+            if (m_time >= qMax(kReturn, kCountFrom + kCount))
+                rest();
+            break;
+        case Phase::Lost:
+            m_time += ms;
+            if (m_next.broken && passed(kShakeFrom))
+                m_nodes[0].shake = 0;
+            if (!m_next.broken)
+                m_quiet = qMax(0.0, m_quiet - ms / kQuiet); // the older answer still counts
+            if (m_time >= kLost) {
+                if (m_next.reached && !m_shown.reached)
+                    begin(Phase::Fill);
+                else
+                    rest();
+            }
+            break;
+        case Phase::Fill:
+            m_time += ms;
+            if (m_time >= kFill)
+                rest();
+            break;
+        }
+        update(before | moving());
+        if (m_phase == Phase::Idle && std::none_of(std::begin(m_nodes), std::end(m_nodes), [](const Node &n) { return n.moves(); }))
+            m_frames.stop();
+    }
+
+    // ---- Where things are. The way is counted from this PC (0) to the internet (1). ----
+
+    static double wayOut(double time) { return eased(QEasingCurve::InOutSine, time / PingMotion::kFlight); }
+    static double wayBack(double time) { return 1 - eased(QEasingCurve::InOutSine, time / PingMotion::kReturn); }
+    double lineStart(int k) const { return centre(k) + iconSize() / 2 + 22; }
+    double lineEnd(int k) const { return centre(k + 1) - iconSize() / 2 - 22; }
+    double lineY() const { return top() + iconSize() / 2; }
+    double at(double way) const { return lineEnd(1) + (lineStart(0) - lineEnd(1)) * way; }
+    // A little beyond the gateway.
+    double lossAt() const { return 1 - 0.62 * (lineEnd(0) - lineStart(0)) / (lineEnd(1) - lineStart(0)); }
+
+    // The part of the picture that changes from one frame to the next.
+    QRegion moving() const
+    {
+        QRegion r;
+        const double y = lineY();
+        if (m_phase != Phase::Idle) {
+            const bool words = m_phase != Phase::Out || m_quiet < 1;
+            const double half = words ? 36 : 12;
+            r += QRectF(lineStart(0) - 14, y - half, lineEnd(0) - lineStart(0) + 28, 2 * half).toAlignedRect();
+            r += QRectF(lineStart(1) - 14, y - 12, lineEnd(1) - lineStart(1) + 28, 24).toAlignedRect();
+        }
+        const double reach = iconSize() / 2 + kRingWidens + 4;
+        for (int i = 0; i < 3; ++i) {
+            if (m_nodes[i].moves())
+                r += QRectF(centre(i) - reach, y - reach, 2 * reach, 2 * reach).toAlignedRect();
+        }
+        return r;
+    }
+
+    // ---- Drawing ----
+
+    static void stroke(QPainter &p, double from, double to, double y, const QColor &colour, double gap)
+    {
+        QPen pen(colour, 3, Qt::SolidLine, Qt::RoundCap);
+        if (gap > 0.02)
+            pen.setDashPattern({6 - gap, gap});
+        p.setPen(pen);
+        p.drawLine(QPointF(from, y), QPointF(to, y));
+    }
+    // Without an answer only the way to the internet is marked: whether the
+    // gateway works was not tested by itself.
+    void drawLine(QPainter &p, int k) const
+    {
+        const Theme::Palette &c = Theme::colors();
+        const double from = lineStart(k), to = lineEnd(k), y = lineY();
+        const auto gapOf = [k](const Answer &a) { return a.reached ? 0 : a.broken && k == 0 ? kBrokenGap : kGap; };
+        const auto colourOf = [k, &c](const Answer &a) { return a.reached ? c.*a.line : a.broken && k == 0 ? c.failed : c.rule; };
+        // What was known before steps back while it is being checked.
+        double gap = gapOf(m_shown);
+        QColor colour = between(colourOf(m_shown), m_shown.reached ? between(c.rule, c.*m_shown.line, 0.25) : c.rule, m_quiet);
+        if (m_phase == Phase::Lost && m_next.broken) {
+            const double t = eased(QEasingCurve::OutCubic, m_time / PingMotion::kBreak);
+            gap += (gapOf(m_next) - gap) * t;
+            colour = between(colour, colourOf(m_next), t);
+        }
+        // Solid from the internet up to here.
+        const double filled = m_phase == Phase::Back   ? at(wayBack(m_time))
+                              : m_phase == Phase::Fill ? at(1 - eased(QEasingCurve::InOutCubic, m_time / PingMotion::kFill))
+                                                       : from;
+        if (filled < to)
+            stroke(p, from, to, y, colour, gap);
+        if (filled > from)
+            stroke(p, from, qMin(filled, to), y, c.*m_next.line, 0);
+    }
+    // What moves goes into an icon softly, over the last few pixels.
+    static double visibleAt(double x, double from, double to) { return qBound(0.0, 1 - qMax(from - x, x - to) / 10, 1.0); }
+    void drawPacket(QPainter &p) const
+    {
+        if (m_phase == Phase::Idle || m_phase == Phase::Fill)
+            return;
+        using namespace PingMotion;
+        const Theme::Palette &c = Theme::colors();
+        const double y = lineY();
+        QColor colour = m_phase == Phase::Back ? c.*m_next.line : c.accent;
+        double head = 0, tail = 0, strength = 1, size = 1;
+        if (m_phase == Phase::Out) {
+            head = wayOut(m_time);
+            tail = wayOut(m_time - kTail);
+        } else if (m_phase == Phase::Back) {
+            head = wayBack(m_time);
+            tail = wayBack(m_time - kTail);
+        } else {
+            // It slows down, and is gone before it gets anywhere.
+            const double t = qMin(1.0, m_time / kFadeOut);
+            head = qMin(0.97, m_lostAt + 0.07 * eased(QEasingCurve::OutCubic, t));
+            tail = head - 0.07 * (1 - t);
+            strength = 1 - t * t;
+            size = 1 - 0.4 * t;
+            colour = between(colour, m_next.broken ? c.failed : c.muted, eased(QEasingCurve::OutCubic, 2 * t));
+        }
+        const double x = at(head), end = at(tail);
+        const bool arrived = m_phase != Phase::Lost && m_time >= (m_phase == Phase::Out ? kFlight : kReturn);
+        for (int k = 0; k < 2; ++k) {
+            const double from = lineStart(k), to = lineEnd(k);
+            p.save();
+            p.setClipRect(QRectF(from - 10, y - 12, to - from + 20, 24), Qt::IntersectClip);
+            if (std::abs(x - end) > 1) {
+                // Weaker towards its end, and where the line meets an icon.
+                QLinearGradient fade(x, 0, end, 0);
+                constexpr int stops = 12;
+                for (int i = 0; i <= stops; ++i) {
+                    const double back = double(i) / stops, here = x + (end - x) * back;
+                    QColor part = colour;
+                    part.setAlphaF(float(0.8 * strength * (1 - back) * visibleAt(here, from, to)));
+                    fade.setColorAt(back, part);
+                }
+                p.setPen(Qt::NoPen);
+                p.setBrush(fade);
+                const double h = (kPacket - 1) * size;
+                QPainterPath comet(QPointF(x, y - h));
+                comet.quadTo(QPointF((x + end) / 2, y - h * 0.8), QPointF(end, y));
+                comet.quadTo(QPointF((x + end) / 2, y + h * 0.8), QPointF(x, y + h));
+                p.drawPath(comet);
+            }
+            // It goes into an icon and comes out on the other side.
+            const double seen = strength * visibleAt(x, from, to);
+            if (!arrived && seen > 0) {
+                p.setOpacity(seen);
+                p.setPen(QPen(c.sheet, 2));
+                p.setBrush(colour);
+                p.drawEllipse(QPointF(x, y), kPacket * size, kPacket * size);
+            }
+            p.restore();
+        }
+    }
+    // When the words on the line change over in this phase; below zero: not at all.
+    double wordsChangeAt() const
+    {
+        switch (m_phase) {
+        case Phase::Back: return PingMotion::kCountFrom;
+        case Phase::Lost: return PingMotion::kShakeFrom;
+        case Phase::Fill: return PingMotion::kFill / 2;
+        default:          return -1;
+        }
+    }
+    const Answer &captionNow() const { return wordsChangeAt() >= 0 && m_time >= wordsChangeAt() ? m_next : m_shown; }
+    void drawCaption(QPainter &p) const
+    {
+        const Theme::Palette &c = Theme::colors();
+        const double from = lineStart(0), to = lineEnd(0), y = lineY();
+        const Answer &a = captionNow();
+        const double quiet = &a == &m_next ? 0 : m_quiet;
+        const auto put = [&](const QString &s, const QString &whole, double top, const QFont &font, const QColor &colour) {
+            const double w = QFontMetricsF(font).horizontalAdvance(whole) + 4;
+            if (w > to - from + 24) // no room in a narrow window: the status line says it too
+                return;
+            // A number that counts keeps its unit in place.
+            text(p, {(from + to - w) / 2, top, w, 26}, s, font, colour, s == whole ? Qt::AlignCenter : Qt::AlignRight | Qt::AlignVCenter);
+        };
+        // The old words go, then the new ones come.
+        const double change = wordsChangeAt();
+        p.setOpacity(change < 0 ? 1 : qMin(1.0, std::abs(m_time - change) / PingMotion::kWords));
+        put(caption(), a.above, y - 34, Theme::uiFont(19, QFont::DemiBold), between(a.broken ? c.failed : c.ink, c.muted, quiet));
+        put(a.below, a.below, y + 8, Theme::uiFont(13), c.muted);
+        p.setOpacity(1);
+    }
+    // Drawn from SVG only when something about it changed, not in every frame.
+    const QPixmap &pixmap(int i, const QString &file, const QColor &colour)
+    {
+        Drawn &d = m_drawn[i];
+        const int size = int(iconSize());
+        const double ratio = devicePixelRatioF();
+        if (d.colour != colour || d.size != size || !qFuzzyCompare(d.ratio, ratio))
+            d = {Theme::iconPixmap(file, colour, size, ratio), colour, size, ratio};
+        return d.pixmap;
+    }
+
     // Larger in a larger window, within reason.
     double iconSize() const { return qBound(64.0, height() * 0.34, 104.0); }
     double top() const { return (height() - iconSize() - 82) / 2; }
@@ -256,10 +714,32 @@ private:
         }
     }
 
+    struct Drawn
+    {
+        QPixmap pixmap;
+        QColor colour;
+        int size = 0;
+        double ratio = 0;
+    };
+
     OverviewData m_data;
-    QLabel *m_values[3];
-    QVariantAnimation *m_trip;
-    double m_drawn = 1; // how much of the green line
+    AddressLabel *m_values[3];
+    Drawn m_drawn[3];
+
+    Answer m_shown, m_next; // on screen, and what the movement leads to
+    Measurement m_before;   // the result there was when the ping started
+    bool m_pinging = false;
+    bool m_resultDue = false;
+    bool m_onScreen = false;
+
+    QTimer m_frames;        // runs only while something moves
+    QElapsedTimer m_clock;
+    Phase m_phase = Phase::Idle;
+    Outcome m_outcome = Outcome::Unknown;
+    double m_time = 0;      // in this phase
+    double m_quiet = 0;     // how far an older answer has stepped back
+    double m_lostAt = 0;
+    Node m_nodes[3];
 };
 
 // ---- Traffic ----------------------------------------------------------------------------------------
@@ -595,6 +1075,10 @@ QString Overview::words(const QString &part) const
         return m_counters->text();
     if (part == QLatin1String("path"))
         return m_path->words();
+    if (part == QLatin1String("caption"))
+        return m_path->caption();
+    if (part == QLatin1String("movement"))
+        return m_path->movement();
     if (part == QLatin1String("activity"))
         return m_activity->words();
     return {};

@@ -4,6 +4,10 @@
 //  - what moves comes to rest, and leaves nothing behind.
 
 #include <QDialog>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -12,9 +16,12 @@
 #include <QVBoxLayout>
 #include <QtTest>
 
+#include "pages/DashboardPage.h"
+#include "services/DiagnosticsService.h"
 #include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "widgets/HoldButton.h"
+#include "widgets/Overview.h"
 #include "widgets/Skeleton.h"
 #include "widgets/ToggleSwitch.h"
 
@@ -24,6 +31,53 @@ QWidget *part(const QWidget *of, const char *name)
 {
     return of->findChild<QWidget *>(QLatin1String(name), Qt::FindDirectChildrenOnly);
 }
+
+// A ping as it was recorded, finished just now.
+PingResult ping(const char *fixture)
+{
+    QFile file(QStringLiteral(NETMAN_TEST_FIXTURES "/") + QLatin1String(fixture));
+    if (!file.open(QIODevice::ReadOnly))
+        qFatal("no fixture");
+    auto result = PingResult::fromEnvelope(QJsonDocument::fromJson(file.readAll()).object(), nullptr);
+    result->collectedAt = QDateTime::currentDateTimeUtc();
+    return *result;
+}
+
+// The Dashboard, and everything its connection showed while something moved.
+struct PingWatch
+{
+    DashboardPage page;
+    QSet<QString> movements;
+    QStringList captions;
+
+    PingWatch()
+    {
+        page.resize(1100, 700);
+        page.show();
+    }
+    QString now(const char *part) const { return page.overview()->words(QLatin1String(part)); }
+    void finish(const PingResult &result)
+    {
+        page.pingEnded();
+        page.applyPing(result);
+    }
+    bool watchUntilStill()
+    {
+        QElapsedTimer time;
+        time.start();
+        bool moved = false;
+        while (time.elapsed() < 6000) {
+            QTest::qWait(8);
+            movements << now("movement");
+            if (captions.isEmpty() || captions.last() != now("caption"))
+                captions << now("caption");
+            moved = moved || now("movement") == QLatin1String("back") || now("movement") == QLatin1String("lost");
+            if (moved && now("movement") == QLatin1String("still"))
+                return true;
+        }
+        return false;
+    }
+};
 
 } // namespace
 
@@ -203,6 +257,97 @@ private slots:
         QTest::mouseClick(button, Qt::LeftButton);
         QCOMPARE(clicked.count(), 1);
         QTRY_VERIFY(!part(&content, "curtain"));
+    }
+
+    void aPingWithoutAnimationsShowsItsResultAtOnce()
+    {
+        Motion::overrideForTests(false);
+        PingWatch w;
+        w.page.pingStarted();
+        QCOMPARE(w.now("movement"), QStringLiteral("still"));
+        w.finish(ping("ping_ok_recorded.json"));
+        QTRY_COMPARE(w.now("caption"), QStringLiteral("28 ms"));
+        QCOMPARE(w.now("movement"), QStringLiteral("still"));
+        w.page.pingStarted();
+        w.finish(ping("ping_noreply_recorded.json"));
+        QTRY_COMPARE(w.now("caption"), QStringLiteral("No answer"));
+        QCOMPARE(w.now("movement"), QStringLiteral("still"));
+    }
+
+    void anAnswerComesBackOnlyAfterItArrivedAndCountsToTheRealTime()
+    {
+        PingWatch w;
+        w.page.pingStarted();
+        for (int i = 0; i < 24; ++i) { // longer than one packet needs
+            QTest::qWait(50);
+            QCOMPARE(w.now("movement"), QStringLiteral("out"));
+            QCOMPARE(w.now("caption"), QString());
+        }
+        w.finish(ping("ping_ok_recorded.json"));
+        QVERIFY(w.watchUntilStill());
+        QVERIFY(w.movements.contains(QStringLiteral("back")));
+        QVERIFY(!w.movements.contains(QStringLiteral("lost")));
+        QVERIFY(w.captions.size() > 3); // it counted
+        double last = -1;
+        for (const QString &s : std::as_const(w.captions)) {
+            if (s.isEmpty())
+                continue;
+            const double ms = s.chopped(3).toDouble();
+            QVERIFY2(ms > last && ms <= 28, qPrintable(s));
+            last = ms;
+        }
+        QCOMPARE(w.captions.last(), QStringLiteral("28 ms"));
+    }
+
+    void aLostPingBringsNothingBackAndNoNumber()
+    {
+        PingWatch w;
+        w.page.pingStarted();
+        QTest::qWait(100);
+        w.finish(ping("ping_noreply_recorded.json"));
+        QVERIFY(w.watchUntilStill());
+        QVERIFY(w.movements.contains(QStringLiteral("lost")));
+        QVERIFY(!w.movements.contains(QStringLiteral("back")));
+        QVERIFY(!w.movements.contains(QStringLiteral("fill")));
+        QCOMPARE(w.captions, (QStringList{QString(), QStringLiteral("No answer")}));
+    }
+
+    // The script itself failed: the older value stays on the page, but it is no new answer.
+    void anOlderValueIsNotShownAsANewAnswer()
+    {
+        PingWatch w;
+        w.page.pingStarted();
+        w.finish(ping("ping_ok_recorded.json"));
+        QVERIFY(w.watchUntilStill());
+        w.movements.clear();
+        w.page.pingStarted();
+        ScriptResult failed;
+        failed.message = QStringLiteral("timed out");
+        w.page.pingEnded();
+        w.page.applyPingFailure(failed);
+        QVERIFY(w.watchUntilStill());
+        QVERIFY(!w.movements.contains(QStringLiteral("back")));
+        QCOMPARE(w.now("caption"), QStringLiteral("28 ms"));
+    }
+
+    void aPingStopsMovingWhenThePageIsHiddenAndCanBeInterrupted()
+    {
+        PingWatch w;
+        w.page.pingStarted();
+        QCOMPARE(w.now("movement"), QStringLiteral("out"));
+        w.page.hide();
+        QCOMPARE(w.now("movement"), QStringLiteral("still"));
+        w.page.show(); // it is still running
+        QCOMPARE(w.now("movement"), QStringLiteral("out"));
+        w.finish(ping("ping_ok_recorded.json"));
+        QTRY_COMPARE(w.now("movement"), QStringLiteral("back"));
+        w.page.pingStarted();
+        QCOMPARE(w.now("movement"), QStringLiteral("out"));
+        QCOMPARE(w.now("caption"), QStringLiteral("28 ms")); // the result that was there, whole
+        w.page.hide();
+        w.finish(ping("ping_noreply_recorded.json"));
+        QTRY_COMPARE(w.now("caption"), QStringLiteral("No answer"));
+        QCOMPARE(w.now("movement"), QStringLiteral("still"));
     }
 
     void theWindowIsDimmedOnlyWhileADialogIsOpen()

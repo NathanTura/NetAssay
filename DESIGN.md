@@ -45,7 +45,7 @@ Each state has its own shape, so it can be read without colour: tick (OK), movin
 
 ## Motion
 
-One place decides how things move: `src/ui/Motion`. Movement explains a change that really happened, lasts 120 to 420 ms, and nothing waits for it: the page, switch or tab has already changed when it starts. With animations off (in the settings or in Windows) everything jumps to its end state and shows the same information.
+One place decides how things move: `src/ui/Motion`. Movement explains a change that really happened, lasts 120 to 420 ms, and nothing waits for it: the page, switch or tab has already changed when it starts. The ping on the Dashboard takes longer, because a real ping does. With animations off (in the settings or in Windows) everything jumps to its end state and shows the same information.
 
 | Movement | Where | What it says |
 |---|---|---|
@@ -58,8 +58,10 @@ One place decides how things move: `src/ui/Motion`. Movement explains a change t
 | Grows from its origin | Menus, lists, Assay | what opened it |
 | Symbol turns into a cross | Assay button | the same button closes her |
 | Dimmed window | Settings, search | where to look |
-| Dot on the line | Dashboard | a ping is on its way right now |
-| Green line is drawn | Dashboard | an answer came through |
+| Packets leave This PC, pass the gateway, reach the internet | Dashboard | a ping is on its way right now; nothing comes back while no answer is known |
+| A packet travels back, draws the line, the time counts up | Dashboard | the answer arrived; amber when some were lost |
+| The packet fades beyond the gateway, the line breaks, the globe shakes once | Dashboard | no answer arrived |
+| Address appears from left to right | Dashboard | it just became known or changed |
 | Leans to the mouse | Go button of the speed test | it can be pressed |
 
 Left out on purpose: rubber-band scrolling (Windows does not scroll like that), liquid fills (there is nothing to like), effects by speed, and a search field that hides in the Connections page, where it is used all the time.

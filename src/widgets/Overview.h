@@ -80,7 +80,8 @@ public:
     void setStatus(MeasurementState state, const QString &title, const QString &detail);
 
     bool isStacked() const;            // the side surface is underneath
-    // The parts in words, for tests and screen readers.
+    // The parts in words, for tests and screen readers. "caption" is what stands on
+    // the line right now, "movement" what moves there (out, back, lost, fill, still).
     QString words(const QString &part) const;
     QPushButton *refreshButton() const { return m_refresh; }
     QPushButton *detailsButton() const { return m_details; }
