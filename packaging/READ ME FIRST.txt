@@ -1,0 +1,18 @@
+NetAssay - Network Utility Manager
+
+INSTALL
+1. Open the setup program in this folder and press Install.
+   Windows may say "Windows protected your PC", because the program has no paid
+   signature. Press "More info", then "Run anyway".
+2. On the last page press "Prepare Ubuntu". It installs the Unix tools that
+   NetAssay measures with. If Ubuntu is missing, it installs Ubuntu first.
+   This needs internet, and Windows may have to restart.
+3. Open NetAssay from the desktop or the Start menu.
+
+NEEDS
+Windows 11 (64-bit). Qt is included. Ubuntu runs inside Windows through WSL 2.
+Without Ubuntu the program opens, but it cannot measure. The Topology page,
+the calendar and the subnet calculator work without it.
+
+REMOVE
+Windows Settings > Apps > Installed apps > NetAssay > Uninstall.

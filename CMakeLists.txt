@@ -16,6 +16,10 @@ project(NetworkUtilityManager
     DESCRIPTION "Qt 6 front end for Unix networking tools running in Ubuntu WSL"
     LANGUAGES CXX)
 
+if(WIN32)
+    enable_language(RC) # for the program icon
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

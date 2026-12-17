@@ -110,3 +110,15 @@ docs/           design notes and test reports
 - The speed test uses one connection to one server, so very fast lines can measure below their full speed.
 
 Only capture traffic on networks you own or are allowed to analyse.
+
+## Setup program for PCs without Qt
+
+```
+python packaging/package.py "<output folder>"
+```
+
+This builds `NetAssay-Setup-<version>.exe`. It contains Qt, installs for the current
+user without administrator rights, and adds an uninstaller. Ubuntu in WSL 2 is still
+needed for measuring: **Prepare Ubuntu**, offered at the end of the setup and in the
+Start menu, installs Ubuntu if it is missing, and the tools. The script needs Python
+with Pillow, the Qt kit from `CMakePresets.json` and the C# compiler that is part of Windows.

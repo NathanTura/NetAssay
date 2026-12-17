@@ -227,10 +227,19 @@ endif()
 target_compile_definitions(netman_core PUBLIC NETMAN_VERSION="${PROJECT_VERSION}")
 
 # Development fallback for locating backend/ (see BackendConfig::locateBackendDir).
-# A deployed app finds backend/ next to the executable instead (Phase 15).
-target_compile_definitions(netman_core PRIVATE NETMAN_BACKEND_SOURCE_DIR="${PROJECT_SOURCE_DIR}/backend")
+# A packaged app (packaging/package.py) finds backend/ next to the executable and
+# must not know the folder of the developer.
+option(NETASSAY_PACKAGE "Build for packaging: no path of this source folder in the program" OFF)
+if(NETASSAY_PACKAGE)
+    target_compile_options(netman_core PRIVATE -ffile-prefix-map=${PROJECT_SOURCE_DIR}/=)
+else()
+    target_compile_definitions(netman_core PRIVATE NETMAN_BACKEND_SOURCE_DIR="${PROJECT_SOURCE_DIR}/backend")
+endif()
 
 # The executable itself is only main.cpp.
 # WIN32 = Windows GUI subsystem (no extra console window opens with the app).
 qt_add_executable(netman WIN32 main.cpp app/Tour.h app/Tour.cpp)
 target_link_libraries(netman PRIVATE netman_core)
+if(WIN32)
+    target_sources(netman PRIVATE "${PROJECT_SOURCE_DIR}/resources/brand/netassay.rc") # icon of the .exe file
+endif()
