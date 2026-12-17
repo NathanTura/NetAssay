@@ -873,7 +873,7 @@ void TopologyInspector::fillOverview(Parts &parts)
     setHeader(nullptr, QStringLiteral("Overview"), QStringLiteral("Nothing selected"));
     if (net.devices().isEmpty()) {
         parts.section(QStringLiteral("How to begin"));
-        parts.text(QStringLiteral("Click a device in the strip on the left, or drag it onto the canvas."));
+        parts.text(QStringLiteral("Click a device above, or drag it onto the canvas."));
         parts.text(QStringLiteral("Pull a cable from the plus beside one device to another."));
         parts.text(QStringLiteral("Or open a ready-made network: Menu, then Examples."));
         return;

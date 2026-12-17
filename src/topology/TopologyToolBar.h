@@ -30,19 +30,8 @@ private:
     QPoint m_pressed;
 };
 
-// The narrow strip left of the canvas with one button per device type.
-class DevicePalette : public QWidget
-{
-    Q_OBJECT
-
-public:
-    explicit DevicePalette(QWidget *parent = nullptr);
-
-signals:
-    void deviceRequested(Topo::DeviceType type);
-};
-
-// The one row above the canvas: tools, undo, view, and the simulated ping.
+// The row above the canvas (devices to add, undo, the simulated ping) and the strip left
+// of it (tools and view). One class, because both follow the same state.
 class TopologyToolBar : public QWidget
 {
     Q_OBJECT
@@ -56,13 +45,15 @@ public:
     void setCan(bool undo, bool redo, bool remove, bool run, bool replay);
     void setPlaying(bool playing);               // Run becomes Stop
 
+    QWidget *strip() const { return m_strip; } // the page puts it left of the canvas
     QComboBox *fromBox() const { return m_from; }
-    QComboBox *toBox() const { return m_to; } // editable: a device or a typed address or name
+    QComboBox *toBox() const { return m_to; }
     QMenu *menu() const { return m_menu; }
     QPushButton *menuButton() const { return m_menuButton; }
     QPushButton *connectButton() const { return m_connect; }
 
 signals:
+    void deviceRequested(Topo::DeviceType type);
     void toolChosen(Topo::TopologyView::Tool tool);
     void deleteRequested();
     void undoRequested();
@@ -84,6 +75,8 @@ private:
     void choose(TopologyView::Tool tool);
     void step(int direction); // to the next round zoom
 
+    QWidget *m_strip = nullptr;
+    QList<DeviceButton *> m_devices;
     QPushButton *m_select = nullptr, *m_connect = nullptr, *m_move = nullptr, *m_delete = nullptr;
     QPushButton *m_undo = nullptr, *m_redo = nullptr;
     QPushButton *m_fit = nullptr, *m_zoomOut = nullptr, *m_zoomLabel = nullptr, *m_zoomIn = nullptr;

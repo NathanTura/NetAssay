@@ -1308,7 +1308,7 @@ void TopologyView::drawForeground(QPainter *painter, const QRectF &)
         painter->setFont(Theme::uiFont(15));
         painter->setPen(c.ink2);
         painter->drawText(viewport()->rect().adjusted(30, 30, -30, -30), Qt::AlignCenter | Qt::TextWordWrap,
-                          QStringLiteral("Add a device from the strip on the left, or drag one here.\nExamples are in the menu at the top right."));
+                          QStringLiteral("Add a device with the buttons above, or drag one here.\nExamples are in the menu at the top right."));
     }
     painter->restore();
 }

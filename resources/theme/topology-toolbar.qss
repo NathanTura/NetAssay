@@ -4,7 +4,7 @@ QWidget#topoToolBar {
     background: {{surface}};
     border-bottom: 1px solid {{ruleSoft}};
 }
-QWidget#topoPalette {
+QWidget#topoStrip {
     background: {{surface}};
     border-right: 1px solid {{ruleSoft}};
 }
@@ -55,8 +55,8 @@ QPushButton#topoZoomLabel {
     color: {{ink2}};
     font-size: 12px;
     padding: 0;
-    min-width: 44px;
-    max-width: 44px;
+    min-height: 20px;
+    max-height: 20px;
 }
 QPushButton#topoMenu[wordless="false"] {
     padding-right: 24px;

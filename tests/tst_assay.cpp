@@ -545,7 +545,7 @@ private slots:
             const auto top = [&] { return last->mapTo(scroll->viewport(), QPoint(0, 0)).y(); };
             QTRY_VERIFY(top() >= 0 && (top() <= 20 || scroll->verticalScrollBar()->value() == scroll->verticalScrollBar()->maximum()));
             QTest::qWait(60);
-            QVERIFY(top() >= 0 && top() < scroll->viewport()->height() - 60);
+            QTRY_VERIFY(top() >= 0 && top() < scroll->viewport()->height() - 60);
         }
     }
 

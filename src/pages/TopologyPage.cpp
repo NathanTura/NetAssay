@@ -160,7 +160,7 @@ TopologyPage::TopologyPage(QWidget *parent)
     connect(m_againButton, &QPushButton::clicked, this, [this] { startChallenge(m_nextLevel); });
     connect(m_backButton, &QPushButton::clicked, this, &TopologyPage::endChallenge);
 
-    // Device strip, canvas and inspector; below them the results.
+    // Tools, canvas and inspector; below them the results.
     m_rows = new QSplitter(Qt::Vertical, this);
     m_rows->setObjectName(QStringLiteral("editorSplitter"));
     m_rows->setChildrenCollapsible(false);
@@ -169,9 +169,8 @@ TopologyPage::TopologyPage(QWidget *parent)
     auto *across = new QHBoxLayout(workspace);
     across->setContentsMargins(0, 0, 0, 0);
     across->setSpacing(0);
-    auto *strip = new DevicePalette(workspace);
-    connect(strip, &DevicePalette::deviceRequested, this, [this](DeviceType type) { addDevice(type, m_view->freeSpot()); });
-    across->addWidget(strip);
+    connect(m_tools, &TopologyToolBar::deviceRequested, this, [this](DeviceType type) { addDevice(type, m_view->freeSpot()); });
+    across->addWidget(m_tools->strip());
     m_columns = new QSplitter(Qt::Horizontal, workspace);
     m_columns->setObjectName(QStringLiteral("editorSplitter"));
     m_columns->setChildrenCollapsible(false);
@@ -604,31 +603,63 @@ void TopologyPage::savePicture()
     setMessage(ok ? QStringLiteral("Saved to %1").arg(QDir::toNativeSeparators(file)) : QStringLiteral("The picture could not be saved."), !ok);
 }
 
+// Which device and port an entry of the second list stands for; 0 for a name or a lone address.
+static int ownerKey(int device, int port) { return device * 100 + port; }
+
 void TopologyPage::updateTargets()
 {
     const int from = m_from->currentData().toInt();
-    const QString to = m_to->currentText();
-    const QString toData = m_to->currentData().toString();
+    const QString to = m_to->currentData().toString();
+    const int owner = m_to->currentData(Qt::UserRole + 1).toInt();
+    const bool first = m_to->count() == 0;
     const QSignalBlocker b1(m_from), b2(m_to);
     m_from->clear();
     m_to->clear();
+    bool dns = false;
     for (const Device &d : m_network.devices()) {
+        dns = dns || d.dnsServer;
         if (d.type == DeviceType::Switch)
             continue;
         m_from->addItem(d.name, d.id);
-        for (const Interface &i : d.ports) {
-            if (i.usable())
-                m_to->addItem(QStringLiteral("%1 (%2)").arg(d.name, ipText(*i.ip)), ipText(*i.ip));
+        for (int p = 0; p < d.ports.size(); ++p) {
+            const Interface &i = d.ports.at(p);
+            if (!i.usable())
+                continue;
+            m_to->addItem(QStringLiteral("%1 (%2)").arg(d.name, ipText(*i.ip)), ipText(*i.ip));
+            m_to->setItemData(m_to->count() - 1, ownerKey(d.id, p), Qt::UserRole + 1);
+        }
+    }
+    if (dns) { // the sender then has to ask for the address first
+        m_to->insertSeparator(m_to->count());
+        for (const Device &d : m_network.devices()) {
+            if (d.isHost())
+                m_to->addItem(QStringLiteral("%1, by name (DNS)").arg(d.name), d.name);
         }
     }
     m_from->setCurrentIndex(qMax(0, m_from->findData(from)));
-    const int same = m_to->findData(toData);
-    if (same >= 0 && !toData.isEmpty())
-        m_to->setCurrentIndex(same);
-    else if (!to.isEmpty() && toData.isEmpty())
-        m_to->setEditText(to); // typed by hand
-    else
-        m_to->setCurrentIndex(m_to->count() > 1 ? 1 : 0);
+    // The same device again, also when its address is another one now.
+    int index = owner ? m_to->findData(owner, Qt::UserRole + 1) : -1;
+    if (index < 0 && !first)
+        index = m_to->findData(to);
+    m_to->setCurrentIndex(index >= 0 ? index : m_to->count() > 1 ? 1 : 0);
+}
+
+// Chooses an address or a name. One that no device has joins the list: pinging it
+// shows what happens then.
+void TopologyPage::chooseTarget(const QString &target, int device)
+{
+    int index = -1;
+    for (int i = 0; i < m_to->count() && index < 0; ++i) {
+        if (m_to->itemData(i).toString() == target && (!device || m_to->itemData(i, Qt::UserRole + 1).toInt() / 100 == device))
+            index = i;
+    }
+    if (index < 0)
+        index = m_to->findData(target);
+    if (index < 0) {
+        m_to->addItem(parseIp(target) ? QStringLiteral("%1 (no device)").arg(target) : target, target);
+        index = m_to->count() - 1;
+    }
+    m_to->setCurrentIndex(index);
 }
 
 void TopologyPage::updateProblems()
@@ -663,11 +694,7 @@ void TopologyPage::startChallenge(const Challenge &challenge)
     setNetwork(challenge.broken, false);
     // The ping that should work is ready to be sent.
     m_from->setCurrentIndex(m_from->findData(challenge.from));
-    const int known = m_to->findData(challenge.target);
-    if (known >= 0)
-        m_to->setCurrentIndex(known);
-    else
-        m_to->setEditText(challenge.target);
+    chooseTarget(challenge.target, challenge.to);
     showChallenge();
     emit challengeChanged();
 }
@@ -787,11 +814,7 @@ void TopologyPage::showSimulation(const std::optional<Network> &changed, int fro
     if (!from)
         return;
     m_from->setCurrentIndex(m_from->findData(from));
-    const int known = m_to->findData(target);
-    if (known >= 0)
-        m_to->setCurrentIndex(known);
-    else
-        m_to->setEditText(target); // a name, or an address nobody has now
+    chooseTarget(target);
     sendPing();
 }
 
@@ -799,8 +822,7 @@ void TopologyPage::sendPing()
 {
     if (m_view->tool() == TopologyView::Tool::Connect)
         useTool(TopologyView::Tool::Select);
-    const int chosen = m_to->findText(m_to->currentText());
-    const QString target = chosen >= 0 ? m_to->itemData(chosen).toString() : m_to->currentText();
+    const QString target = m_to->currentData().toString();
     m_result = m_simulator.ping(m_network, m_from->currentData().toInt(), target);
     m_panel->setResult(m_network, m_result, m_from->currentText(), target);
     setMessage(QStringLiteral("Simulated: %1").arg(m_result.summary), !m_result.ok);

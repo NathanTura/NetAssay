@@ -52,7 +52,7 @@ QString fieldProblem(const TopologyPage &p)
 void choose(TopologyPage &p, const char *from, const QString &to)
 {
     p.fromBox()->setCurrentIndex(p.fromBox()->findText(QString::fromLatin1(from)));
-    p.toBox()->setEditText(to);
+    p.chooseTarget(to);
 }
 
 } // namespace
@@ -536,6 +536,35 @@ private slots:
         QVERIFY(page.execution()->output()->toPlainText().contains(QStringLiteral("PC1")));
     }
 
+    void theTargetIsChosenFromAList()
+    {
+        TopologyPage page;
+        page.loadExample(0);
+        QComboBox *to = page.toBox();
+        QVERIFY(!to->isEditable());
+        QVERIFY(to->findText(QStringLiteral("PC2 (192.168.2.10)")) >= 0);
+        QVERIFY(to->findText(QStringLiteral("PC2, by name (DNS)")) >= 0); // Server1 runs a DNS service
+        // By name works, and the choice survives a change of the drawing.
+        choose(page, "PC1", QStringLiteral("PC2"));
+        page.sendPing();
+        QVERIFY2(!page.resultIsFailure(), qPrintable(page.resultText()));
+        page.addDevice(DeviceType::Pc, {0, 300});
+        QCOMPARE(to->currentText(), QStringLiteral("PC2, by name (DNS)"));
+        // The chosen device stays chosen when it gets another address.
+        choose(page, "PC1", QStringLiteral("192.168.2.10"));
+        page.view()->selectDevice(idOf(page, "PC2"));
+        edit(page, "ip", QStringLiteral("192.168.2.77"));
+        QCOMPARE(to->currentText(), QStringLiteral("PC2 (192.168.2.77)"));
+        // Where two have the same address, the one that is meant is shown.
+        edit(page, "ip", QStringLiteral("192.168.2.53"));
+        page.chooseTarget(QStringLiteral("192.168.2.53"), idOf(page, "PC2"));
+        QVERIFY(to->currentText().startsWith(QStringLiteral("PC2")));
+        // An address nobody has can still be shown by a simulation.
+        choose(page, "PC1", QStringLiteral("192.168.2.99"));
+        page.sendPing();
+        QVERIFY(page.resultIsFailure());
+    }
+
     void theMoveToolMovesTheView()
     {
         TopologyPage page;
@@ -612,7 +641,7 @@ private slots:
             for (const QRect &r : std::as_const(taken))
                 QVERIFY2(!r.intersects(w->geometry()), qPrintable(w->objectName()));
             taken << w->geometry();
-            if (const auto *b = qobject_cast<const QPushButton *>(w))
+            if (const auto *b = qobject_cast<const QPushButton *>(w); b && !qobject_cast<const DeviceButton *>(w)) // those draw a smaller label
                 QVERIFY2(b->width() >= b->fontMetrics().horizontalAdvance(b->text()), qPrintable(b->text()));
         }
     }

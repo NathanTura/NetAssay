@@ -2,6 +2,7 @@
 
 #include "ui/Theme.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
 #include <QDrag>
@@ -9,13 +10,12 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStyle>
-#include <QTimer>
+#include <QVBoxLayout>
 
 #include <cmath>
 
@@ -23,9 +23,10 @@ namespace Topo {
 
 namespace {
 
-constexpr int kHeight = 44;
+constexpr int kHeight = 54;
+constexpr int kStripWidth = 64;
 constexpr int kLeastWidth = 520;
-constexpr int kMostLevel = 5;
+constexpr int kMostLevel = 4;
 
 // An icon with or without its word. The word stays known to screen readers.
 QPushButton *tool(const QString &name, const QString &icon, const QString &word, const QString &tip, QWidget *parent)
@@ -70,22 +71,81 @@ QFrame *separator(QWidget *parent)
     return line;
 }
 
-QString shortName(DeviceType type) { return typeName(type); }
+// A tool of the strip: the symbol, and its word below while the strip is high enough.
+class StripButton : public QPushButton
+{
+public:
+    StripButton(const QString &name, const QString &icon, const QString &word, const QString &tip, QWidget *parent)
+        : QPushButton(word, parent)
+        , m_icon(icon)
+    {
+        setObjectName(name);
+        setAccessibleName(word);
+        setToolTip(tip);
+        setFixedSize(kStripWidth - 10, 46);
+        setAttribute(Qt::WA_Hover);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const Theme::Palette &c = Theme::editorPalette();
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        if (isChecked() || hasFocus() || (isEnabled() && (isDown() || underMouse()))) {
+            p.setPen(hasFocus() ? QPen(c.accentPressed, 1) : QPen(Qt::NoPen));
+            p.setBrush(isChecked() ? c.selection : isDown() ? c.railHover : underMouse() ? c.hover : c.surface);
+            p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+        }
+        const QColor colour = !isEnabled() ? c.rule : isChecked() ? c.accent : underMouse() ? c.ink : c.ink2;
+        const bool worded = height() >= 40;
+        const int top = worded ? 6 : (height() - 18) / 2;
+        p.drawPixmap(QPoint((width() - 18) / 2, top), Theme::iconPixmap(m_icon, colour, 18, devicePixelRatioF()));
+        if (!worded)
+            return;
+        p.setFont(Theme::uiFont(11));
+        p.setPen(colour);
+        p.drawText(QRectF(0, 26, width(), 15), Qt::AlignCenter, text());
+    }
+
+private:
+    QString m_icon;
+};
+
+// Left of the canvas. Drops the words when it is low.
+class Strip : public QWidget
+{
+public:
+    explicit Strip(QWidget *parent)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("topoStrip"));
+        setAttribute(Qt::WA_StyledBackground);
+        setAccessibleName(QStringLiteral("Tools"));
+        setFixedWidth(kStripWidth);
+    }
+    QList<StripButton *> tools;
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QWidget::resizeEvent(event);
+        for (StripButton *b : std::as_const(tools))
+            b->setFixedHeight(height() >= 350 ? 46 : 30);
+    }
+};
 
 } // namespace
 
-// ---- Device strip ----------------------------------------------------------------------
+// ---- Devices ---------------------------------------------------------------------------
 
 DeviceButton::DeviceButton(DeviceType type, QWidget *parent)
-    : QPushButton(shortName(type), parent)
+    : QPushButton(typeName(type), parent)
     , m_type(type)
 {
     setObjectName(QStringLiteral("add%1").arg(typeName(type)));
     setAccessibleName(QStringLiteral("Add %1").arg(typeName(type)));
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
-    setFixedWidth(60);
-    setMinimumHeight(34);
-    setMaximumHeight(56);
+    setFixedSize(52, 46);
     setAttribute(Qt::WA_Hover);
     const QString name = type == DeviceType::Pc ? typeName(type) : typeName(type).toLower();
     setToolTip(QStringLiteral("Click to add a %1, or drag it onto the workspace").arg(name));
@@ -131,34 +191,16 @@ void DeviceButton::paintEvent(QPaintEvent *)
         p.setBrush(isDown() ? c.railHover : underMouse() ? c.hover : c.surface);
         p.drawRoundedRect(box, 4, 4);
     }
-    // The name only where there is room for both.
-    const bool named = height() >= 48;
-    const QSizeF symbol(36, 27);
-    const double top = named ? (height() - symbol.height() - 16) / 2.0 : (height() - symbol.height()) / 2.0;
+    // The name only where there is room for it.
+    const bool named = width() >= 48;
+    const QSizeF symbol(32, 24);
+    const double top = named ? 3 : (height() - symbol.height()) / 2.0;
     paintDeviceSymbol(&p, m_type, QRectF(QPointF((width() - symbol.width()) / 2.0, top), symbol));
     if (!named)
         return;
     p.setFont(Theme::uiFont(11));
     p.setPen(underMouse() ? c.ink : c.ink2);
     p.drawText(QRectF(0, top + symbol.height() + 1, width(), 15), Qt::AlignCenter, text());
-}
-
-DevicePalette::DevicePalette(QWidget *parent)
-    : QWidget(parent)
-{
-    setObjectName(QStringLiteral("topoPalette"));
-    setAttribute(Qt::WA_StyledBackground);
-    setAccessibleName(QStringLiteral("Devices to add"));
-    setFixedWidth(72);
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(6, 6, 6, 6);
-    layout->setSpacing(2);
-    for (const DeviceType type : {DeviceType::Pc, DeviceType::Laptop, DeviceType::Server, DeviceType::Switch, DeviceType::Router}) {
-        auto *b = new DeviceButton(type, this);
-        connect(b, &QPushButton::clicked, this, [this, type] { emit deviceRequested(type); });
-        layout->addWidget(b, 56);
-    }
-    layout->addStretch(1);
 }
 
 // ---- Toolbar -------------------------------------------------------------------------------
@@ -169,26 +211,28 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
     setObjectName(QStringLiteral("topoToolBar"));
     setAttribute(Qt::WA_StyledBackground);
     setFixedHeight(kHeight);
+    auto *strip = new Strip(this);
+    m_strip = strip;
 
-    m_select = tool(QStringLiteral("topoSelect"), QStringLiteral("topo-select"), QStringLiteral("Select"),
-                    QStringLiteral("Select and drag devices. Drag over empty canvas to select several (V)"), this);
-    m_connect = tool(QStringLiteral("topoConnect"), QStringLiteral("topo-connect"), QStringLiteral("Connect"),
-                     QStringLiteral("Click two devices one after the other, or drag from one to the other. Esc ends it (C)"), this);
-    m_move = tool(QStringLiteral("topoMove"), QStringLiteral("topo-move"), QStringLiteral("Move"),
-                  QStringLiteral("Drag devices, or drag empty canvas to move the view (M)"), this);
+    m_select = new StripButton(QStringLiteral("topoSelect"), QStringLiteral("topo-select"), QStringLiteral("Select"),
+                    QStringLiteral("Select and drag devices. Drag over empty canvas to select several (V)"), strip);
+    m_connect = new StripButton(QStringLiteral("topoConnect"), QStringLiteral("topo-connect"), QStringLiteral("Connect"),
+                     QStringLiteral("Click two devices one after the other, or drag from one to the other. Esc ends it (C)"), strip);
+    m_move = new StripButton(QStringLiteral("topoMove"), QStringLiteral("topo-move"), QStringLiteral("Move"),
+                  QStringLiteral("Drag devices, or drag empty canvas to move the view (M)"), strip);
     for (QPushButton *b : {m_select, m_connect, m_move})
         b->setCheckable(true);
-    m_delete = tool(QStringLiteral("topoDelete"), QStringLiteral("topo-delete"), QStringLiteral("Delete"),
-                    QStringLiteral("Delete the selected devices or the selected cable (Del)"), this);
+    m_delete = new StripButton(QStringLiteral("topoDelete"), QStringLiteral("topo-delete"), QStringLiteral("Delete"),
+                    QStringLiteral("Delete the selected devices or the selected cable (Del)"), strip);
     m_undo = tool(QStringLiteral("topoUndo"), QStringLiteral("topo-undo"), QStringLiteral("Undo"), QStringLiteral("Undo the last change (Ctrl+Z)"), this);
     m_redo = tool(QStringLiteral("topoRedo"), QStringLiteral("topo-redo"), QStringLiteral("Redo"), QStringLiteral("Redo what was undone (Ctrl+Y)"), this);
-    m_zoomOut = tool(QStringLiteral("topoZoomOut"), QStringLiteral("topo-zoom-out"), QStringLiteral("Zoom out"), QStringLiteral("Zoom out (Ctrl+−)"), this);
-    m_zoomLabel = new QPushButton(QStringLiteral("100 %"), this);
+    m_zoomOut = tool(QStringLiteral("topoZoomOut"), QStringLiteral("topo-zoom-out"), QStringLiteral("Zoom out"), QStringLiteral("Zoom out (Ctrl+−)"), strip);
+    m_zoomLabel = new QPushButton(QStringLiteral("100 %"), strip);
     m_zoomLabel->setObjectName(QStringLiteral("topoZoomLabel"));
     m_zoomLabel->setProperty("topo", QStringLiteral("tool"));
     m_zoomLabel->setToolTip(QStringLiteral("The zoom. Click for 100 %"));
-    m_zoomIn = tool(QStringLiteral("topoZoomIn"), QStringLiteral("topo-zoom-in"), QStringLiteral("Zoom in"), QStringLiteral("Zoom in (Ctrl++)"), this);
-    m_fit = tool(QStringLiteral("topoFit"), QStringLiteral("topo-fit"), QStringLiteral("Fit view"), QStringLiteral("Show the whole network (F)"), this);
+    m_zoomIn = tool(QStringLiteral("topoZoomIn"), QStringLiteral("topo-zoom-in"), QStringLiteral("Zoom in"), QStringLiteral("Zoom in (Ctrl++)"), strip);
+    m_fit = tool(QStringLiteral("topoFit"), QStringLiteral("topo-fit"), QStringLiteral("Fit view"), QStringLiteral("Show the whole network (F)"), strip);
 
     m_fromLabel = new QLabel(QStringLiteral("From"), this);
     m_toLabel = new QLabel(QStringLiteral("to"), this);
@@ -198,10 +242,9 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
     m_from->setAccessibleName(QStringLiteral("Ping from device"));
     m_from->setToolTip(QStringLiteral("The device that sends the simulated ping"));
     m_to = new QComboBox(this);
-    m_to->setEditable(true);
-    m_to->setInsertPolicy(QComboBox::NoInsert);
-    m_to->setAccessibleName(QStringLiteral("Ping to address or name"));
-    m_to->setToolTip(QStringLiteral("Choose a device, or type an address. A typed name is looked up with the sender's DNS server"));
+    m_to->setAccessibleName(QStringLiteral("Ping to device"));
+    m_to->setToolTip(QStringLiteral("The device that should answer. With a DNS server in the drawing it can also be asked for by name"));
+    m_to->view()->setTextElideMode(Qt::ElideRight);
     for (QComboBox *box : {m_from, m_to}) {
         box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         box->setMinimumContentsLength(1);
@@ -228,11 +271,15 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
             row->addSpacing(3);
         }
     };
-    group({m_select, m_connect, m_move});
-    group({m_delete});
-    group({m_undo, m_redo});
-    group({m_zoomOut, m_zoomLabel, m_zoomIn, m_fit}, false);
-    row->addStretch(1);
+    for (const DeviceType type : {DeviceType::Pc, DeviceType::Laptop, DeviceType::Server, DeviceType::Switch, DeviceType::Router}) {
+        auto *b = new DeviceButton(type, this);
+        connect(b, &QPushButton::clicked, this, [this, type] { emit deviceRequested(type); });
+        m_devices << b;
+        row->addWidget(b, 0, Qt::AlignVCenter);
+    }
+    group({});
+    group({m_undo, m_redo}, false);
+    row->addStretch(0); // only what the lists do not take
     row->addSpacing(6);
     row->addWidget(m_fromLabel);
     row->addSpacing(2);
@@ -248,6 +295,28 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
     row->addWidget(separator(this), 0, Qt::AlignVCenter);
     row->addSpacing(3);
     row->addWidget(m_menuButton);
+
+    // The strip: tools, then the view.
+    auto *column = new QVBoxLayout(strip);
+    column->setContentsMargins(5, 6, 5, 6);
+    column->setSpacing(2);
+    for (QPushButton *b : {m_select, m_connect, m_move, m_delete}) {
+        strip->tools << static_cast<StripButton *>(b);
+        column->addWidget(b);
+    }
+    auto *line = separator(strip);
+    line->setFixedSize(kStripWidth - 22, 1);
+    column->addSpacing(5);
+    column->addWidget(line, 0, Qt::AlignHCenter);
+    column->addSpacing(5);
+    auto *zooms = new QHBoxLayout;
+    zooms->setSpacing(0);
+    zooms->addWidget(m_zoomOut);
+    zooms->addWidget(m_zoomIn);
+    column->addLayout(zooms);
+    column->addWidget(m_zoomLabel, 0, Qt::AlignHCenter);
+    column->addWidget(m_fit, 0, Qt::AlignHCenter);
+    column->addStretch(1);
 
     connect(m_select, &QPushButton::clicked, this, [this] { choose(TopologyView::Tool::Select); });
     // Clicked a second time they give the pointer back.
@@ -267,21 +336,6 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
         else
             emit runRequested();
     });
-    // A long entry shows its beginning, the name of the device.
-    connect(m_to->lineEdit(), &QLineEdit::textChanged, this, [this] {
-        if (!m_to->lineEdit()->hasFocus())
-            QMetaObject::invokeMethod(m_to->lineEdit(), [edit = m_to->lineEdit()] { edit->home(false); }, Qt::QueuedConnection);
-    });
-    // An editable list reports one Enter twice; both arrive before the timer does.
-    auto *enter = new QTimer(this);
-    enter->setSingleShot(true);
-    enter->setInterval(0);
-    connect(m_to->lineEdit(), &QLineEdit::returnPressed, enter, qOverload<>(&QTimer::start));
-    connect(enter, &QTimer::timeout, this, [this] {
-        if (m_canRun)
-            emit runRequested();
-    });
-
     setTool(TopologyView::Tool::Select);
     setZoom(1);
     applyLevel(0);
@@ -340,24 +394,19 @@ void TopologyToolBar::setPlaying(bool playing)
 
 QSize TopologyToolBar::minimumSizeHint() const { return {kLeastWidth, kHeight}; }
 
-// 0 every word. 1 no words beside Delete, Menu and the two lists. 2 tools without
-// words. 3 "Run" alone. 4 without the zoom number. 5 without the zoom buttons
-// (the mouse wheel and the keyboard still zoom).
+// 0 every word. 1 Menu without its word. 2 "Run" alone. 3 narrower lists.
+// 4 devices without names, and no words beside the lists.
 void TopologyToolBar::applyLevel(int level)
 {
     m_level = level;
-    showWord(m_delete, level < 1);
     showWord(m_menuButton, level < 1);
-    m_fromLabel->setVisible(level < 2);
-    m_toLabel->setVisible(level < 2);
-    for (QPushButton *b : {m_select, m_connect, m_move})
-        showWord(b, level < 2);
-    m_zoomLabel->setVisible(level < 4);
-    m_zoomLabel->setFixedWidth(m_zoomLabel->fontMetrics().horizontalAdvance(QStringLiteral("250 %")) + 18);
-    m_zoomOut->setVisible(level < 5);
-    m_zoomIn->setVisible(level < 5);
+    m_fromLabel->setVisible(level < 4);
+    m_toLabel->setVisible(level < 4);
+    for (DeviceButton *b : std::as_const(m_devices))
+        b->setFixedWidth(level < 4 ? 52 : 40);
+    m_zoomLabel->setFixedWidth(kStripWidth - 10);
 
-    const QString run = level < 3 ? QStringLiteral("Run simulation") : QStringLiteral("Run");
+    const QString run = level < 2 ? QStringLiteral("Run simulation") : QStringLiteral("Run");
     m_run->setProperty("running", m_playing);
     m_run->setIcon(Theme::editorIcon(m_playing ? QStringLiteral("topo-stop") : QStringLiteral("topo-run"), m_playing ? &Theme::Palette::ink : &Theme::Palette::onFill));
     m_run->setToolTip(m_playing ? QStringLiteral("Stop showing the packet (F5)") : QStringLiteral("Send a simulated ping and show every step (F5)"));
@@ -373,8 +422,8 @@ void TopologyToolBar::applyLevel(int level)
         m_run->setText(run);
     m_run->setFixedWidth(widest);
 
-    static constexpr int kFrom[] = {96, 84, 96, 88, 76, 66};
-    static constexpr int kTo[] = {170, 170, 140, 120, 100, 78};
+    static constexpr int kFrom[] = {100, 88, 88, 76, 72};
+    static constexpr int kTo[] = {170, 165, 150, 104, 88};
     m_from->setMinimumWidth(kFrom[level]);
     m_to->setMinimumWidth(kTo[level]);
     m_from->setMaximumWidth(150);
@@ -391,8 +440,6 @@ void TopologyToolBar::arrange()
             break;
     }
     layout()->activate();
-    if (!m_to->lineEdit()->hasFocus())
-        m_to->lineEdit()->home(false);
 }
 
 void TopologyToolBar::resizeEvent(QResizeEvent *event)

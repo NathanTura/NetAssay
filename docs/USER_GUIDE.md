@@ -110,9 +110,9 @@ Capture only on networks you own or are allowed to analyse.
 
 A model that never touches a real network.
 
-1. Add devices from the strip on the left: click one, or drag it onto the canvas. To join two, pull a cable from the small plus beside one device to the other, or use **Connect**. If a port is taken, the cable in it is marked.
+1. Add devices with the buttons at the top: click one, or drag it onto the canvas. The tools are on the left. To join two, pull a cable from the small plus beside one device to the other, or use **Connect**. If a port is taken, the cable in it is marked.
 2. Click a device or a cable to see and change it in the inspector on the right, for example to set its address, mask and gateway. Right-click a device, a cable or the empty canvas to edit, connect, switch off, delete or add.
-3. Choose **From** and **to** in the toolbar and press **Run simulation**. Below the canvas, **Packet steps** explains each step, **Problems** lists wrong settings, and **Output** keeps a log.
+3. Choose **From** and **to** at the top and press **Run simulation**. With a DNS server in the drawing, devices can also be pinged by name. Below the canvas, **Packet steps** explains each step, **Problems** lists wrong settings, and **Output** keeps a log.
 
 The inspector and the area below can be resized, or folded away with their small arrows. The page is dark in both appearances.
 

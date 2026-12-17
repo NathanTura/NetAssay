@@ -53,6 +53,8 @@ public:
     void undo();
     void redo();
     void sendPing();
+    // An address or a name; `device` says whose, where two have the same address.
+    void chooseTarget(const QString &target, int device = 0);
 
     // Find the hidden mistake. The own drawing waits meanwhile and comes back at the end.
     void startChallenge(Topo::ChallengeLevel level);
