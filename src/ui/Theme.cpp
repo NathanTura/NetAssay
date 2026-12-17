@@ -113,7 +113,19 @@ Theme::Palette makeDark()
     return p;
 }
 
-Theme::Palette makeEditor()
+// The light page with a little more contrast between the canvas and the areas around it.
+Theme::Palette makeLightEditor()
+{
+    Theme::Palette p = makeLight();
+    p.sheet = QColor(0xF4, 0xF6, 0xFA);    // canvas
+    p.surface = QColor(0xFF, 0xFF, 0xFF);  // toolbar, inspector, bottom panel
+    p.hover = QColor(0xEC, 0xF1, 0xF8);
+    p.ruleSoft = QColor(0xDB, 0xE1, 0xEA);
+    p.codeBg = QColor(0xFF, 0xFF, 0xFF);   // fields
+    return p;
+}
+
+Theme::Palette makeDarkEditor()
 {
     Theme::Palette p;
     p.rail = QColor(0x15, 0x1A, 0x22);
@@ -196,8 +208,8 @@ const Palette &darkPalette()
 
 const Palette &editorPalette()
 {
-    static const Palette palette = makeEditor();
-    return palette;
+    static const Palette light = makeLightEditor(), dark = makeDarkEditor();
+    return g_dark ? dark : light;
 }
 
 const Palette &colors(const QWidget *widget)
@@ -335,7 +347,7 @@ public:
     {
         QColor colour = (m_editor ? editorPalette() : colors()).*m_colour;
         if (mode == QIcon::Disabled)
-            colour = isDark() || m_editor ? colour.darker(170) : colour.lighter(170);
+            colour = m_editor ? editorPalette().rule : isDark() ? colour.darker(170) : colour.lighter(170);
         return iconPixmap(m_name, colour, qMin(size.width(), size.height()), scale);
     }
     QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override { return scaledPixmap(size, mode, state, 1.0); }
@@ -444,7 +456,7 @@ QString styleSheet() { return filledIn(themeFile(QStringLiteral("assay")), color
 QString editorStyleSheet()
 {
     return filledIn(themeFile(QStringLiteral("assay")) + themeFile(QStringLiteral("topology-toolbar")) + themeFile(QStringLiteral("topology-inspector"))
-                        + themeFile(QStringLiteral("topology-panel")) + themeFile(QStringLiteral("topology-page")), editorPalette(), true);
+                        + themeFile(QStringLiteral("topology-panel")) + themeFile(QStringLiteral("topology-page")), editorPalette(), isDark());
 }
 
 static QString filledIn(QString qss, const Palette &c, bool dark)

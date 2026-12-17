@@ -487,13 +487,16 @@ void ExecutionPanel::setResult(const Network &network, const PingResult &result,
     m_output->appendPlainText(QStringLiteral("          %1").arg(result.summary));
     m_lastLogged = result.summary;
 
-    const Theme::Palette &c = Theme::editorPalette();
     const QString how = result.ok ? QStringLiteral("Delivered") : failedAt.isEmpty() ? QStringLiteral("Failed") : QStringLiteral("Failed at %1").arg(failedAt);
     const QString space = QStringLiteral("&nbsp;&nbsp;&nbsp;&nbsp;");
-    m_summary->setText(QStringLiteral("<span style='color:%1; font-weight:600'>%2 → %3</span>").arg(c.ink.name(), fromName.toHtmlEscaped(), goal.toHtmlEscaped()) + space
-                       + QStringLiteral("<span style='color:%1; font-weight:600'>%2</span>").arg((result.ok ? c.ok : c.failed).name(), how.toHtmlEscaped()) + space
-                       + (result.steps.size() == 1 ? QStringLiteral("1 step") : QStringLiteral("%1 steps").arg(result.steps.size())) + space
+    m_writeSummary = [this, fromName, goal, how, space, ok = result.ok, steps = result.steps.size()] { // again when the appearance changes
+        const Theme::Palette &c = Theme::editorPalette();
+        m_summary->setText(QStringLiteral("<span style='color:%1; font-weight:600'>%2 → %3</span>").arg(c.ink.name(), fromName.toHtmlEscaped(), goal.toHtmlEscaped()) + space
+                       + QStringLiteral("<span style='color:%1; font-weight:600'>%2</span>").arg((ok ? c.ok : c.failed).name(), how.toHtmlEscaped()) + space
+                       + (steps == 1 ? QStringLiteral("1 step") : QStringLiteral("%1 steps").arg(steps)) + space
                        + QStringLiteral("<span style='color:%1'>no times: this is a simulation</span>").arg(c.muted.name()));
+    };
+    m_writeSummary();
     if (result.steps.isEmpty()) // refused before anything was sent
         m_emptySteps->setText(result.summary);
     m_steps->scrollToTop();
@@ -598,6 +601,13 @@ void ExecutionPanel::log(const QString &text)
 }
 
 // ---- Tabs and size ------------------------------------------------------------------------
+
+void ExecutionPanel::recolour()
+{
+    if (m_writeSummary)
+        m_writeSummary();
+    elideMessage();
+}
 
 void ExecutionPanel::showTab(Tab tab) { m_tabs->setCurrentIndex(tab); }
 ExecutionPanel::Tab ExecutionPanel::currentTab() const { return Tab(m_tabs->currentIndex()); }

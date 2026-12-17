@@ -92,9 +92,16 @@ TopologyPage::TopologyPage(QWidget *parent)
 {
     setObjectName(QStringLiteral("pageRoot"));
     setAttribute(Qt::WA_StyledBackground);
-    setProperty(Theme::kEditorProperty, true); // dark in both appearances
+    setProperty(Theme::kEditorProperty, true);
     setPalette(editorColours());
     setStyleSheet(Theme::editorStyleSheet());
+    connect(Theme::notifier(), &Theme::Notifier::changed, this, [this] {
+        setPalette(editorColours());
+        setStyleSheet(Theme::editorStyleSheet());
+        m_panel->recolour();
+        rebuildInspector();
+        m_view->viewport()->update();
+    });
     const PageInfo &info = PageRegistry::pages().at(PageRegistry::indexOf(QStringLiteral("topology")));
 
     auto *body = new QVBoxLayout(this);

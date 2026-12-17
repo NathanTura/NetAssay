@@ -65,8 +65,8 @@ struct Palette
 const Palette &colors();
 const Palette &lightPalette();
 const Palette &darkPalette();
-// The network editor (Topology page) is dark in both appearances, like the drawing
-// area of other engineering programs. Its root widget carries kEditorProperty.
+// The network editor (Topology page): its own shades of the appearance in use, because
+// a drawing area needs other contrasts than a page. Its root widget carries kEditorProperty.
 const Palette &editorPalette();
 inline constexpr char kEditorProperty[] = "networkEditor";
 // The palette of the place where this widget stands.

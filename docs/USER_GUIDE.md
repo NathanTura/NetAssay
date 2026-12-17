@@ -114,7 +114,7 @@ A model that never touches a real network.
 2. Click a device or a cable to see and change it in the inspector on the right, for example to set its address, mask and gateway. Right-click a device, a cable or the empty canvas to edit, connect, switch off, delete or add.
 3. Choose **From** and **To** at the top and press **Run simulation**. With a DNS server in the drawing, right-click a device and choose **Ping to here by name (DNS)**. Below the canvas, **Packet steps** explains each step, **Problems** lists wrong settings, and **Output** keeps a log.
 
-The inspector and the area below can be resized, or folded away with their small arrows. The page is dark in both appearances.
+The inspector and the area below can be resized, or folded away with their small arrows.
 
 | Key | On the canvas |
 |---|---|

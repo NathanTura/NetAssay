@@ -691,12 +691,35 @@ private slots:
         }
     }
 
-    void theEditorIsDarkInBothAppearances()
+    void theEditorFollowsTheAppearance()
     {
         TopologyPage page;
-        QVERIFY(&Theme::colors(page.view()) == &Theme::editorPalette());
+        page.resize(1200, 800);
+        page.show();
+        page.loadExample(0);
+        page.view()->selectDevice(idOf(page, "PC1"));
+        page.sendPing();
+        page.view()->stopPlaying();
+        const int steps = page.stepList()->count();
         QWidget other;
         QVERIFY(&Theme::colors(&other) == &Theme::colors());
+        // The share of dark pixels says which look is really painted.
+        const auto darkness = [&page] {
+            const QImage image = page.grab().toImage();
+            int dark = 0, all = 0;
+            for (int y = 0; y < image.height(); y += 7) {
+                for (int x = 0; x < image.width(); x += 7, ++all)
+                    dark += image.pixelColor(x, y).lightness() < 110;
+            }
+            return double(dark) / all;
+        };
+        QVERIFY2(darkness() < 0.15, qPrintable(QString::number(darkness())));
+        Theme::setAppearance(AppSettings::Appearance::Dark);
+        const double dark = darkness();
+        Theme::setAppearance(AppSettings::Appearance::Light);
+        QVERIFY2(dark > 0.85, qPrintable(QString::number(dark)));
+        QVERIFY2(darkness() < 0.15, qPrintable(QString::number(darkness()))); // and back
+        QCOMPARE(page.stepList()->count(), steps); // nothing was lost
     }
 
     void aChallengeGivesNothingAway()

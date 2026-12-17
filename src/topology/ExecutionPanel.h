@@ -3,6 +3,7 @@
 #include "topology/Simulator.h"
 
 #include <QWidget>
+#include <functional>
 
 class QLabel;
 class QListWidget;
@@ -37,6 +38,7 @@ public:
     bool messageIsProblem() const;
     void log(const QString &text); // one line with the clock time in the output tab
 
+    void recolour(); // after the appearance has changed
     void showTab(Tab tab);
     Tab currentTab() const;
     // Only the row with the tabs and the message stays.
@@ -61,6 +63,7 @@ private:
     void arrange(); // what is visible now, after a change of tab, result or size
     void elideMessage();
 
+    std::function<void()> m_writeSummary;
     QTabBar *m_tabs = nullptr;
     QStackedWidget *m_stack = nullptr;
     QListWidget *m_steps = nullptr, *m_problems = nullptr;
