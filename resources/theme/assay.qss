@@ -845,3 +845,18 @@ QStatusBar QLabel {
     font-size: 12px;
     padding: 0 12px;
 }
+
+/* ---------- Choices side by side, as one control ---------- */
+QPushButton[segment="first"] {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+QPushButton[segment="middle"] {
+    border-radius: 0;
+    margin-left: -1px;
+}
+QPushButton[segment="last"] {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    margin-left: -1px;
+}

@@ -9,7 +9,9 @@
 #include "widgets/ReadingWidth.h"
 #include "widgets/TableStyle.h"
 #include "widgets/StatePanel.h"
+#include "widgets/TrafficMap.h"
 
+#include <QButtonGroup>
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
@@ -24,6 +26,7 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSpinBox>
@@ -179,7 +182,32 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     m_status = new QLabel(this);
     m_status->setObjectName(QStringLiteral("sectionNote"));
     m_status->setWordWrap(true);
-    bars->addWidget(m_status);
+    // Beside it, as soon as there are packets: how to look at them.
+    m_views = new QWidget(this);
+    auto *views = new QHBoxLayout(m_views);
+    views->setContentsMargins(0, 0, 0, 0);
+    views->setSpacing(0);
+    m_listButton = secondary(QStringLiteral("List"), m_views);
+    m_listButton->setProperty("segment", QStringLiteral("first"));
+    m_listButton->setToolTip(QStringLiteral("Every packet in a row of its own"));
+    m_mapButton = secondary(QStringLiteral("Map"), m_views);
+    m_mapButton->setProperty("segment", QStringLiteral("last"));
+    m_mapButton->setToolTip(QStringLiteral("The same packets, flying between the addresses that sent them"));
+    auto *viewGroup = new QButtonGroup(this);
+    for (QPushButton *b : {m_listButton, m_mapButton}) {
+        b->setProperty("density", QStringLiteral("compact"));
+        b->setCheckable(true);
+        viewGroup->addButton(b);
+        views->addWidget(b);
+    }
+    m_listButton->setChecked(true);
+    connect(m_mapButton, &QPushButton::toggled, this, &PacketPage::showView);
+    m_views->hide();
+    auto *statusRow = new QHBoxLayout;
+    statusRow->setSpacing(16);
+    statusRow->addWidget(m_status, 1);
+    statusRow->addWidget(m_views);
+    bars->addLayout(statusRow);
     layout->addLayout(bars);
 
     // Shown until there are packets.
@@ -261,6 +289,11 @@ PacketPage::PacketPage(PacketService *service, QWidget *parent)
     m_split->setSizes({360, 230});
     m_split->hide();
     layout->addWidget(m_split, 1);
+
+    m_map = new TrafficMap(this);
+    layout->addWidget(m_map, 1);
+    m_map->hide();
+    connect(m_map, &TrafficMap::addressChosen, this, &PacketPage::showPacketsOf);
 
     m_file->setEnabled(false);
     m_capture->setEnabled(false);
@@ -436,12 +469,54 @@ void PacketPage::showNothingYet()
     m_state->setBody(QStringLiteral("Start a capture, or open a PCAP or PCAPNG file."));
 }
 
+void PacketPage::showView()
+{
+    const bool map = m_mapButton->isChecked();
+    m_views->setVisible(m_hasPackets);
+    // First what goes, then what comes: the two never need room at the same time.
+    if (map)
+        m_split->hide();
+    m_map->setVisible(m_hasPackets && map);
+    m_split->setVisible(m_hasPackets && !map);
+    // The map has a time line of its own.
+    m_timeline->setVisible(m_hasPackets && !map && !m_timeline->bars().isEmpty());
+}
+
+void PacketPage::showPacketsOf(const QString &address)
+{
+    static const QRegularExpression v4(QStringLiteral("^\\d{1,3}(\\.\\d{1,3}){3}$"));
+    static const QRegularExpression v6(QStringLiteral("^(?=.*:.*:)[0-9A-Fa-f:.]+$"));
+    static const QRegularExpression mac(QStringLiteral("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"));
+    const bool four = v4.match(address).hasMatch();
+    const bool six = v6.match(address).hasMatch() && !mac.match(address).hasMatch();
+    m_listButton->setChecked(true);
+    if (!m_live && (four || six)) {
+        m_displayFilter->setText((four ? QStringLiteral("ip.addr == %1") : QStringLiteral("ipv6.addr == %1")).arg(address));
+        applyFilter();
+        return;
+    }
+    // A running capture has no file to filter yet, and for a hardware address no
+    // filter means only these packets: go to the newest one instead.
+    for (int row = m_model->rowCount() - 1; row >= 0; --row) {
+        const PacketSummary &p = m_model->packetAt(row);
+        if (p.source != address && p.destination != address)
+            continue;
+        m_table->selectRow(row);
+        m_table->scrollTo(m_model->index(row, 0), QAbstractItemView::PositionAtCenter);
+        return;
+    }
+}
+
+bool PacketPage::mapOffered() const { return !m_views->isHidden(); }
+
 void PacketPage::beginLiveList(const QString &interfaceName)
 {
     m_live = true;
+    m_hasPackets = false;
     m_applied.clear();
     m_model->setPackets({});
     m_timeline->setPackets({});
+    m_map->beginLive();
     m_tree->clear();
     m_tree->setHeaderLabel(QStringLiteral("Protocol tree"));
     m_hex->clear();
@@ -449,7 +524,7 @@ void PacketPage::beginLiveList(const QString &interfaceName)
     m_fileLabel->setToolTip({});
     m_file->setEnabled(false); // there is no finished file yet
     m_filterRow->hide();
-    m_split->hide();
+    showView();
     m_state->setKind(StatePanel::Kind::Loading);
     m_state->setTitle(QStringLiteral("Waiting for the first packet"));
     m_state->setBody(QStringLiteral("Ubuntu has sent and received nothing on %1 since the capture started, which is "
@@ -463,13 +538,16 @@ void PacketPage::addLivePackets(const QList<PacketSummary> &packets)
     if (!m_live || packets.isEmpty())
         return;
     m_stateHost->hide();
-    m_split->show();
+    m_hasPackets = true;
+    showView();
     // Follow the newest packet, unless the user has scrolled up or picked one.
     const QScrollBar *bar = m_table->verticalScrollBar();
     const bool follow = bar->value() >= bar->maximum() && !m_table->currentIndex().isValid();
     m_model->appendPackets(packets);
     m_timeline->setPackets(m_model->packets());
     m_timeline->setCurrent(m_table->currentIndex().row());
+    m_map->addPackets(packets);
+    showView(); // the time line has something to show now
     if (follow)
         m_table->scrollToBottom();
 }
@@ -481,7 +559,9 @@ void PacketPage::showCaptureFailure(const ScriptResult &result)
         m_live = false;
         m_model->setPackets({});
         m_timeline->setPackets({});
-        m_split->hide();
+        m_map->setPackets({});
+        m_hasPackets = false;
+        showView();
         showNothingYet();
         m_stateHost->show();
     }
@@ -539,7 +619,7 @@ void PacketPage::openInWireshark()
 
 void PacketPage::applyFilter()
 {
-    if (m_service->currentFile().isEmpty())
+    if (!m_service || m_service->currentFile().isEmpty())
         return;
     setProblem({});
     m_service->openFile(m_service->currentFile(), m_displayFilter->text());
@@ -553,7 +633,6 @@ void PacketPage::showPackets(const PacketList &list)
     const int chosen = !wasLive ? 0 : m_table->currentIndex().isValid() ? m_table->currentIndex().row() : m_model->rowCount() - 1;
     m_live = false;
     m_stateHost->hide();
-    m_split->show();
     m_tree->clear();
     m_hex->clear();
     m_model->setPackets(list.packets);
@@ -565,6 +644,12 @@ void PacketPage::showPackets(const PacketList &list)
     m_file->setEnabled(!file.isEmpty());
     m_filterRow->show();
     m_timeline->setPackets(list.packets);
+    m_map->setPackets(list.packets);
+    m_hasPackets = true;
+    if (list.packets.isEmpty() && list.filePackets == 0) // an empty file: nothing to map
+        m_listButton->setChecked(true);
+    showView();
+    m_views->setVisible(!list.packets.isEmpty() || list.filePackets > 0);
 
     QStringList parts;
     const int n = int(list.packets.size());

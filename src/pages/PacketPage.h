@@ -17,6 +17,7 @@ class QSplitter;
 class QTableView;
 class QTreeWidget;
 class StatePanel;
+class TrafficMap;
 
 // Packet analysis (Phase 10): capture with dumpcap, or open a PCAP / PCAPNG
 // file; list, filter and inspect packets as TShark decodes them.
@@ -45,6 +46,10 @@ public:
     QPushButton *trafficButton() const { return m_traffic; }
     PacketTimeline *timeline() const { return m_timeline; }
     bool filterShown() const;
+    TrafficMap *map() const { return m_map; }
+    QPushButton *listButton() const { return m_listButton; }
+    QPushButton *mapButton() const { return m_mapButton; }
+    bool mapOffered() const; // only with packets
     PacketModel *model() const { return m_model; }
     QTableView *table() const { return m_table; }
     QTreeWidget *tree() const { return m_tree; }
@@ -68,11 +73,14 @@ private:
     void setCapturing(bool capturing);
     void setProblem(const QString &text);
     void showNothingYet();
+    void showView(); // list or map; neither without packets
+    void showPacketsOf(const QString &address);
 
     PacketService *m_service;
     bool m_asked = false;
     bool m_canCapture = false;
     bool m_live = false; // the list is being filled by a running capture
+    bool m_hasPackets = false; // a list is on screen, even if a filter left it empty
     QString m_applied;
     QString m_captureNote; // how the file on screen was captured
     QComboBox *m_interface = nullptr;
@@ -92,6 +100,10 @@ private:
     QLabel *m_fileLabel = nullptr;
     QLineEdit *m_displayFilter = nullptr;
     QPushButton *m_apply = nullptr;
+    QWidget *m_views = nullptr;
+    QPushButton *m_listButton = nullptr;
+    QPushButton *m_mapButton = nullptr;
+    TrafficMap *m_map = nullptr;
     QLabel *m_problem = nullptr;
     QLabel *m_status = nullptr;
     StatePanel *m_state = nullptr;

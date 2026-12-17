@@ -92,6 +92,8 @@ qt_add_library(netman_core OBJECT
     widgets/TrafficGraph.cpp
     widgets/PacketTimeline.h
     widgets/PacketTimeline.cpp
+    widgets/TrafficMap.h
+    widgets/TrafficMap.cpp
     widgets/Overview.h
     widgets/Overview.cpp
     widgets/SpeedHistory.h
