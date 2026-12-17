@@ -1,4 +1,4 @@
-// Phase 13 tests: reports built from recorded real results. Function only.
+// Tests: reports built from recorded real results. Function only.
 
 #include <QFile>
 #include <QJsonArray>

@@ -11,7 +11,7 @@ class QPushButton;
 class QCheckBox;
 class QTimer;
 
-// Reports (Phase 13): shows what this session measured and saves it as TXT,
+// Reports: shows what this session measured and saves it as TXT,
 // JSON or HTML.
 class ReportsPage : public QWidget
 {

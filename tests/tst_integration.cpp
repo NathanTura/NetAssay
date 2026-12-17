@@ -1,4 +1,4 @@
-// Phase 14: the whole application, with its real window and backend.
+// The whole application, with its real window and backend.
 // Uses real Ubuntu where it is available. Runs no speed test and captures nothing.
 
 #include <QAbstractButton>

@@ -16,7 +16,7 @@ class QCheckBox;
 class QTableView;
 class StatePanel;
 
-// Live host monitoring (Phase 7): add / remove hosts, start / stop, interval,
+// Live host monitoring: add / remove hosts, start / stop, interval,
 // live table, latency chart of the selected host. Host list and interval are
 // remembered between runs (QSettings INI file in the app's config folder).
 class MonitorPage : public QWidget

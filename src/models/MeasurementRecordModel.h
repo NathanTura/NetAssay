@@ -17,7 +17,6 @@ struct QuantitySpec
     QString needsSudo;   // "No", "Yes", or an explanation
     QString reads;       // which part of the output is used
     QString explanation; // what the measurement means, in plain words
-    QString phase;       // "Phase 5" - when the app starts measuring it
     int staleAfterSeconds = 300; // an OK value older than this is shown as STALE
 };
 

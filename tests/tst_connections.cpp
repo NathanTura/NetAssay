@@ -1,4 +1,4 @@
-// Phase 8 tests: parsing recorded real ss output, the socket table and its
+// Tests: parsing recorded real ss output, the socket table and its
 // filters, the Connections page states, and Dashboard row 09.
 
 #include <QComboBox>

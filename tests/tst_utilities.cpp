@@ -1,4 +1,4 @@
-// Phase 12 tests: system information (recorded real output), file comparison,
+// Tests: system information (recorded real output), file comparison,
 // calendar and clock. Function only; the look is reviewed in the visual pass.
 
 #include <QCalendarWidget>

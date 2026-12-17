@@ -122,8 +122,6 @@ qt_add_library(netman_core OBJECT
     pages/DashboardPage.cpp
     pages/MethodPanel.h
     pages/MethodPanel.cpp
-    pages/PlannedPage.h
-    pages/PlannedPage.cpp
     pages/NetworkPage.h
     pages/NetworkPage.cpp
     pages/DiagnosticsPage.h

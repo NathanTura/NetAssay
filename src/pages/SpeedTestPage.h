@@ -14,7 +14,7 @@ class SpeedDial;
 class SpeedHistory;
 class StatusStamp;
 
-// Speed test (Phase 9): download, upload and latency from
+// Speed test: download, upload and latency from
 // backend/speedtest/speedtest.sh, with live progress and a saved history.
 class SpeedTestPage : public QWidget
 {

@@ -13,7 +13,6 @@
 #include "core/AppInfo.h"
 #include "pages/DashboardPage.h"
 #include "pages/MethodPanel.h"
-#include "pages/PlannedPage.h"
 #include "widgets/PageHeader.h"
 #include "widgets/Rail.h"
 #include "widgets/StatePanel.h"
@@ -170,26 +169,13 @@ private slots:
         }
     }
 
-    void plannedPagesSayWhenTheyAreBuiltAndShowNoData()
+    void everyPageOfTheListExists()
     {
         MainWindow w;
         const auto &pages = PageRegistry::pages();
-        for (int i = 0; i < pages.size(); ++i) {
-            auto *planned = qobject_cast<PlannedPage *>(w.pageStack()->widget(i));
-            if (!planned) {
-                // Pages that are built for real (grows phase by phase).
-                const QStringList built{QStringLiteral("dashboard"), QStringLiteral("network"), QStringLiteral("diagnostics"), QStringLiteral("monitor"), QStringLiteral("connections"), QStringLiteral("speedtest"), QStringLiteral("packets"), QStringLiteral("topology"), QStringLiteral("utilities"), QStringLiteral("reports")};
-                QVERIFY2(built.contains(pages.at(i).id), qPrintable(pages.at(i).id));
-                continue;
-            }
-            StatePanel *state = planned->statePanel();
-            QCOMPARE(state->kind(), StatePanel::Kind::Planned);
-            QCOMPARE(state->title(), QStringLiteral("Not built yet"));
-            QCOMPARE(state->commandCount(), int(pages.at(i).commands.size()));
-            // A page that runs no commands must explain why.
-            if (pages.at(i).commands.isEmpty())
-                QVERIFY(!pages.at(i).note.isEmpty());
-        }
+        QCOMPARE(w.pageStack()->count(), int(pages.size()));
+        for (int i = 0; i < pages.size(); ++i)
+            QCOMPARE(w.pageStack()->widget(i)->accessibleName(), pages.at(i).title);
     }
 
     void railFitsTheMinimumWindowWithoutScrolling()

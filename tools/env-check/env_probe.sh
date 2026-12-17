@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 1 environment probe (read-only). Prints facts, changes nothing.
+# Environment probe (read-only). Prints facts, changes nothing.
 grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
 echo "kernel=$(uname -r)"
 echo "user=$(whoami) home=$HOME shell=$SHELL"

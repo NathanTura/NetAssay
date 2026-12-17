@@ -1,4 +1,4 @@
-// Phase 1 probe: can QProcess call a Bash script in Ubuntu WSL with an argument
+// First probe: can QProcess call a Bash script in Ubuntu WSL with an argument
 // list, get JSON back on stdout, and see the real exit code?
 #include <QCoreApplication>
 #include <QElapsedTimer>

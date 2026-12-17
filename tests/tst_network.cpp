@@ -1,4 +1,4 @@
-// Phase 5 tests: parsing network/interfaces.sh output (recorded real output),
+// Tests: parsing network/interfaces.sh output (recorded real output),
 // rate computation, table models, the Network page states, and the Dashboard
 // rows 01-03 including the STALE rule.
 

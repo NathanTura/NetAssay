@@ -1,4 +1,4 @@
-// Phase 7 tests: host statistics from a recorded real monitor stream, the
+// Tests: host statistics from a recorded real monitor stream, the
 // host list rules, the table, the chart and remembered settings.
 
 #include <QFile>

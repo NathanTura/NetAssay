@@ -17,7 +17,7 @@ class StatePanel;
 class InterfaceList;
 class StatusStamp;
 
-// Network information page (Phase 5): interfaces, addresses, link state,
+// Network information page: interfaces, addresses, link state,
 // counters and rates, default gateway, DNS and routes, all from
 // backend/network/interfaces.sh. Refreshes on demand and every 2 s while
 // visible (optional). Keeps the last good data visible but marked STALE when

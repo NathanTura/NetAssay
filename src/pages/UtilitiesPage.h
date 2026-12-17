@@ -16,7 +16,7 @@ class QTableView;
 class QTabWidget;
 class QTimer;
 
-// Utilities (Phase 12): calendar and clock (Qt), system information and file
+// Utilities: calendar and clock (Qt), system information and file
 // comparison (Unix commands in Ubuntu).
 class UtilitiesPage : public QWidget
 {

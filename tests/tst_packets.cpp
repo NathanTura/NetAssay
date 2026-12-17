@@ -1,4 +1,4 @@
-// Phase 10 tests: a recorded real loopback capture (own ping, HTTP request and
+// Tests: a recorded real loopback capture (own ping, HTTP request and
 // DNS lookup) as TShark decoded it, the protocol tree, the table and the page.
 
 #include <QFile>

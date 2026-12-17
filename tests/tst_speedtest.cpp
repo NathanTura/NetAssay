@@ -1,4 +1,4 @@
-// Phase 9 tests: a recorded real speed test replayed through the service, the
+// Tests: a recorded real speed test replayed through the service, the
 // Mbps arithmetic, history, the page and Dashboard rows 07-08.
 // No internet data is used and the user's real history file is never touched.
 

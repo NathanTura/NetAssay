@@ -122,3 +122,9 @@ user without administrator rights, and adds an uninstaller. Ubuntu in WSL 2 is s
 needed for measuring: **Prepare Ubuntu**, offered at the end of the setup and in the
 Start menu, installs Ubuntu if it is missing, and the tools. The script needs Python
 with Pillow, the Qt kit from `CMakePresets.json` and the C# compiler that is part of Windows.
+
+## Use of AI
+
+NetAssay was built with the help of an AI assistant (Claude). The author chose the
+features, tested the program and directed the design. How it was built is described in
+[docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md).

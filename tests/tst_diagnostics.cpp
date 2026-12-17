@@ -1,4 +1,4 @@
-// Phase 6 tests: input validation, parsing recorded real diagnostics output,
+// Tests: input validation, parsing recorded real diagnostics output,
 // the Diagnostics tabs (validation, no process for bad input), and the
 // Dashboard rows 04-06.
 

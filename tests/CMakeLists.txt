@@ -38,32 +38,32 @@ netman_add_test(tst_wslpaths)     # unit, no WSL needed
 netman_add_test(tst_environment)  # unit, recorded real output, no WSL needed
 netman_add_test(tst_wslrunner)    # integration: runs real scripts in Ubuntu (skips if WSL is unavailable)
 
-# Network information (Phase 5)
+# Network information
 netman_add_test(tst_network)      # unit + widgets, recorded real output, no WSL needed
 
-# Diagnostics (Phase 6)
+# Diagnostics
 netman_add_test(tst_diagnostics)  # unit + widgets, recorded real output, no WSL needed
 
-# Host monitoring (Phase 7)
+# Host monitoring
 netman_add_test(tst_monitor)      # unit + widgets, recorded real stream, no WSL needed
 
-# Connections and listening ports (Phase 8)
+# Connections and listening ports
 netman_add_test(tst_connections)  # unit + widgets, recorded real output, no WSL needed
 
-# Speed test (Phase 9)
+# Speed test
 netman_add_test(tst_speedtest)    # unit + widgets, replays a recorded real run; uses no internet data
 
-# Packet analysis (Phase 10)
+# Packet analysis
 netman_add_test(tst_packets)      # unit + widgets, recorded own loopback traffic, no WSL needed
 
-# Topology simulator (Phase 11)
+# Topology simulator
 netman_add_test(tst_topology)     # the simulation engine, pure C++
 netman_add_test(tst_topologypage) # the page, used with mouse and keyboard
 
-# Utilities (Phase 12)
+# Utilities
 netman_add_test(tst_utilities)    # unit + widgets, recorded real output, no WSL needed
 
-# Reports (Phase 13)
+# Reports
 netman_add_test(tst_reports)      # recorded real results, no WSL needed
 
 # Assay, the assistant
@@ -72,6 +72,6 @@ netman_add_test(tst_assay)        # explanations from recorded real results, no 
 # Settings, appearance, quick jump
 netman_add_test(tst_settings)
 
-# The whole application (Phase 14)
+# The whole application
 netman_add_test(tst_integration)  # real window and real Ubuntu (skips that part if WSL is unavailable)
 set_tests_properties(tst_integration PROPERTIES TIMEOUT 300)

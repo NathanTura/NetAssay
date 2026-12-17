@@ -19,7 +19,7 @@ class QTreeWidget;
 class StatePanel;
 class TrafficMap;
 
-// Packet analysis (Phase 10): capture with dumpcap, or open a PCAP / PCAPNG
+// Packet analysis: capture with dumpcap, or open a PCAP / PCAPNG
 // file; list, filter and inspect packets as TShark decodes them.
 class PacketPage : public QWidget
 {

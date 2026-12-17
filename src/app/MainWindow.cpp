@@ -25,7 +25,6 @@
 #include "models/MeasurementRecordModel.h"
 #include "pages/ReportsPage.h"
 #include "pages/NetworkPage.h"
-#include "pages/PlannedPage.h"
 #include "services/BackendContext.h"
 #include "services/EnvironmentService.h"
 #include "services/NetworkService.h"
@@ -77,7 +76,7 @@ MainWindow::MainWindow(BackendContext *backend, QWidget *parent)
     ui->mainSplitter->setHandleWidth(1);
     ui->mainSplitter->setSizes({Rail::kDefaultWidth, width() - Rail::kDefaultWidth});
 
-    // The status bar is for transient messages (from Phase 4) and the version;
+    // The status bar is for transient messages and the version;
     // the backend state lives in one place, the foot of the rail.
     auto *versionLabel = new QLabel(QStringLiteral("v%1").arg(AppInfo::version()), this);
     versionLabel->setObjectName(QStringLiteral("versionLabel"));
@@ -165,9 +164,9 @@ void MainWindow::buildNavigationAndPages()
         } else if (info.id == QLatin1String("diagnostics")) {
             m_diagnostics = new DiagnosticsPage(m_backend ? m_backend->diagnostics() : nullptr, ui->pageStack);
             page = m_diagnostics;
+        } else {
+            qFatal("No page for %s", qPrintable(info.id)); // the list and this function belong together
         }
-        else
-            page = new PlannedPage(info, ui->pageStack);
         page->setAccessibleName(info.title);
         ui->pageStack->addWidget(page);
     }

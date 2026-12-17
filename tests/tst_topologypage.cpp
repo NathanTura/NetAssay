@@ -1,4 +1,4 @@
-// Phase 11 tests: the simulator page, used the way a person uses it.
+// Tests: the simulator page, used the way a person uses it.
 
 #include <QCheckBox>
 #include <QComboBox>

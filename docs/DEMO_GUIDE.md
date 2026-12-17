@@ -49,7 +49,7 @@ No. Capturing works through membership of the `wireshark` group.
 WSL uses NAT. Ubuntu has a private address behind a virtual switch in Windows.
 
 **How was it tested?**
-With Qt tests, including some against the real Ubuntu, and with checks of the Bash scripts. See `docs/PHASE15_REPORT.md`.
+With Qt tests, including some against the real Ubuntu, and with checks of the Bash scripts. See `docs/DEVELOPMENT_LOG.md`.
 
 **What are its limits?**
 It sees the network of Ubuntu only, and the speed test uses one connection to one server.

@@ -15,7 +15,7 @@ class SocketModel;
 class StatePanel;
 class StatusStamp;
 
-// Listening ports and active connections (Phase 8), from
+// Listening ports and active connections, from
 // backend/connections/sockets.sh (ss -H -tunap).
 class ConnectionsPage : public QWidget
 {

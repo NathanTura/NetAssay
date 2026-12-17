@@ -190,65 +190,55 @@ QList<QuantitySpec> dashboardQuantities(const QString &pingTarget)
          QStringLiteral("addr_info entries with family \"inet\": local + prefixlen"),
          QStringLiteral("The IPv4 address of WSL's virtual network card and its prefix length "
                         "(for example /20). Under WSL in NAT mode this is a private address "
-                        "inside the virtual network, not your PC's Wi-Fi address."),
-         QStringLiteral("Phase 5")},
+                        "inside the virtual network, not your PC's Wi-Fi address.")},
         {QStringLiteral("02"), QStringLiteral("Default gateway"), QStringLiteral("IPv4"),
          QStringLiteral("ip -j route"), QStringLiteral("ip (iproute2), run by backend/network/interfaces.sh"), noSudo,
          QStringLiteral("the \"gateway\" field of the default route"),
          QStringLiteral("Where packets for other networks are sent first. Under WSL in NAT mode "
-                        "this is the Hyper-V virtual switch on your Windows PC, not your home router."),
-         QStringLiteral("Phase 5")},
+                        "this is the Hyper-V virtual switch on your Windows PC, not your home router.")},
         {QStringLiteral("03"), QStringLiteral("DNS resolver"), QStringLiteral("IPv4"),
          QStringLiteral("cat /etc/resolv.conf"), QStringLiteral("awk over the file, run by backend/network/interfaces.sh"), noSudo,
          QStringLiteral("\"nameserver\" lines"),
          QStringLiteral("The DNS server programs inside WSL ask to turn names into addresses. "
-                        "WSL usually generates this file and points it at its own DNS proxy."),
-         QStringLiteral("Phase 5")},
+                        "WSL usually generates this file and points it at its own DNS proxy.")},
         {QStringLiteral("04"), QStringLiteral("Internet reachability"), dash, ping,
          QStringLiteral("ping (iputils)"), pingSudo,
          QStringLiteral("the \"packets transmitted, received\" line"),
          QStringLiteral("Reachable when at least one of four echo requests gets a reply. "
                         "The target is 1.1.1.1, a public DNS service, unless you choose "
-                        "another one in the settings."),
-         QStringLiteral("Phase 6 (diagnostics/ping.sh)")},
+                        "another one in the settings.")},
         {QStringLiteral("05"), QStringLiteral("Average latency"), QStringLiteral("ms"), ping,
          QStringLiteral("ping (iputils)"), pingSudo,
          QStringLiteral("the avg field of the \"rtt min/avg/max/mdev\" line"),
          QStringLiteral("How long a packet takes to reach the target and come back, averaged over "
                         "the replies that arrived. Lost packets are not averaged; they are counted "
-                        "in row 06. Measured from inside WSL, so the path starts at the virtual switch."),
-         QStringLiteral("Phase 6 (diagnostics/ping.sh)")},
+                        "in row 06. Measured from inside WSL, so the path starts at the virtual switch.")},
         {QStringLiteral("06"), QStringLiteral("Packet loss"), QStringLiteral("%"), ping,
          QStringLiteral("ping (iputils)"), pingSudo, QStringLiteral("the \"% packet loss\" field"),
          QStringLiteral("The share of echo requests that got no reply in time. With four packets, "
-                        "each lost packet is 25%."),
-         QStringLiteral("Phase 6 (diagnostics/ping.sh)")},
+                        "each lost packet is 25%.")},
         {QStringLiteral("07"), QStringLiteral("Download throughput"), QStringLiteral("Mbps"),
          QStringLiteral("curl -o /dev/null -w '%{size_download} %{time_total}' <url>"),
          QStringLiteral("curl"), noSudo, QStringLiteral("bytes received and seconds elapsed"),
          QStringLiteral("Megabits per second = bytes × 8 ÷ seconds ÷ 1,000,000. "
                         "Not MB/s: one megabyte per second is eight megabits per second. "
-                        "Measured when you run the Speed test page; server speed.cloudflare.com."),
-         QStringLiteral("Phase 9 (speedtest/speedtest.sh)"), 3600},
+                        "Measured when you run the Speed test page; server speed.cloudflare.com."), 3600},
         {QStringLiteral("08"), QStringLiteral("Upload throughput"), QStringLiteral("Mbps"),
          QStringLiteral("curl -X POST -T <file> -w '%{size_upload} %{time_total}' <url>"),
          QStringLiteral("curl"), noSudo, QStringLiteral("bytes sent and seconds elapsed"),
          QStringLiteral("Data sent from WSL, in megabits per second = bytes × 8 ÷ seconds ÷ 1,000,000 "
-                        "(the same calculation as row 07)."),
-         QStringLiteral("Phase 9 (speedtest/speedtest.sh)"), 3600},
+                        "(the same calculation as row 07)."), 3600},
         {QStringLiteral("09"), QStringLiteral("Listening TCP sockets"), QStringLiteral("count"),
          QStringLiteral("ss -H -tunap"), QStringLiteral("ss (iproute2), run by backend/connections/sockets.sh"),
          QStringLiteral("No for the count; other users' process names need root"),
          QStringLiteral("TCP sockets in state LISTEN"),
          QStringLiteral("How many TCP sockets inside WSL are waiting for incoming connections. "
-                        "These are WSL's sockets, not the ports of Windows programs."),
-         QStringLiteral("Phase 8 (connections/sockets.sh)")},
+                        "These are WSL's sockets, not the ports of Windows programs.")},
         {QStringLiteral("10"), QStringLiteral("TShark available"), dash,
          QStringLiteral("tshark --version"), QStringLiteral("tshark (Wireshark)"), noSudo,
          QStringLiteral("the first line (version)"),
          QStringLiteral("Whether Wireshark's command-line analyser is installed in Ubuntu, and its "
                         "version. Packet analysis needs it; live capture also needs capture permission. "
-                        "Measured by the environment check (backend/system/env_check.sh) at start-up."),
-         QStringLiteral("Phase 4 (environment check)")},
+                        "Measured by the environment check (backend/system/env_check.sh) at start-up.")},
     };
 }

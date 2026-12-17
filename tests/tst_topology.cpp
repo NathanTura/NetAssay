@@ -1,4 +1,4 @@
-// Phase 11 tests: the simulation engine. Pure C++; no network and no WSL.
+// Tests: the simulation engine. Pure C++; no network and no WSL.
 
 #include <QJsonArray>
 #include <QElapsedTimer>

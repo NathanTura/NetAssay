@@ -56,7 +56,6 @@ private slots:
             QVERIFY2(!s.tool.isEmpty(), qPrintable(s.quantity));
             QVERIFY2(!s.needsSudo.isEmpty(), qPrintable(s.quantity));
             QVERIFY2(!s.explanation.isEmpty(), qPrintable(s.quantity));
-            QVERIFY2(s.phase.startsWith(QStringLiteral("Phase ")), qPrintable(s.quantity));
         }
         QCOMPARE(numbers.size(), int(specs.size())); // row numbers are unique
     }

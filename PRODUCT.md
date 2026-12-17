@@ -45,7 +45,7 @@ A teaching instrument, not a dashboard: every measurement carries its source com
 
 ## Evidence on Hand
 
-No screenshots, users, testimonials or benchmarks exist. Phase 1 measurements (docs/PHASE1_ENVIRONMENT_REPORT.md) are the only real data so far. Nothing may be fabricated to fill screens.
+The results in docs/DEVELOPMENT_LOG.md were really measured. No users, testimonials or benchmarks exist. Nothing may be fabricated to fill screens.
 
 ## Product Principles
 

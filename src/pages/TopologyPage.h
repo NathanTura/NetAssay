@@ -37,7 +37,7 @@ private:
     QPoint m_pressed;
 };
 
-// The network topology simulator (Phase 11). Everything here is SIMULATED; the
+// The network topology simulator. Everything here is SIMULATED; the
 // page uses neither WSL nor the real network.
 class TopologyPage : public QWidget
 {

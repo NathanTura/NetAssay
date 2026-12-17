@@ -1,6 +1,6 @@
 # Network Utility Manager — Technical Implementation Plan
 
-Companion to `PHASE1_ENVIRONMENT_REPORT.md`. Every decision below rests on something measured in Phase 1.
+The plan from the start of the project. What came of it is in `DEVELOPMENT_LOG.md`.
 
 ---
 
@@ -26,7 +26,7 @@ Companion to `PHASE1_ENVIRONMENT_REPORT.md`. Every decision below rests on somet
 wsl.exe -d <distro> --exec /usr/bin/bash /mnt/c/.../backend/diagnostics/ping.sh <host> <count>
 ```
 
-Phase 1 proved this is injection-safe: `x; rm -rf ~` arrived as one literal argument.
+The first tests proved this is injection-safe: `x; rm -rf ~` arrived as one literal argument.
 
 ## 2. Proposed project structure (refined from the brief)
 
@@ -34,7 +34,7 @@ Phase 1 proved this is injection-safe: `x; rm -rf ~` arrived as one literal argu
 NetmanQT/
 ├── CMakeLists.txt
 ├── .gitattributes              # forces LF on *.sh (CRLF breaks bash)
-├── README.md   TODO.md
+├── README.md
 ├── docs/
 ├── src/
 │   ├── main.cpp
@@ -101,7 +101,7 @@ Display rules: `NotTested` → "Not tested", `Unavailable` → "Unavailable" plu
 
 ## 5. Feature-by-feature approach
 
-| Phase | Feature | Real data source | Notes / honest limits |
+| Step | Feature | Real data source | Notes / honest limits |
 |---|---|---|---|
 | 5 | Network info | `ip -j addr`, `ip -j -s link`, `ip -j route`, `/etc/resolv.conf`, `resolvectl` if present | Shows **WSL's** virtual NIC and NAT gateway. Labelled as such. |
 | 6 | Ping | `ping -c N -W t` | Works without sudo (cap_net_raw verified) |
@@ -109,7 +109,7 @@ Display rules: `NotTested` → "Not tested", `Unavailable` → "Unavailable" plu
 | 6 | DNS | `dig +short A/AAAA`, `dig -x`, `getent ahosts` | Reports which resolver answered (`;; SERVER:`) |
 | 7 | Host monitor | one long-lived `monitor.sh` loop → NDJSON | Avoids spawning `wsl.exe` per check. Interval ≥ 2 s, per-check timeout. |
 | 8 | Connections | `ss -H -tulnp`, `ss -H -tunap` | WSL sockets only, not Windows sockets. Process column says "requires root" when hidden. |
-| 9 | Speed test | `curl` with `-w '%{size_download} %{time_total} …'` against a public speed endpoint (candidate: Cloudflare speed endpoints, terms and availability to verify in Phase 9). iperf3 to a user-chosen server as an option. | Mbps = bytes × 8 / seconds / 10⁶. Measures WSL → Internet through Windows NAT. A single stream underestimates fast links. Shared with other traffic on the host. |
+| 9 | Speed test | `curl` with `-w '%{size_download} %{time_total} …'` against a public speed endpoint (candidate: Cloudflare speed endpoints, terms and availability to verify). iperf3 to a user-chosen server as an option. | Mbps = bytes × 8 / seconds / 10⁶. Measures WSL → Internet through Windows NAT. A single stream underestimates fast links. Shared with other traffic on the host. |
 | 10 | Packet analysis | `tshark -D`, `dumpcap -i … -w file.pcapng`, `tshark -r file -T fields/-T json -Y filter`, `tshark -V`/`-T pdml` for details, `capinfos` | See section 6 |
 | 11 | Topology | Pure C++ simulation engine + `QGraphicsView` | Labelled "Simulation" everywhere |
 | 12 | Utilities | `uname`, `/etc/os-release`, `lscpu -J`, `free -b`, `df -B1 --output`, `uptime -s`, `diff -u`, `cmp` | Calendar and clock use Qt; system info comes from WSL |
@@ -133,7 +133,7 @@ Display rules: `NotTested` → "Not tested", `Unavailable` → "Unavailable" plu
 
 ## 7. Threading and responsiveness
 
-- `QProcess` is asynchronous. We never call `waitForFinished()` on the GUI thread in the app (the Phase 1 probe was a console test).
+- `QProcess` is asynchronous. We never call `waitForFinished()` on the GUI thread in the app (the first probe was a console test).
 - Every run has a timeout: a `QTimer` sends `terminate()`, then `kill()`. Scripts also wrap network tools in `timeout(1)`, so no orphan keeps running inside WSL.
 - Results reach pages through signals. Models update incrementally, so large tshark outputs are paged and streamed, not loaded into one string.
 

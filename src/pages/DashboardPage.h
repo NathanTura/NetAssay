@@ -79,7 +79,7 @@ public:
     bool isInspectorOpen() const;
     QPushButton *inspectorButton() const { return m_details; }
 
-    // Environment check (Phase 4): distro in the header, TShark row, last run.
+    // Environment check: distro in the header, TShark row, last run.
     void setEnvironmentChecking();
     void applyEnvironment(const EnvironmentInfo &info);
     void applyEnvironmentFailure(const ScriptResult &result);
@@ -88,14 +88,14 @@ public:
 
     static constexpr int kTsharkRow = 9;
 
-    // Network (Phase 5): rows 01-03 from backend/network/interfaces.sh.
+    // Network: rows 01-03 from backend/network/interfaces.sh.
     void applyNetwork(const NetworkSnapshot &snapshot);
     void applyNetworkFailure(const ScriptResult &result);
     static constexpr int kAddressRow = 0;
     static constexpr int kGatewayRow = 1;
     static constexpr int kDnsRow = 2;
 
-    // Diagnostics (Phase 6): rows 04-06 from backend/diagnostics/ping.sh.
+    // Diagnostics: rows 04-06 from backend/diagnostics/ping.sh.
     void applyPing(const PingResult &ping);
     void applyPingFailure(const ScriptResult &result);
     static constexpr int kReachRow = 3;
@@ -105,12 +105,12 @@ public:
     void pingTargetChanged(); // rows 04-06 describe and wait for the new target
     static constexpr int kPingCount = 4;
 
-    // Connections (Phase 8): row 09 from backend/connections/sockets.sh.
+    // Connections: row 09 from backend/connections/sockets.sh.
     void applySockets(const SocketSnapshot &snapshot);
     void applySocketsFailure(const ScriptResult &result);
     static constexpr int kListeningRow = 8;
 
-    // Speed test (Phase 9): rows 07-08, only when the user runs a test.
+    // Speed test: rows 07-08, only when the user runs a test.
     void applySpeedTest(const SpeedTestResult &result);
     void applySpeedTestFailure(const ScriptResult &result);
     static constexpr int kDownloadRow = 6;
