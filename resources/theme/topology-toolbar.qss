@@ -62,13 +62,6 @@ QPushButton#topoZoomLabel {
     min-height: 20px;
     max-height: 20px;
 }
-QPushButton#topoMenu[wordless="false"] {
-    padding-right: 24px;
-}
-QPushButton#topoMenu[wordless="true"]::menu-indicator {
-    image: none;
-    width: 0;
-}
 QPushButton#sendPing {
     border-radius: 4px;
     padding: 0 13px;

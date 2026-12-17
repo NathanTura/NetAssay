@@ -24,7 +24,7 @@ namespace Topo {
 namespace {
 
 constexpr int kHeight = 68;
-constexpr int kStripWidth = 76; // also the free corner above the strip
+constexpr int kStripWidth = 76; // also the corner with the menu above it
 constexpr int kLeastWidth = 520;
 constexpr int kMostLevel = 4;
 
@@ -51,16 +51,6 @@ void repolish(QWidget *w)
     w->style()->unpolish(w);
     w->style()->polish(w);
     w->updateGeometry();
-}
-
-void showWord(QPushButton *b, bool on)
-{
-    const QString text = on ? b->property("word").toString() : QString();
-    if (b->text() == text && b->property("wordless").toBool() != on)
-        return;
-    b->setText(text);
-    b->setProperty("wordless", !on);
-    repolish(b);
 }
 
 QFrame *separator(QWidget *parent)
@@ -256,18 +246,21 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
     m_run->setObjectName(QStringLiteral("sendPing"));
     m_run->setIconSize({16, 16});
     m_replay = tool(QStringLiteral("topoReplay"), QStringLiteral("topo-replay"), QStringLiteral("Replay"), QStringLiteral("Show the last packet again"), this);
-    m_menuButton = tool(QStringLiteral("topoMenu"), QStringLiteral("topo-menu"), QStringLiteral("Menu"), QStringLiteral("Files, examples and challenges"), this);
+    m_menuButton = new StripButton(QStringLiteral("topoMenu"), QStringLiteral("topo-menu"), QStringLiteral("Menu"), QStringLiteral("Files, examples and challenges"), this);
     m_menu = new QMenu(m_menuButton);
     m_menuButton->setMenu(m_menu);
 
     auto *row = new QHBoxLayout(this);
     row->setContentsMargins(0, 0, 10, 0);
     row->setSpacing(2);
-    // A free corner: the devices begin where the canvas begins.
+    // The menu in the corner above the tools: the devices begin where the canvas begins.
     auto *corner = new QWidget(this);
     corner->setObjectName(QStringLiteral("topoCorner"));
     corner->setAttribute(Qt::WA_StyledBackground);
     corner->setFixedWidth(kStripWidth);
+    auto *inCorner = new QHBoxLayout(corner);
+    inCorner->setContentsMargins(0, 0, 0, 0);
+    inCorner->addWidget(m_menuButton, 0, Qt::AlignCenter);
     row->addWidget(corner);
     row->addSpacing(8);
     const auto group = [&](std::initializer_list<QWidget *> widgets, bool line = true) {
@@ -299,10 +292,6 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
     row->addSpacing(4);
     row->addWidget(m_run);
     row->addWidget(m_replay);
-    row->addSpacing(3);
-    row->addWidget(separator(this), 0, Qt::AlignVCenter);
-    row->addSpacing(3);
-    row->addWidget(m_menuButton);
 
     // The strip: tools, then the view.
     auto *column = new QVBoxLayout(strip);
@@ -402,12 +391,11 @@ void TopologyToolBar::setPlaying(bool playing)
 
 QSize TopologyToolBar::minimumSizeHint() const { return {kLeastWidth, kHeight}; }
 
-// 0 every word. 1 Menu without its word. 2 "Run" alone. 3 narrower lists.
+// 0 every word. 1 smaller lists. 2 "Run" alone. 3 narrower lists.
 // 4 devices without names, and no words beside the lists.
 void TopologyToolBar::applyLevel(int level)
 {
     m_level = level;
-    showWord(m_menuButton, level < 1);
     m_fromLabel->setVisible(level < 4);
     m_toLabel->setVisible(level < 4);
     for (DeviceButton *b : std::as_const(m_devices))
