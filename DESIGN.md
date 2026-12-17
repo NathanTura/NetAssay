@@ -41,6 +41,8 @@ Each state has its own shape, so it can be read without colour: tick (OK), movin
 - **Overview:** fills the window. The connection is the centre of it: internet, gateway and this PC, large, across the full width. Below it the network activity on the page itself, and one side surface (340 to 450 px) for short lines of text. Hairlines separate the parts; there are no cards. The hairlines can be dragged and take the accent colour under the mouse; a double-click restores the normal size. The icons grow with the height. Below 880 px the side surface moves underneath (`Overview`).
 - **Inspector:** beside the table in a wide window, below it in a narrow one, and closable (`MethodPanel`).
 - **Assay:** a round 52 px button, the only thing that floats over the pages, and her window of 380 x 600 px. The button can be dragged anywhere; the window opens on the side with more room, follows, and glides when it has to change sides. Its edges can be dragged and show that only by the mouse pointer. It stays while pages change (`AssayPanel`).
+- **Hover card:** explains what is under the mouse: a title and one or two plain sentences, 320 px wide, after 0.4 s (`HoverTip`). The words come from the widget, its tooltip, or the glossary (`Glossary.cpp`).
+- **Traffic map:** addresses as circles, packets as dots in the colour of their protocol (`TrafficMap`). Here amber and red name a protocol (UDP, ICMP), not a status.
 - **Speed dial:** a round button that becomes the dial while a test runs (`SpeedDial`).
 
 ## Motion

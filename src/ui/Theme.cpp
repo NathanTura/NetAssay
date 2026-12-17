@@ -1,5 +1,6 @@
 #include "ui/Theme.h"
 
+#include "ui/HoverTip.h"
 #include "ui/Motion.h"
 
 #include <QApplication>
@@ -12,6 +13,7 @@
 #include <QFontDatabase>
 #include <QPainter>
 #include <QPalette>
+#include <QProxyStyle>
 #include <QStyleFactory>
 #include <QSvgRenderer>
 #include <QWidget>
@@ -461,14 +463,24 @@ void apply(QApplication &app, AppSettings::Appearance appearance)
 {
     // Fusion draws every widget the same way on all platforms, so QSS applies
     // predictably (the native Windows style ignores parts of a stylesheet).
+    class Style : public QProxyStyle
+    {
+    public:
+        using QProxyStyle::QProxyStyle;
+        int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *data) const override
+        {
+            return hint == SH_ToolTip_WakeUpDelay ? HoverTip::kWakeUpMs : QProxyStyle::styleHint(hint, option, widget, data);
+        }
+    };
     if (QStyle *fusion = QStyleFactory::create(QStringLiteral("Fusion")))
-        app.setStyle(fusion);
+        app.setStyle(new Style(fusion));
     app.setFont(uiFont(14));
     app.setWindowIcon(appIcon());
     g_appearance = appearance;
     g_dark = appearance == AppSettings::Appearance::Dark || (appearance == AppSettings::Appearance::System && windowsIsDark());
     paintApplication(app);
     Motion::install(app);
+    HoverTip::install(app);
     static bool connected = false;
     if (!connected) {
         connected = true;

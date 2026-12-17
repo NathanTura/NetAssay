@@ -2,6 +2,8 @@
 
 #include "ui/Theme.h"
 
+#include "assistant/Explainer.h"
+
 #include <QHash>
 
 namespace {
@@ -113,23 +115,19 @@ QVariant SocketModel::data(const QModelIndex &index, int role) const
 
     case Qt::ToolTipRole:
         if ((index.column() == LocalPort && !serviceOf(e.localPort).isEmpty()) || (index.column() == PeerPort && !serviceOf(e.peerPort).isEmpty()))
-            return QStringLiteral("The service usually found at this port. Any program may use it.");
+            return QStringLiteral("Port %1\n\nUsually %2. That is a convention: any program may use any free port.")
+                .arg(index.column() == LocalPort ? *e.localPort : *e.peerPort)
+                .arg([&] {
+                    const int port = index.column() == LocalPort ? *e.localPort : *e.peerPort;
+                    const QString use = Explainer::portUse(port, e.protocol);
+                    return use.isEmpty() ? serviceOf(port) : use;
+                }());
         if (index.column() == Process && !e.hasOwner)
             return QStringLiteral("The program has already closed this connection; only the kernel still keeps it, "
                                   "so it has no process.");
         if (index.column() == Process && e.processes.isEmpty())
             return QStringLiteral("This socket belongs to another user or the system. ss shows its "
                                   "process only when run as root (sudo); this app never uses sudo.");
-        if (index.column() == State) {
-            if (e.state == QLatin1String("LISTEN"))
-                return QStringLiteral("TCP socket waiting for incoming connections.");
-            if (e.state == QLatin1String("UNCONN"))
-                return QStringLiteral("UDP socket receiving datagrams (UDP has no connections).");
-            if (e.state == QLatin1String("ESTAB"))
-                return QStringLiteral("Open TCP connection.");
-            if (e.state == QLatin1String("TIME-WAIT"))
-                return QStringLiteral("Recently closed connection; the kernel keeps it briefly so late packets are not mistaken for a new connection.");
-        }
         if (index.column() == SendQ && e.listening && e.protocol == QLatin1String("tcp"))
             return QStringLiteral("For a listening TCP socket ss shows the backlog limit here (maximum queued connections), not queued bytes.");
         if (index.column() == LocalAddress && e.localAddress == QLatin1String("*"))

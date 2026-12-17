@@ -15,6 +15,7 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QToolButton>
+#include <QButtonGroup>
 #include <QtTest>
 
 #include "app/MainWindow.h"
@@ -61,6 +62,13 @@ bool doesSomething(const QAbstractButton *b)
     for (const char *signal : {SIGNAL(clicked()), SIGNAL(clicked(bool)), SIGNAL(toggled(bool)), SIGNAL(pressed()), SIGNAL(released())}) {
         if (Peek::count(b, signal) > 0)
             return true;
+    }
+    // Of buttons that exclude each other, the one that goes up does the work of the other.
+    if (const QButtonGroup *group = b->group(); group && group->exclusive()) {
+        for (const QAbstractButton *other : group->buttons()) {
+            if (other != b && Peek::count(other, SIGNAL(toggled(bool))) > 0)
+                return true;
+        }
     }
     if (const auto *p = qobject_cast<const QPushButton *>(b); p && p->menu())
         return true;

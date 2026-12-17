@@ -54,6 +54,9 @@ qt_add_library(netman_core OBJECT
 
     ui/Theme.h
     ui/Theme.cpp
+    ui/HoverTip.h
+    ui/HoverTip.cpp
+    ui/Glossary.cpp
     ui/Motion.h
     ui/Motion.cpp
 

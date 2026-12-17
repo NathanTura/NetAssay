@@ -132,7 +132,8 @@ void MainWindow::buildNavigationAndPages()
             m_rail->addGroup(info.group);
             currentGroup = info.group;
         }
-        m_rail->addPage(info.title, i, info.simulated, info.id); // icons are named after the page
+        const int row = m_rail->addPage(info.title, i, info.simulated, info.id); // icons are named after the page
+        m_rail->navList()->item(row)->setToolTip(info.description);
 
         QWidget *page = nullptr;
         if (info.id == QLatin1String("dashboard")) {

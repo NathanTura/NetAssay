@@ -47,6 +47,39 @@ QPointF snapped(const QPointF &p)
 
 // ---- Items ----------------------------------------------------------------------
 
+// The hover card of a device: what it is for, and its settings as they are drawn.
+QString explain(const Device &d)
+{
+    const QString what = d.type == DeviceType::Switch   ? QStringLiteral("A switch joins the devices plugged into it into one network. It needs no address for that.")
+                         : d.type == DeviceType::Router ? QStringLiteral("A router passes data between different networks. Each of its ports has an address in one of them.")
+                         : d.type == DeviceType::Server ? QStringLiteral("A server offers something to the others, such as names (DNS) or files.")
+                                                        : QStringLiteral("An end device. It sends to its own network directly and to all others through its gateway.");
+    QStringList lines{what};
+    for (const Interface &i : d.ports) {
+        if (i.ip)
+            lines << QStringLiteral("%1: %2/%3").arg(i.name, ipText(*i.ip)).arg(i.prefix);
+    }
+    if (d.isHost() && !d.ports.first().ip)
+        lines << QStringLiteral("It has no address yet.");
+    if (d.gateway)
+        lines << QStringLiteral("Gateway: %1").arg(ipText(*d.gateway));
+    if (d.dns)
+        lines << QStringLiteral("DNS server: %1").arg(ipText(*d.dns));
+    if (d.dnsServer)
+        lines << QStringLiteral("It runs a DNS service.");
+    for (const Route &r : d.routes)
+        lines << QStringLiteral("Route: %1 via %2").arg(networkText(r.network, r.prefix), ipText(r.nextHop));
+    return QStringLiteral("%1 (%2, simulated)\n\n%3").arg(d.name, typeName(d.type), lines.join(QLatin1Char('\n')));
+}
+
+QString explain(const Link &l, const Network &net)
+{
+    const Device *a = net.device(l.a), *b = net.device(l.b);
+    return QStringLiteral("Cable (simulated)\n\n%1 %2 to %3 %4\n%5")
+        .arg(a->name, a->ports.at(l.portA).name, b->name, b->ports.at(l.portB).name,
+             l.up ? QStringLiteral("It is switched on. Switch it off in its settings to see what a broken cable does.") : QStringLiteral("It is switched off, so nothing passes."));
+}
+
 class LinkItem : public QGraphicsItem
 {
 public:
@@ -353,6 +386,7 @@ void TopologyView::refresh()
     if (m_network) {
         for (const Device &d : m_network->devices()) {
             auto *item = new DeviceItem(d);
+            item->setToolTip(explain(d));
             m_devices.insert(d.id, item);
             scene()->addItem(item);
             if (m_connectMode)
@@ -363,6 +397,7 @@ void TopologyView::refresh()
             DeviceItem *b = m_devices.value(l.b);
             auto *item = new LinkItem(l, m_network->device(l.a)->ports.at(l.portA).name,
                                       m_network->device(l.b)->ports.at(l.portB).name);
+            item->setToolTip(explain(l, *m_network));
             m_links.insert(l.id, item);
             scene()->addItem(item);
             item->setEnds(a->pos(), b->pos());

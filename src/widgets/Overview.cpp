@@ -1,5 +1,6 @@
 #include "widgets/Overview.h"
 
+#include "ui/HoverTip.h"
 #include "ui/Motion.h"
 #include "ui/Theme.h"
 #include "widgets/StatusStamp.h"
@@ -17,7 +18,6 @@
 #include <QSplitter>
 #include <QStyle>
 #include <QTimer>
-#include <QToolTip>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -175,7 +175,7 @@ private:
 // While a real ping runs, packets go out from this PC. Nothing comes back
 // before the result is known; then either the answer travels back and draws the
 // line, or the packet is lost beyond the gateway and the line breaks.
-class PathView : public QWidget
+class PathView : public QWidget, public TipSource
 {
 public:
     explicit PathView(QWidget *parent)
@@ -247,6 +247,43 @@ public:
         place();
         startFlow();
         update();
+    }
+    // What is under the mouse, with the values it has now.
+    Tip tipAt(const QPoint &pos) const override
+    {
+        const double icon = iconSize(), y = lineY();
+        const auto value = [](const Measurement &m) { return known(m) ? m.value.toString() + (m.state == MeasurementState::Stale ? QStringLiteral(" (old)") : QString()) : QString(); };
+        for (int i = 0; i < 3; ++i) {
+            const QRect area = QRectF(centre(i) - slot() / 2, top(), slot(), icon + 84).toRect();
+            if (std::abs(pos.x() - centre(i)) > qMin(slot() / 2, icon) || !area.contains(pos))
+                continue;
+            const QString ip = value(i == 0 ? m_data.external : i == 1 ? m_data.gateway : m_data.address);
+            const QString own = ip.isEmpty() ? QString() : QStringLiteral("%1\n").arg(ip);
+            if (i == 0)
+                return {QStringLiteral("Internet"), own + (ip.isEmpty() ? QStringLiteral("Everything outside your own network.") : QStringLiteral("This is the address websites see when you visit them. It belongs to your internet connection, not to this PC alone.")), area};
+            if (i == 1)
+                return {QStringLiteral("Gateway"), own + QStringLiteral("The way out: everything for other networks is handed to it first. With WSL this is usually a virtual switch inside Windows, not your home router."), area};
+            return {QStringLiteral("This PC"), own + QStringLiteral("The address of Ubuntu on this PC. It is valid only inside Windows; your Wi-Fi address is another one."), area};
+        }
+        for (int k = 0; k < 2; ++k) {
+            const QRect area = QRectF(lineStart(k), y - 36, lineEnd(k) - lineStart(k), 72).toRect();
+            if (!area.contains(pos))
+                continue;
+            QString body;
+            if (m_next.hasTime)
+                body = QStringLiteral("%1 answered in %2 on average. %3").arg(m_data.target, milliseconds(m_next.ms),
+                       m_next.ms < 50 ? QStringLiteral("Nobody notices such a short delay.") : m_next.ms < 150 ? QStringLiteral("Fine for websites and video; fast games may feel it.") : QStringLiteral("Calls and games can feel slow with this."));
+            else if (m_next.broken)
+                body = QStringLiteral("%1 did not answer the last ping. The internet may be gone, or only this address is silent.").arg(m_data.target);
+            else if (m_next.reached)
+                body = QStringLiteral("A website answered, but %1 ignores pings.").arg(m_data.target);
+            else
+                body = QStringLiteral("Not tested yet. Press Refresh.");
+            if (isFlowing())
+                body += QStringLiteral("\n\nViolet packets go out, blue ones come in. There are more of them when more data is measured.");
+            return {QStringLiteral("The way to the internet"), body, area};
+        }
+        return {};
     }
     // Packets pass all the time, as long as the connection works.
     bool isFlowing() const { return m_flowFrames.isActive(); }
@@ -854,9 +891,29 @@ private:
 // Received and sent over the last five minutes. Every corner of a line is the
 // average between two real counter readings; where none were taken the line is
 // interrupted. Nothing is smoothed or filled in.
-class TrafficChart : public QWidget
+class TrafficChart : public QWidget, public TipSource
 {
 public:
+    // The reading nearest to the mouse.
+    Tip tipAt(const QPoint &pos) const override
+    {
+        if (m_samples.isEmpty())
+            return {};
+        const QRectF plot(0, 18, width() - 1, height() - 38);
+        const QDateTime now = m_problem.isEmpty() ? m_samples.last().time : QDateTime::currentDateTimeUtc();
+        const double back = (plot.right() - 3 - pos.x()) / (plot.width() - 3) * kSeconds; // seconds ago
+        const TrafficSample *nearest = nullptr;
+        for (const TrafficSample &s : m_samples) {
+            if (!nearest || std::abs(s.time.secsTo(now) - back) < std::abs(nearest->time.secsTo(now) - back))
+                nearest = &s;
+        }
+        const QRect area(pos.x() - 5, 0, 10, height());
+        const QString then = now.addSecs(-qint64(back)).toLocalTime().toString(QStringLiteral("HH:mm:ss"));
+        if (std::abs(nearest->time.secsTo(now) - back) > kGapSeconds)
+            return {then, QStringLiteral("Nothing was read at that time."), area};
+        return {nearest->time.toLocalTime().toString(QStringLiteral("HH:mm:ss")),
+                QStringLiteral("Received %1\nSent %2").arg(NetFormat::bitRate(nearest->rxBitsPerSecond), NetFormat::bitRate(nearest->txBitsPerSecond)), area};
+    }
     static constexpr int kSeconds = 300;
     static constexpr int kGapSeconds = 12; // further apart than this: not measured in between
 
@@ -960,9 +1017,16 @@ private:
 // ---- Recent activity -----------------------------------------------------------------------------------
 
 // What happened in this session, newest first: as many lines as fit.
-class ActivityList : public QWidget
+class ActivityList : public QWidget, public TipSource
 {
 public:
+    Tip tipAt(const QPoint &pos) const override // the whole sentence, when it was shortened
+    {
+        const int row = pos.y() / kRow;
+        if (row < 0 || row >= m_events.size() || (row + 1) * kRow > height())
+            return {};
+        return {m_events.at(row).time.toLocalTime().toString(QStringLiteral("HH:mm:ss")), m_events.at(row).sentence, QRect(0, row * kRow, width(), kRow)};
+    }
     static constexpr int kRow = 26;
 
     explicit ActivityList(QWidget *parent)
@@ -1005,17 +1069,6 @@ protected:
             text(p, {width() - 44.0, y, 44, double(kRow)}, e.time.toLocalTime().toString(QStringLiteral("HH:mm")), Theme::uiFont(12), c.muted,
                  Qt::AlignRight | Qt::AlignVCenter);
         }
-    }
-    bool event(QEvent *event) override
-    {
-        if (event->type() == QEvent::ToolTip) { // the whole sentence, when it was shortened
-            const auto *help = static_cast<QHelpEvent *>(event);
-            const int row = help->pos().y() / kRow;
-            if (row >= 0 && row < m_events.size())
-                QToolTip::showText(help->globalPos(), m_events.at(row).sentence, this);
-            return true;
-        }
-        return QWidget::event(event);
     }
 
 private:

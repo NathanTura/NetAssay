@@ -37,6 +37,10 @@ Click the round button, or press F1. Drag the button to any place in the window,
 - She starts no real test. On the Topology page she can simulate (see there); everything else she only explains.
 - The explanations are built in. She uses no AI and no internet, so you choose questions and do not type your own.
 
+## Hover for an explanation
+
+Rest the mouse on something you do not know, and a card explains it: the headings and states of a table, a port, the names in front of values, the parts of the Dashboard, a device or cable in the drawing. Where there are values, the card uses them, for example the reading of the traffic chart at that moment.
+
 ## Pages
 
 ### Dashboard
@@ -93,6 +97,14 @@ Set the data limit, then press **Go**. The test really transfers that much in ea
 4. Click a packet to see its protocol layers and bytes.
 
 Capture only on networks you own or are allowed to analyse.
+
+**Map.** With packets in the list, switch from **List** to **Map**. Every address is a circle, and the captured packets fly between them, live during a capture.
+
+- The ring of a circle shows the kinds of traffic, the number inside counts the packets. Click an entry of the legend to see only that kind.
+- **Play** repeats a capture like a video. **Fit** plays it in about 12 seconds and says how much faster that is and which pauses it shortened.
+- A name appears under an address only when the packets themselves tie it to that address.
+- Click a circle to list its packets. Rest the mouse on it for its data and times.
+- How long a packet flies is chosen for the eye, it is not measured. Like the capture, the map shows only the traffic of Ubuntu.
 
 ### Topology (simulated)
 
