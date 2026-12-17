@@ -1,0 +1,45 @@
+/* The frame of the network editor: slim title row, flat areas, thin lines between them. */
+QWidget#pageRoot {
+    background: {{surface}};
+}
+QWidget#pageHeader {
+    background: {{surface}};
+    border-bottom: 1px solid {{ruleSoft}};
+}
+QLabel#pageTitle {
+    font-family: "{{sans}}";
+    font-size: 15px;
+}
+QLabel#simulatedTag {
+    padding: 1px 7px;
+    font-size: 11px;
+}
+QGraphicsView#topologyView, QGraphicsView#topologyView:focus {
+    border: none;
+    border-radius: 0;
+}
+QSplitter#editorSplitter::handle {
+    background: {{ruleSoft}};
+}
+QSplitter#editorSplitter::handle:hover {
+    background: {{accent}};
+}
+QPushButton#inspectorStrip {
+    background: {{surface}};
+    border: none;
+    border-left: 1px solid {{ruleSoft}};
+    border-radius: 0;
+    padding: 0;
+}
+QPushButton#inspectorStrip:hover {
+    background: {{hover}};
+}
+QPushButton#inspectorStrip:focus {
+    border: 1px solid {{accent}};
+}
+QFrame#challengeBar {
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+}

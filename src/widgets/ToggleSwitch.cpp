@@ -48,7 +48,7 @@ QSize ToggleSwitch::sizeHint() const
 
 void ToggleSwitch::paintEvent(QPaintEvent *)
 {
-    const Theme::Palette &c = Theme::colors();
+    const Theme::Palette &c = Theme::colors(this);
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const QRectF track(1, (height() - kHeight) / 2.0, kTrack, kHeight);

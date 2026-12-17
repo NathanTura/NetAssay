@@ -20,7 +20,7 @@ A presentation of about ten minutes, followed by questions you may be asked.
 | 1 min | Diagnostics | Look up `no-such-name.invalid` | A failure shows its real reason |
 | 1 min | Host monitor | The online hosts and the offline one | One script checks all hosts at the same time |
 | 1 min | Packet analysis | Open the capture file, press **HTTP**, click a packet | TShark decodes; the app displays |
-| 2 min | Topology | Menu → Examples → "Find the fault" and send a ping. Repair it and send again | This part is simulated and says so |
+| 2 min | Topology | Menu → Examples → "Find the fault" and press Run simulation. Repair it and run it again | This part is simulated and says so |
 | 1 min | Reports | Tick **Leave out MAC addresses and hostname**, save a PDF | Only measured values are in it |
 
 **If the internet fails:** Network, Connections, Packet analysis with the file, Topology, Reports and Utilities work without it. The failed tests then show how the app reports errors.

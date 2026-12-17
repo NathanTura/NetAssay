@@ -61,7 +61,7 @@ Celebration::Celebration(QWidget *parent)
 
 void Celebration::paintEvent(QPaintEvent *)
 {
-    const Theme::Palette &c = Theme::colors();
+    const Theme::Palette &c = Theme::colors(this);
     const QColor colours[] = {c.accent, c.upload, c.ok, c.stale};
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);

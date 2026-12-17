@@ -110,11 +110,22 @@ Capture only on networks you own or are allowed to analyse.
 
 A model that never touches a real network.
 
-1. Add devices with the buttons. To join two, pull a cable from the round plus beside one device to the other, or use **Connect**.
-2. Click a device to set its address, mask and gateway. Right-click a device, a cable or the empty canvas to edit, connect, switch off, delete or add.
-3. Choose two devices and press **Send simulated ping**. **Packet steps** explains each step, and **Problems** lists wrong settings.
+1. Add devices from the strip on the left: click one, or drag it onto the canvas. To join two, pull a cable from the small plus beside one device to the other, or use **Connect**. If a port is taken, the cable in it is marked.
+2. Click a device or a cable to see and change it in the inspector on the right, for example to set its address, mask and gateway. Right-click a device, a cable or the empty canvas to edit, connect, switch off, delete or add.
+3. Choose **From** and **to** in the toolbar and press **Run simulation**. Below the canvas, **Packet steps** explains each step, **Problems** lists wrong settings, and **Output** keeps a log.
 
-**Menu → Examples** has three ready-made networks. One contains a fault to find.
+The inspector and the area below can be resized, or folded away with their small arrows. The page is dark in both appearances.
+
+| Key | On the canvas |
+|---|---|
+| V, C, M | Select, connect, move the view |
+| F | Fit the whole network into the view |
+| Ctrl + wheel, Ctrl++, Ctrl+- | Zoom |
+| Middle mouse button | Move the view with any tool |
+| Space, arrow keys, Del | Next device, move it, delete it |
+| F5 | Run the simulation |
+
+**Menu → Examples** has six ready-made networks. One contains a fault to find.
 
 On this page Assay offers simulations. Each is worked out on a copy of the drawing, so nothing changes until you ask.
 

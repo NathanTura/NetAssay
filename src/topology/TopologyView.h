@@ -31,8 +31,24 @@ public:
     void setNetwork(const Network *network);
     void refresh();
 
-    void setConnectMode(bool on);
-    bool connectMode() const { return m_connectMode; }
+    // Select: click, drag devices, drag over empty canvas to select several.
+    // Connect: click two devices. Move: like Select, but empty canvas moves the view.
+    enum class Tool { Select, Connect, Move };
+    Q_ENUM(Tool)
+    void setTool(Tool tool);
+    Tool tool() const { return m_tool; }
+    void setConnectMode(bool on); // Connect or Select
+    bool connectMode() const { return m_tool == Tool::Connect; }
+
+    static constexpr qreal kMinZoom = 0.3, kMaxZoom = 2.5;
+    qreal zoom() const { return transform().m11(); }
+    void setZoom(qreal zoom); // around the middle of the view
+
+    // Marks what is wrong in the settings. Off during a challenge: that would give it away.
+    void setProblems(const QList<Problem> &problems, bool visible);
+    // Points at a cable that is in the way (its port is taken) until the next click or change.
+    void pointOutLink(int link);
+    int pointedOutLink() const { return m_pointedOut; }
 
     // One cable without the Connect button: it hangs on the mouse until a device
     // is clicked. Esc, a right-click or a click on empty canvas drops it.
@@ -49,7 +65,7 @@ public:
     void selectDevice(int id);
     void selectLink(int id);
 
-    // Shows everything, never larger than 100 %.
+    // Shows everything in the middle, at most at 140 %.
     void fitAll();
     // Where a device added without the mouse goes: near the middle, not on another one.
     QPointF freeSpot() const;
@@ -65,6 +81,7 @@ signals:
     void devicesMoved(const QHash<int, QPointF> &positions);
     void connectRequested(int a, int b);
     void connectModeEnded();
+    void zoomChanged(qreal zoom);
     void selectionChanged();
     void deleteRequested();
     void editRequested(int device);
@@ -100,6 +117,11 @@ private:
     void runHop(const Step &step, int index);
     void nextStep();
     void reportMoves();
+    void layOut();
+    QRectF drawnExtent() const;
+    void zoomHasChanged();
+    Qt::CursorShape canvasCursor() const;
+    Qt::CursorShape deviceCursor() const;
 
     const Network *m_network = nullptr;
     QHash<int, DeviceItem *> m_devices;
@@ -107,7 +129,15 @@ private:
     bool m_rebuilding = false;
     bool m_userZoomed = false;
 
-    bool m_connectMode = false;
+    Tool m_tool = Tool::Select;
+    int m_pointedOut = 0;
+    QHash<int, int> m_severity; // the worst problem of a device
+    bool m_showProblems = false;
+    double m_textScale = 1;
+    bool m_plainText = false;
+    qreal m_toldZoom = 1;
+    Qt::MouseButton m_panning = Qt::NoButton;
+    QPoint m_panAt;
     int m_connectFrom = 0;
     int m_connectOver = 0;   // the device the loose end is over
     bool m_oneCable = false; // pulled from a handle or the menu, not with Connect

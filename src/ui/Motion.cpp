@@ -117,7 +117,7 @@ protected:
     }
     void paintEvent(QPaintEvent *) override
     {
-        const Theme::Palette &c = Theme::colors();
+        const Theme::Palette &c = Theme::colors(this);
         const QString variant = parentWidget()->property("variant").toString();
         const bool quiet = variant == QLatin1String("secondary");
         QPainter p(this);
@@ -197,7 +197,7 @@ protected:
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         p.setPen(Qt::NoPen);
-        p.setBrush(Theme::colors().accent);
+        p.setBrush(Theme::colors(this).accent);
         p.drawRoundedRect(QRectF(m_left, height() - 2, m_width, 2), 1, 1);
     }
 
@@ -267,7 +267,7 @@ protected:
         // A soft edge of 60 px travels over what can be seen, not over the whole page.
         const double seen = qMin(height(), 900);
         const double edge = m_part * (seen + 60) - 60;
-        QColor solid = Theme::colors().sheet, clear = solid;
+        QColor solid = Theme::colors(this).sheet, clear = solid;
         clear.setAlpha(0);
         QLinearGradient soft(0, edge, 0, edge + 60);
         soft.setColorAt(0, clear);

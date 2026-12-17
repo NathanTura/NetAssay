@@ -1,0 +1,121 @@
+
+/* ---------- Network editor: inspector ---------- */
+QWidget#topologyInspector {
+    background: {{surface}};
+    border: none;
+    border-left: 1px solid {{ruleSoft}};
+}
+QWidget#inspectorHeader {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid {{ruleSoft}};
+}
+QScrollArea#inspectorScroll, QWidget#inspectorContent {
+    background: {{surface}};
+    border: none;
+}
+QLabel#inspectorTitle {
+    color: {{ink}};
+    font-size: 14px;
+    font-weight: 600;
+}
+QLabel#inspectorKind {
+    color: {{muted}};
+    font-size: 12px;
+}
+QLabel#inspectorSection {
+    color: {{ink2}};
+    font-size: 12px;
+    font-weight: 600;
+    padding-bottom: 2px;
+}
+QFrame#inspectorLine {
+    background: {{ruleSoft}};
+    border: none;
+}
+QLabel#inspectorLabel {
+    color: {{muted}};
+    font-size: 12px;
+}
+QLabel#inspectorValue {
+    color: {{ink}};
+    font-size: 13px;
+}
+QLabel#inspectorValue[state="up"] {
+    color: {{ok}};
+}
+QLabel#inspectorValue[state="off"] {
+    color: {{failed}};
+}
+QLabel#inspectorValue[state="check"] {
+    color: {{stale}};
+}
+QLabel#inspectorMono, QLabel#inspectorPort {
+    color: {{ink}};
+    font-family: "{{mono}}";
+    font-size: 12px;
+}
+QLabel#inspectorNote {
+    color: {{muted}};
+    font-size: 12px;
+}
+QLabel#inspectorProblem {
+    color: {{ink2}};
+    font-size: 12px;
+}
+QLabel#inspectorProblem[severity="error"] {
+    color: {{failed}};
+}
+QLabel#inspectorProblem[severity="warning"] {
+    color: {{stale}};
+}
+QWidget#inspectorContent QLabel#validationText {
+    color: {{failed}};
+    font-size: 12px;
+}
+QWidget#inspectorContent QLineEdit {
+    background: {{codeBg}};
+    border: 1px solid {{rule}};
+    border-radius: 4px;
+    font-size: 13px;
+    min-height: 26px;
+    max-height: 26px;
+    padding: 0 7px;
+}
+QWidget#inspectorContent QLineEdit[mono="true"] {
+    font-family: "{{mono}}";
+    font-size: 12px;
+}
+QWidget#inspectorContent QLineEdit:hover {
+    border-color: {{muted}};
+}
+QWidget#inspectorContent QLineEdit:focus {
+    border-color: {{accent}};
+}
+QWidget#inspectorContent QLineEdit[wrong="true"] {
+    border-color: {{failed}};
+}
+QWidget#inspectorContent QPlainTextEdit {
+    background: {{codeBg}};
+    border: 1px solid {{rule}};
+    border-radius: 4px;
+}
+QWidget#inspectorContent QPlainTextEdit:focus {
+    border-color: {{accent}};
+}
+QPushButton#deleteItem {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: {{failed}};
+    font-size: 13px;
+    font-weight: 400;
+    margin-left: -7px;
+    padding: 4px 8px 4px 6px;
+}
+QPushButton#deleteItem:hover {
+    background: {{failedTint}};
+}
+QPushButton#deleteItem:focus {
+    border-color: {{failed}};
+}

@@ -51,6 +51,12 @@ qt_add_library(netman_core OBJECT
     topology/Simulations.cpp
     topology/TopologyView.h
     topology/TopologyView.cpp
+    topology/TopologyToolBar.h
+    topology/TopologyToolBar.cpp
+    topology/TopologyInspector.h
+    topology/TopologyInspector.cpp
+    topology/ExecutionPanel.h
+    topology/ExecutionPanel.cpp
 
     ui/Theme.h
     ui/Theme.cpp
@@ -167,6 +173,27 @@ qt_add_resources(netman_core "assay_resources"
     BASE "${PROJECT_SOURCE_DIR}/resources"
     FILES
         "${PROJECT_SOURCE_DIR}/resources/theme/assay.qss"
+        "${PROJECT_SOURCE_DIR}/resources/theme/topology-page.qss"
+        "${PROJECT_SOURCE_DIR}/resources/theme/topology-toolbar.qss"
+        "${PROJECT_SOURCE_DIR}/resources/theme/topology-inspector.qss"
+        "${PROJECT_SOURCE_DIR}/resources/theme/topology-panel.qss"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-collapse-down.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-collapse-left.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-collapse-right.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-collapse-up.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-connect.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-delete.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-fit.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-menu.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-move.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-redo.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-replay.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-run.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-select.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-stop.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-undo.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-zoom-in.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/topo-zoom-out.svg"
         "${PROJECT_SOURCE_DIR}/resources/brand/assay-mark.svg"
         "${PROJECT_SOURCE_DIR}/resources/brand/assay-icon.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/assay.svg"

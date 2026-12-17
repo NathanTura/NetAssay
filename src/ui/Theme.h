@@ -65,6 +65,12 @@ struct Palette
 const Palette &colors();
 const Palette &lightPalette();
 const Palette &darkPalette();
+// The network editor (Topology page) is dark in both appearances, like the drawing
+// area of other engineering programs. Its root widget carries kEditorProperty.
+const Palette &editorPalette();
+inline constexpr char kEditorProperty[] = "networkEditor";
+// The palette of the place where this widget stands.
+const Palette &colors(const QWidget *widget);
 bool isDark();
 
 // Light, dark, or whatever Windows uses; takes effect at once.
@@ -85,6 +91,7 @@ QColor stateTint(MeasurementState state);
 // An icon of the app's own set (resources/icons). It is drawn in a colour of the
 // palette, so it follows when the appearance changes.
 QIcon icon(const QString &name, QColor Palette::*colour);
+QIcon editorIcon(const QString &name, QColor Palette::*colour); // in the editor's palette
 QPixmap iconPixmap(const QString &name, const QColor &color, int logicalSize, qreal devicePixelRatio);
 
 // The choice in the settings; by default what Windows is set to.
@@ -104,6 +111,8 @@ QFont monoFont(int pixelSize, int weight = QFont::Normal);
 
 // The stylesheet with every {{token}} replaced. Empty if the resource is missing.
 QString styleSheet();
+// The same rules in the editor's palette, followed by resources/theme/topology-*.qss.
+QString editorStyleSheet();
 
 // Fusion style + palette + font + stylesheet + window icon.
 void apply(QApplication &app, AppSettings::Appearance appearance = AppSettings::Appearance::Light);

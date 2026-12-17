@@ -1,0 +1,67 @@
+
+/* ---------- Network editor: bottom panel ---------- */
+QWidget#executionPanel {
+    background: {{surface}};
+    border-top: 1px solid {{ruleSoft}};
+}
+QWidget#executionRow {
+    background: transparent;
+}
+/* The margin on the right is the one Motion expects for the line under the tab. */
+QWidget#executionPanel QTabBar::tab {
+    padding: 7px 2px 8px 2px;
+    margin-right: 22px;
+}
+QPushButton#panelAction {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: {{ink2}};
+    font-size: 12px;
+    padding: 3px 8px;
+}
+QPushButton#panelAction:hover {
+    background: {{hover}};
+    color: {{ink}};
+}
+QPushButton#panelAction:pressed {
+    background: {{selection}};
+}
+QPushButton#panelAction:focus {
+    border-color: {{accent}};
+}
+QPushButton#panelAction:disabled {
+    color: {{rule}};
+}
+QPushButton#panelAction[iconOnly="true"] {
+    padding: 0;
+}
+QLabel#executionMessage {
+    color: {{ink2}};
+    font-size: 12px;
+}
+QLabel#executionSummary {
+    color: {{ink2}};
+    font-size: 12px;
+    padding: 5px 12px 4px 12px;
+    border-top: 1px solid {{ruleSoft}};
+}
+QLabel#executionEmpty {
+    color: {{muted}};
+    font-size: 13px;
+    padding: 11px 12px;
+    border-top: 1px solid {{ruleSoft}};
+}
+QWidget#executionPanel QListWidget#simList,
+QWidget#executionPanel QPlainTextEdit#executionOutput {
+    background: transparent;
+    border: none;
+    border-top: 1px solid {{ruleSoft}};
+    border-radius: 0;
+}
+QWidget#executionPanel QPlainTextEdit#executionOutput {
+    color: {{codeText}};
+    font-family: "{{mono}}";
+    font-size: 12px;
+    padding: 4px 8px;
+}

@@ -2,43 +2,33 @@
 
 #include "topology/Challenge.h"
 #include "topology/Simulator.h"
+#include "topology/TopologyView.h"
 
 #include <QElapsedTimer>
-#include <QPushButton>
+#include <QJsonObject>
 #include <QWidget>
+#include <functional>
+#include <memory>
 
 class QComboBox;
 class QFrame;
 class QTimer;
 class QLabel;
 class QListWidget;
-class QScrollArea;
-class QTabWidget;
+class QPushButton;
 class QSplitter;
 
 namespace Topo {
-class TopologyView;
+class ExecutionPanel;
+class TopologyInspector;
+class TopologyToolBar;
 }
-
-// A device button: click to add it near the middle, or drag it onto the workspace.
-class DeviceButton : public QPushButton
-{
-    Q_OBJECT
-
-public:
-    DeviceButton(Topo::DeviceType type, QWidget *parent = nullptr);
-
-protected:
-    void mousePressEvent(QMouseEvent *event) override;
-    void mouseMoveEvent(QMouseEvent *event) override;
-
-private:
-    Topo::DeviceType m_type;
-    QPoint m_pressed;
-};
 
 // The network topology simulator. Everything here is SIMULATED; the
 // page uses neither WSL nor the real network.
+//
+// The page owns the network and the undo list. The canvas (TopologyView), the toolbar,
+// the inspector and the execution panel only show it and say what the user wants.
 class TopologyPage : public QWidget
 {
     Q_OBJECT
@@ -87,11 +77,16 @@ public:
     QString loadFrom(const QString &file);
 
     Topo::TopologyView *view() const { return m_view; }
+    Topo::TopologyToolBar *toolBar() const { return m_tools; }
+    Topo::ExecutionPanel *execution() const { return m_panel; }
     QComboBox *fromBox() const { return m_from; }
     QComboBox *toBox() const { return m_to; }
-    QListWidget *stepList() const { return m_steps; }
-    QListWidget *problemList() const { return m_problems; }
-    QWidget *inspector() const { return m_inspector; }
+    QListWidget *stepList() const;
+    QListWidget *problemList() const;
+    QWidget *inspector() const; // the fields shown now
+    void setInspectorVisible(bool visible);
+    bool isInspectorVisible() const;
+    void setPanelCollapsed(bool collapsed);
     QString resultText() const;
     bool resultIsFailure() const;
 
@@ -102,6 +97,7 @@ signals:
 protected:
     void hideEvent(QHideEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     void remember();                // call before a change: makes it undoable
@@ -110,8 +106,11 @@ private:
     void updateTargets();
     void updateProblems();
     void rebuildInspector();
-    void fillDevice(class QVBoxLayout *layout, const Topo::Device &d);
-    void fillLink(QVBoxLayout *layout, const Topo::Link &l);
+    void updateTools();
+    void useTool(Topo::TopologyView::Tool tool);
+    void arrange();                 // sizes of the three areas for this window
+    QString edit(const std::function<QString(Topo::Network &)> &change);
+    void toggleLink(int link, bool on);
     void showMenu(int device, int link, const QPointF &scenePos, const QPoint &globalPos);
     void openFile();
     void saveFile();
@@ -143,20 +142,17 @@ private:
     QPushButton *m_againButton = nullptr;
     QPushButton *m_backButton = nullptr;
 
+    class Host;
+    std::unique_ptr<Host> m_host; // what the inspector sees of this page
     Topo::TopologyView *m_view = nullptr;
-    QPushButton *m_connect = nullptr;
-    QPushButton *m_undoButton = nullptr;
-    QPushButton *m_menuButton = nullptr;
-    QAction *m_redoAction = nullptr;
-    QSplitter *m_top = nullptr;
-    bool m_wide = true; // as the sizes set at the start
-    QScrollArea *m_inspectorScroll = nullptr;
-    QWidget *m_inspector = nullptr;
+    Topo::TopologyToolBar *m_tools = nullptr;
+    Topo::TopologyInspector *m_inspector = nullptr;
+    Topo::ExecutionPanel *m_panel = nullptr;
     QComboBox *m_from = nullptr;
     QComboBox *m_to = nullptr;
-    QPushButton *m_replay = nullptr;
-    QLabel *m_message = nullptr;
-    QTabWidget *m_tabs = nullptr;
-    QListWidget *m_steps = nullptr;
-    QListWidget *m_problems = nullptr;
+    QPushButton *m_showInspector = nullptr; // the strip that is left of a hidden inspector
+    QSplitter *m_columns = nullptr;
+    QSplitter *m_rows = nullptr;
+    int m_inspectorWidth = 0; // chosen by hand; 0: not yet
+    int m_panelHeight = 0;
 };

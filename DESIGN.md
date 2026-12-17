@@ -73,3 +73,10 @@ Left out on purpose: rubber-band scrolling (Windows does not scroll like that), 
 ## Size
 
 The smallest window is 900 x 580. Every page is checked to fit it, with the real fonts.
+
+## The network editor (Topology)
+
+- Dark in both appearances, with its own palette (`Theme::editorPalette()`); the rest of the window keeps its look.
+- Areas stand edge to edge with one thin line between them. No cards, shadows or gradients.
+- The accent marks the chosen tool, the selection and the way of the packet. Green, amber and red are used for status only.
+- The canvas gets the space. The inspector and the panel below can be resized and folded away.

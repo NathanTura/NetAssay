@@ -15,7 +15,11 @@
 #include <QtTest>
 
 #include "pages/TopologyPage.h"
+#include "topology/ExecutionPanel.h"
+#include "topology/TopologyInspector.h"
+#include "topology/TopologyToolBar.h"
 #include "topology/TopologyView.h"
+#include "ui/Theme.h"
 
 using namespace Topo;
 
@@ -101,13 +105,7 @@ private slots:
         page.addDevice(DeviceType::Laptop, {150, 0});
         page.addDevice(DeviceType::Pc, {0, 120});
         const int a = idOf(page, "PC1"), b = idOf(page, "Laptop1"), c = idOf(page, "PC2");
-        auto connectButton = [&] {
-            for (QPushButton *x : page.findChildren<QPushButton *>()) {
-                if (x->text() == QLatin1String("Connect"))
-                    return x;
-            }
-            return static_cast<QPushButton *>(nullptr);
-        }();
+        QPushButton *connectButton = page.toolBar()->connectButton();
         connectButton->click();
         QVERIFY(page.view()->connectMode());
         QTest::mouseClick(page.view()->viewport(), Qt::LeftButton, {}, viewPos(page, a));
@@ -465,6 +463,180 @@ private slots:
         page.loadExample(0);
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), QByteArray("damaged"));
+    }
+
+    void anOccupiedPortIsExplainedAndShown()
+    {
+        TopologyPage page;
+        page.loadExample(0);
+        const int pc1 = idOf(page, "PC1");
+        const int cable = page.network().linkAt(pc1, 0)->id;
+        const QJsonObject before = page.network().toJson();
+        page.connectDevices(pc1, idOf(page, "PC2"));
+        QVERIFY(page.resultIsFailure());
+        QVERIFY(page.resultText().contains(QStringLiteral("already in use")));
+        QVERIFY2(page.resultText().startsWith(QStringLiteral("PC1 eth0 is")) && page.resultText().contains(QStringLiteral("SW1 f0/")), qPrintable(page.resultText()));
+        QCOMPARE(page.view()->pointedOutLink(), cable);
+        QCOMPARE(page.network().toJson(), before);
+        page.view()->selectLink(cable);
+        page.deleteSelected();
+        QCOMPARE(page.view()->pointedOutLink(), 0);
+        page.connectDevices(pc1, idOf(page, "PC2")); // still refused: PC2 is taken as well
+        QVERIFY(page.resultText().contains(QStringLiteral("PC2 eth0")));
+    }
+
+    void theToolbarDoesWhatItSays()
+    {
+        TopologyPage page;
+        page.resize(1100, 760);
+        page.show();
+        TopologyToolBar *bar = page.toolBar();
+        page.loadExample(0);
+        emit bar->toolChosen(TopologyView::Tool::Move);
+        QCOMPARE(page.view()->tool(), TopologyView::Tool::Move);
+        bar->connectButton()->click();
+        QVERIFY(page.view()->connectMode());
+        bar->connectButton()->click();
+        QCOMPARE(page.view()->tool(), TopologyView::Tool::Select);
+        page.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&page));
+        page.view()->setFocus();
+        QTest::keyClick(page.view(), Qt::Key_C);
+        QTRY_VERIFY(page.view()->connectMode());
+        QTest::keyClick(page.view(), Qt::Key_V);
+        QTRY_VERIFY(!page.view()->connectMode());
+
+        emit bar->zoomRequested(2.0);
+        QVERIFY(qAbs(page.view()->zoom() - 2.0) < 0.01);
+        emit bar->zoomRequested(50);
+        QVERIFY(page.view()->zoom() <= TopologyView::kMaxZoom + 0.01);
+        emit bar->fitRequested();
+        QVERIFY(page.view()->zoom() <= 1.41);
+        const QRect seen = page.view()->viewport()->rect();
+        for (const Device &d : page.network().devices())
+            QVERIFY2(seen.contains(page.view()->mapFromScene(d.pos)), qPrintable(d.name));
+
+        page.view()->selectDevice(idOf(page, "PC1"));
+        emit bar->deleteRequested();
+        QVERIFY(!page.network().deviceByName(QStringLiteral("PC1")));
+        emit bar->undoRequested();
+        QVERIFY(page.network().deviceByName(QStringLiteral("PC1")));
+        emit bar->redoRequested();
+        QVERIFY(!page.network().deviceByName(QStringLiteral("PC1")));
+        emit bar->undoRequested();
+
+        choose(page, "PC1", QStringLiteral("192.168.1.11"));
+        auto *run = page.findChild<QPushButton *>(QStringLiteral("sendPing"));
+        run->click();
+        QVERIFY(page.view()->isPlaying());
+        QVERIFY(!page.resultIsFailure());
+        run->click(); // now it says Stop
+        QVERIFY(!page.view()->isPlaying());
+        QVERIFY(page.stepList()->count() > 3);
+        QVERIFY(page.execution()->output()->toPlainText().contains(QStringLiteral("PC1")));
+    }
+
+    void theMoveToolMovesTheView()
+    {
+        TopologyPage page;
+        page.resize(1100, 760);
+        page.show();
+        page.loadExample(0);
+        const QJsonObject before = page.network().toJson();
+        page.view()->setTool(TopologyView::Tool::Move);
+        QWidget *port = page.view()->viewport();
+        const QPoint empty(12, port->height() - 12);
+        const QPointF middle = page.view()->mapToScene(port->rect().center());
+        QTest::mousePress(port, Qt::LeftButton, {}, empty);
+        QTest::mouseMove(port, empty + QPoint(40, -30));
+        QTest::mouseMove(port, empty + QPoint(80, -60));
+        QTest::mouseRelease(port, Qt::LeftButton, {}, empty + QPoint(80, -60));
+        QVERIFY(QLineF(middle, page.view()->mapToScene(port->rect().center())).length() > 30);
+        QCOMPARE(page.network().toJson(), before);
+    }
+
+    void areasFoldAwayAndComeBack()
+    {
+        TopologyPage page;
+        page.resize(1100, 700);
+        page.show();
+        page.loadExample(0);
+        const int wide = page.view()->width(), high = page.view()->height();
+        page.setInspectorVisible(false);
+        QVERIFY(page.view()->width() > wide + 150);
+        page.editDevice(idOf(page, "PC1")); // needs it, so it opens
+        QVERIFY(page.isInspectorVisible());
+        QCOMPARE(page.view()->width(), wide);
+        page.setPanelCollapsed(true);
+        QVERIFY(page.view()->height() > high + 80);
+        QCOMPARE(page.execution()->height(), page.execution()->collapsedHeight());
+        page.setPanelCollapsed(false);
+        QCOMPARE(page.view()->height(), high);
+    }
+
+    void everythingFitsAtCommonSizes_data()
+    {
+        QTest::addColumn<QSize>("window");
+        QTest::newRow("1280x720") << QSize(1280, 720);
+        QTest::newRow("1366x768") << QSize(1366, 768);
+        QTest::newRow("1600x900") << QSize(1600, 900);
+        QTest::newRow("1920x1080") << QSize(1920, 1080);
+        QTest::newRow("smallest") << QSize(900, 580);
+    }
+    void everythingFitsAtCommonSizes()
+    {
+        QFETCH(QSize, window);
+        TopologyPage page;
+        page.resize(window.width() - 225, window.height() - 24); // beside the sidebar, above the status bar
+        page.show();
+        page.loadExample(0);
+        page.view()->selectDevice(idOf(page, "R1"));
+        QTest::qWait(30);
+        QVERIFY2(page.minimumSizeHint().width() <= 675, qPrintable(QString::number(page.minimumSizeHint().width())));
+        const QWidget *canvas = page.view(), *inspector = page.findChild<TopologyInspector *>();
+        if (window.width() >= 1280)
+            QVERIFY(canvas->width() > page.width() * 0.55 && canvas->height() > page.height() * 0.5);
+        QVERIFY(inspector->width() >= 220 && inspector->width() <= page.width() * 0.4);
+        // The parts stand beside each other, inside the page.
+        const auto at = [&page](const QWidget *w) { return QRect(w->mapTo(&page, QPoint()), w->size()); };
+        QVERIFY(!at(canvas).intersects(at(inspector)));
+        QVERIFY(!at(canvas).intersects(at(page.execution())) && !at(canvas).intersects(at(page.toolBar())));
+        for (const QWidget *w : {canvas, inspector, static_cast<const QWidget *>(page.execution()), static_cast<const QWidget *>(page.toolBar())})
+            QVERIFY(page.rect().contains(at(w)));
+        // No button of the toolbar is cut off or on top of another one.
+        QList<QRect> taken;
+        for (const QWidget *w : page.toolBar()->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+            if (w->isHidden() || w->isWindow())
+                continue;
+            QVERIFY2(page.toolBar()->rect().contains(w->geometry()), qPrintable(w->objectName()));
+            for (const QRect &r : std::as_const(taken))
+                QVERIFY2(!r.intersects(w->geometry()), qPrintable(w->objectName()));
+            taken << w->geometry();
+            if (const auto *b = qobject_cast<const QPushButton *>(w))
+                QVERIFY2(b->width() >= b->fontMetrics().horizontalAdvance(b->text()), qPrintable(b->text()));
+        }
+    }
+
+    void theEditorIsDarkInBothAppearances()
+    {
+        TopologyPage page;
+        QVERIFY(&Theme::colors(page.view()) == &Theme::editorPalette());
+        QWidget other;
+        QVERIFY(&Theme::colors(&other) == &Theme::colors());
+    }
+
+    void aChallengeGivesNothingAway()
+    {
+        TopologyPage page;
+        page.startChallenge(ChallengeLevel::Easy);
+        QVERIFY(page.problemList()->item(0)->text().startsWith(QStringLiteral("Hidden")));
+        for (const Device &d : page.network().devices()) {
+            page.view()->selectDevice(d.id);
+            for (const Problem &p : Simulator::check(page.network())) {
+                for (const QLabel *l : page.inspector()->findChildren<QLabel *>())
+                    QVERIFY2(!l->text().contains(p.text), qPrintable(p.text));
+            }
+        }
     }
 };
 

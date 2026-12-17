@@ -1,0 +1,88 @@
+
+/* ---------- Topology: toolbar and device strip ---------- */
+QWidget#topoToolBar {
+    background: {{surface}};
+    border-bottom: 1px solid {{ruleSoft}};
+}
+QWidget#topoPalette {
+    background: {{surface}};
+    border-right: 1px solid {{ruleSoft}};
+}
+QFrame#topoSeparator {
+    background: {{rule}};
+    border: none;
+}
+QLabel#topoToolLabel {
+    color: {{muted}};
+    font-size: 12px;
+}
+QPushButton[topo="tool"] {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: {{ink2}};
+    font-size: 13px;
+    font-weight: 400;
+    padding: 0 8px;
+    min-height: 26px;
+    max-height: 26px;
+}
+QPushButton[topo="tool"][wordless="true"] {
+    padding: 0;
+    min-width: 26px;
+    max-width: 26px;
+}
+QPushButton[topo="tool"]:hover {
+    background: {{hover}};
+    color: {{ink}};
+}
+QPushButton[topo="tool"]:pressed {
+    background: {{railHover}};
+}
+QPushButton[topo="tool"]:focus {
+    border-color: {{accentPressed}};
+}
+QPushButton[topo="tool"]:checked {
+    background: {{selection}};
+    color: {{accent}};
+}
+QPushButton[topo="tool"]:disabled {
+    background: transparent;
+    border-color: transparent;
+    color: {{rule}};
+}
+QPushButton#topoZoomLabel {
+    color: {{ink2}};
+    font-size: 12px;
+    padding: 0;
+    min-width: 44px;
+    max-width: 44px;
+}
+QPushButton#topoMenu[wordless="false"] {
+    padding-right: 24px;
+}
+QPushButton#topoMenu[wordless="true"]::menu-indicator {
+    image: none;
+    width: 0;
+}
+QPushButton#sendPing {
+    border-radius: 4px;
+    padding: 0 11px;
+    min-height: 26px;
+    max-height: 26px;
+}
+QPushButton#sendPing[running="true"] {
+    background: {{neutralTint}};
+    border-color: {{rule}};
+    color: {{ink}};
+}
+QPushButton#sendPing[running="true"]:hover {
+    background: {{railHover}};
+}
+QWidget#topoToolBar QComboBox {
+    background: {{sheet}};
+    border-radius: 4px;
+    min-height: 26px;
+    max-height: 26px;
+    padding: 0 22px 0 8px;
+}

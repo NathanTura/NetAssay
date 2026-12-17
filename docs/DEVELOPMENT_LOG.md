@@ -100,6 +100,7 @@ features, tested the program and directed the design.
 - Assay, the assistant with built-in explanations; simulated faults, challenges and more example networks.
 - Hover cards with a glossary, a map of captured packets, an adjustable Dashboard.
 - A setup program for PCs without Qt.
+- The Topology page rebuilt as a network editor: device strip, toolbar, inspector and a panel with steps, problems and output.
 
 ## Still open
 
