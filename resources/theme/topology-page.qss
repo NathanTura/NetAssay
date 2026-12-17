@@ -43,3 +43,14 @@ QFrame#challengeBar {
     border-right: none;
     border-top: none;
 }
+
+/* An empty canvas */
+QLabel#topoStartTitle {
+    color: {{ink}};
+    font-size: 18px;
+    font-weight: 600;
+}
+QLabel#topoStartText {
+    color: {{ink2}};
+    font-size: 13px;
+}

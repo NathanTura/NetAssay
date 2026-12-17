@@ -62,6 +62,8 @@ class TestTopologyPage : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase() { Theme::apply(*qApp); } // sizes as in the real program
+
     void buttonsAddDevices()
     {
         TopologyPage page;
@@ -536,33 +538,75 @@ private slots:
         QVERIFY(page.execution()->output()->toPlainText().contains(QStringLiteral("PC1")));
     }
 
-    void theTargetIsChosenFromAList()
+    void bothListsAreTheSame()
     {
         TopologyPage page;
+        page.resize(1300, 800);
+        page.show();
+        QVERIFY(!page.toBox()->isEnabled()); // nothing drawn yet
         page.loadExample(0);
-        QComboBox *to = page.toBox();
+        QComboBox *from = page.fromBox(), *to = page.toBox();
+        const auto names = [](const QComboBox *box) {
+            QStringList all;
+            for (int i = 0; i < box->count(); ++i)
+                all << box->itemText(i);
+            return all;
+        };
+        QCOMPARE(names(from), names(to));
+        QVERIFY(names(to).contains(QStringLiteral("PC2")));
+        for (const int wide : {1695, 1300, 1055, 820, 675}) {
+            page.resize(wide, 700);
+            QCOMPARE(from->size(), to->size());
+            page.toolBar()->setPlaying(true); // Stop instead of Run: nothing else changes its size
+            const QSize before = from->size();
+            page.toolBar()->setPlaying(false);
+            QCOMPARE(from->size(), before);
+        }
         QVERIFY(!to->isEditable());
-        QVERIFY(to->findText(QStringLiteral("PC2 (192.168.2.10)")) >= 0);
-        QVERIFY(to->findText(QStringLiteral("PC2, by name (DNS)")) >= 0); // Server1 runs a DNS service
-        // By name works, and the choice survives a change of the drawing.
-        choose(page, "PC1", QStringLiteral("PC2"));
-        page.sendPing();
-        QVERIFY2(!page.resultIsFailure(), qPrintable(page.resultText()));
-        page.addDevice(DeviceType::Pc, {0, 300});
-        QCOMPARE(to->currentText(), QStringLiteral("PC2, by name (DNS)"));
-        // The chosen device stays chosen when it gets another address.
-        choose(page, "PC1", QStringLiteral("192.168.2.10"));
+
+        // The chosen device stays chosen when it gets another address, and is pinged there.
+        to->setCurrentIndex(to->findText(QStringLiteral("PC2")));
         page.view()->selectDevice(idOf(page, "PC2"));
         edit(page, "ip", QStringLiteral("192.168.2.77"));
-        QCOMPARE(to->currentText(), QStringLiteral("PC2 (192.168.2.77)"));
-        // Where two have the same address, the one that is meant is shown.
-        edit(page, "ip", QStringLiteral("192.168.2.53"));
-        page.chooseTarget(QStringLiteral("192.168.2.53"), idOf(page, "PC2"));
-        QVERIFY(to->currentText().startsWith(QStringLiteral("PC2")));
-        // An address nobody has can still be shown by a simulation.
+        QCOMPARE(to->currentText(), QStringLiteral("PC2"));
+        page.sendPing();
+        QVERIFY2(!page.resultIsFailure(), qPrintable(page.resultText()));
+        QVERIFY(page.execution()->output()->toPlainText().contains(QStringLiteral("192.168.2.77")));
+
+        // By name: the list shows the device, the sender asks the DNS server.
+        choose(page, "PC1", QStringLiteral("PC2"));
+        QCOMPARE(to->currentText(), QStringLiteral("PC2"));
+        page.sendPing();
+        QVERIFY2(!page.resultIsFailure(), qPrintable(page.resultText()));
+        QVERIFY(page.stepList()->item(0)->text().contains(QStringLiteral("DNS")) || page.execution()->output()->toPlainText().contains(QStringLiteral("DNS")));
+
+        // An address nobody has, as simulations use it.
         choose(page, "PC1", QStringLiteral("192.168.2.99"));
         page.sendPing();
         QVERIFY(page.resultIsFailure());
+
+        // A device without an address says so.
+        page.addDevice(DeviceType::Laptop, {0, 300});
+        to->setCurrentIndex(to->findText(QStringLiteral("Laptop2")));
+        page.sendPing();
+        QVERIFY(page.resultText().contains(QStringLiteral("Laptop2 has no address")));
+    }
+
+    void anEmptyCanvasOffersAStart()
+    {
+        TopologyPage page;
+        page.resize(1100, 760);
+        page.show();
+        auto *example = page.findChild<QPushButton *>(QStringLiteral("topoStartExample"));
+        QVERIFY(example && example->isVisible());
+        const int low = page.execution()->height();
+        example->click();
+        QVERIFY(!example->isVisible());
+        QVERIFY(!page.network().devices().isEmpty());
+        page.sendPing();
+        QVERIFY(page.execution()->height() > low + 40); // room for the steps
+        page.setNetwork({});
+        QVERIFY(example->isVisible());
     }
 
     void theMoveToolMovesTheView()
@@ -590,6 +634,7 @@ private slots:
         page.resize(1100, 700);
         page.show();
         page.loadExample(0);
+        page.sendPing();
         const int wide = page.view()->width(), high = page.view()->height();
         page.setInspectorVisible(false);
         QVERIFY(page.view()->width() > wide + 150);

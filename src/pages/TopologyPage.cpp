@@ -30,6 +30,10 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStyle>
+#include <QTabBar>
+#include <QTextDocument>
+#include <QPlainTextEdit>
+#include <QListWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -194,6 +198,8 @@ TopologyPage::TopologyPage(QWidget *parent)
     m_showInspector->hide();
     across->addWidget(m_showInspector);
     m_panel = new ExecutionPanel(m_rows);
+    connect(m_panel->findChild<QTabBar *>(), &QTabBar::currentChanged, this, &TopologyPage::arrange);
+    makeStartCard();
     m_rows->setStretchFactor(0, 1);
     m_rows->setStretchFactor(1, 0);
     body->addWidget(m_rows, 1);
@@ -248,6 +254,8 @@ TopologyPage::TopologyPage(QWidget *parent)
         m_view->stopPlaying();
         m_view->showStep(m_result.steps.at(row), false); // chosen by hand: show just this step
     });
+    // Another device was chosen: at its usual address again.
+    connect(m_to, &QComboBox::currentIndexChanged, this, [this] { m_target.clear(); });
     connect(m_columns, &QSplitter::splitterMoved, this, [this] { m_inspectorWidth = m_inspector->width(); });
     connect(m_rows, &QSplitter::splitterMoved, this, [this] { m_panelHeight = m_panel->height(); });
 
@@ -281,6 +289,47 @@ TopologyPage::~TopologyPage()
     delete m_inspector; // while the host it asks still exists
 }
 
+// In the middle of an empty canvas: what to do first.
+void TopologyPage::makeStartCard()
+{
+    m_start = new QWidget(m_view);
+    m_start->setObjectName(QStringLiteral("topoStart"));
+    auto *column = new QVBoxLayout(m_start);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(6);
+    auto *title = new QLabel(QStringLiteral("Build a network"), m_start);
+    title->setObjectName(QStringLiteral("topoStartTitle"));
+    auto *words = new QLabel(QStringLiteral("Click a device above, or drag it here.\nThen pull a cable from its plus to the next device."), m_start);
+    words->setObjectName(QStringLiteral("topoStartText"));
+    auto *example = new QPushButton(QStringLiteral("Open an example"), m_start);
+    example->setObjectName(QStringLiteral("topoStartExample"));
+    auto *find = compact(QStringLiteral("Find a hidden mistake"), m_start);
+    connect(example, &QPushButton::clicked, this, [this] { loadExample(0); });
+    connect(find, &QPushButton::clicked, this, [this] { startChallenge(ChallengeLevel::Easy); });
+    for (QLabel *l : {title, words}) {
+        l->setAlignment(Qt::AlignCenter);
+        column->addWidget(l);
+    }
+    auto *row = new QHBoxLayout;
+    row->setSpacing(8);
+    row->addStretch(1);
+    row->addWidget(example);
+    row->addWidget(find);
+    row->addStretch(1);
+    column->addSpacing(8);
+    column->addLayout(row);
+    m_view->installEventFilter(this);
+}
+
+bool TopologyPage::eventFilter(QObject *object, QEvent *event)
+{
+    if (object == m_view && (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
+        m_start->adjustSize();
+        m_start->move((m_view->width() - m_start->width()) / 2, (m_view->height() - m_start->height()) / 2);
+    }
+    return QWidget::eventFilter(object, event);
+}
+
 // ---- Sizes -----------------------------------------------------------------------------------
 
 // The canvas gets what the other areas do not need. Sizes chosen by hand stay as far as they fit.
@@ -294,8 +343,13 @@ void TopologyPage::arrange()
     }
     const int down = m_rows->height();
     if (down > 0) {
-        const int usual = qBound(150, down * 28 / 100, 216);
-        const int panel = m_panel->isCollapsed() ? m_panel->collapsedHeight() : qBound(110, m_panelHeight ? m_panelHeight : usual, qMax(110, down * 2 / 3));
+        // Small while there is nothing to read in it.
+        const auto tab = m_panel->currentTab();
+        const bool little = tab == ExecutionPanel::Steps      ? m_result.steps.isEmpty()
+                            : tab == ExecutionPanel::Problems ? m_panel->problemList()->count() <= 2
+                                                              : m_panel->output()->document()->blockCount() <= 2;
+        const int usual = little ? 92 : qBound(150, down * 28 / 100, 216);
+        const int panel = m_panel->isCollapsed() ? m_panel->collapsedHeight() : qBound(90, m_panelHeight ? m_panelHeight : usual, qMax(110, down * 2 / 3));
         m_rows->setSizes({down - panel - m_rows->handleWidth(), panel});
     }
 }
@@ -328,7 +382,7 @@ void TopologyPage::setPanelCollapsed(bool collapsed)
 {
     m_panel->setCollapsed(collapsed);
     m_panel->setMaximumHeight(collapsed ? m_panel->collapsedHeight() : QWIDGETSIZE_MAX);
-    m_panel->setMinimumHeight(collapsed ? m_panel->collapsedHeight() : 110);
+    m_panel->setMinimumHeight(collapsed ? m_panel->collapsedHeight() : 90);
     arrange();
 }
 
@@ -357,6 +411,7 @@ void TopologyPage::changed(bool rebuildView)
         m_view->setConnectMode(true); // the new items need its cursor, too
     updateTargets();
     updateProblems();
+    m_start->setVisible(m_network.devices().isEmpty());
 
     // An old result says nothing about the changed network.
     if (rebuildView && !m_result.summary.isEmpty()) {
@@ -364,6 +419,7 @@ void TopologyPage::changed(bool rebuildView)
         m_panel->clearResult();
         setMessage(QStringLiteral("The network has changed. Run the simulation again."), false);
     }
+    arrange();
     updateTools();
     if (!m_storage.isEmpty() && !m_challenge) // a challenge never replaces the own drawing
         saveTo(m_storage);
@@ -564,8 +620,16 @@ void TopologyPage::showMenu(int device, int link, const QPointF &scenePos, const
             m_view->pullCable(device);
             setMessage(QStringLiteral("Now click the device the cable goes to. Esc drops it."), false);
         });
-        if (d->type != DeviceType::Switch)
+        if (d->type != DeviceType::Switch) {
             menu->addAction(QStringLiteral("Ping from here"), this, [this, device] { m_from->setCurrentIndex(m_from->findData(device)); });
+            menu->addAction(QStringLiteral("Ping to here"), this, [this, device] { m_to->setCurrentIndex(m_to->findData(device)); });
+            const auto &all = m_network.devices();
+            if (std::any_of(all.cbegin(), all.cend(), [](const Device &x) { return x.dnsServer; })) // the sender then asks for the address first
+                menu->addAction(QStringLiteral("Ping to here by name (DNS)"), this, [this, device, name = d->name] {
+                    chooseTarget(name, device);
+                    sendPing();
+                });
+        }
         menu->addSeparator();
         const bool wired = std::any_of(m_network.links().cbegin(), m_network.links().cend(), [device](const Link &l) { return l.touches(device); });
         menu->addAction(QStringLiteral("Remove its cables"), this, [this, device] { removeCables(device); })->setEnabled(wired);
@@ -603,63 +667,59 @@ void TopologyPage::savePicture()
     setMessage(ok ? QStringLiteral("Saved to %1").arg(QDir::toNativeSeparators(file)) : QStringLiteral("The picture could not be saved."), !ok);
 }
 
-// Which device and port an entry of the second list stands for; 0 for a name or a lone address.
-static int ownerKey(int device, int port) { return device * 100 + port; }
-
-void TopologyPage::updateTargets()
+// The address a device is pinged at: of a port with a cable, if there is one.
+QString TopologyPage::addressOf(int device) const
 {
-    const int from = m_from->currentData().toInt();
-    const QString to = m_to->currentData().toString();
-    const int owner = m_to->currentData(Qt::UserRole + 1).toInt();
-    const bool first = m_to->count() == 0;
-    const QSignalBlocker b1(m_from), b2(m_to);
-    m_from->clear();
-    m_to->clear();
-    bool dns = false;
-    for (const Device &d : m_network.devices()) {
-        dns = dns || d.dnsServer;
-        if (d.type == DeviceType::Switch)
+    const Device *d = m_network.device(device);
+    QString address;
+    for (int p = 0; d && p < d->ports.size(); ++p) {
+        if (!d->ports.at(p).usable())
             continue;
-        m_from->addItem(d.name, d.id);
-        for (int p = 0; p < d.ports.size(); ++p) {
-            const Interface &i = d.ports.at(p);
-            if (!i.usable())
-                continue;
-            m_to->addItem(QStringLiteral("%1 (%2)").arg(d.name, ipText(*i.ip)), ipText(*i.ip));
-            m_to->setItemData(m_to->count() - 1, ownerKey(d.id, p), Qt::UserRole + 1);
-        }
+        if (m_network.linkAt(device, p))
+            return ipText(*d->ports.at(p).ip);
+        if (address.isEmpty())
+            address = ipText(*d->ports.at(p).ip);
     }
-    if (dns) { // the sender then has to ask for the address first
-        m_to->insertSeparator(m_to->count());
-        for (const Device &d : m_network.devices()) {
-            if (d.isHost())
-                m_to->addItem(QStringLiteral("%1, by name (DNS)").arg(d.name), d.name);
-        }
-    }
-    m_from->setCurrentIndex(qMax(0, m_from->findData(from)));
-    // The same device again, also when its address is another one now.
-    int index = owner ? m_to->findData(owner, Qt::UserRole + 1) : -1;
-    if (index < 0 && !first)
-        index = m_to->findData(to);
-    m_to->setCurrentIndex(index >= 0 ? index : m_to->count() > 1 ? 1 : 0);
+    return address;
 }
 
-// Chooses an address or a name. One that no device has joins the list: pinging it
-// shows what happens then.
+// Both lists hold the same: every device that can send and answer, by its name.
+void TopologyPage::updateTargets()
+{
+    for (QComboBox *box : {m_from, m_to}) {
+        const int before = box->currentData().toInt();
+        const bool empty = box->count() == 0;
+        const QSignalBlocker block(box);
+        box->clear();
+        for (const Device &d : m_network.devices()) {
+            if (d.type != DeviceType::Switch)
+                box->addItem(d.name, d.id);
+        }
+        const int again = empty ? -1 : box->findData(before);
+        const bool lone = box == m_to && !empty && !before && !m_target.isEmpty(); // an address without a device
+        box->setCurrentIndex(again >= 0 ? again : lone ? -1 : box == m_to && box->count() > 1 ? 1 : 0);
+        if (again < 0 && !lone && box == m_to)
+            m_target.clear();
+        box->setPlaceholderText(lone ? m_target : box->count() ? QString() : QStringLiteral("No device"));
+        box->setEnabled(box->count() > 0);
+    }
+}
+
+// Chooses whom to ping: an address or a name. The list shows the device; what is not
+// its usual address (its name, another port, an address nobody has) is remembered.
 void TopologyPage::chooseTarget(const QString &target, int device)
 {
-    int index = -1;
-    for (int i = 0; i < m_to->count() && index < 0; ++i) {
-        if (m_to->itemData(i).toString() == target && (!device || m_to->itemData(i, Qt::UserRole + 1).toInt() / 100 == device))
-            index = i;
+    const auto wanted = parseIp(target);
+    for (const Device &d : m_network.devices()) {
+        if (device)
+            break;
+        if (d.name.compare(target, Qt::CaseInsensitive) == 0
+            || (wanted && std::any_of(d.ports.cbegin(), d.ports.cend(), [&wanted](const Interface &i) { return i.ip == wanted; })))
+            device = d.id;
     }
-    if (index < 0)
-        index = m_to->findData(target);
-    if (index < 0) {
-        m_to->addItem(parseIp(target) ? QStringLiteral("%1 (no device)").arg(target) : target, target);
-        index = m_to->count() - 1;
-    }
-    m_to->setCurrentIndex(index);
+    m_to->setPlaceholderText(target);
+    m_to->setCurrentIndex(device ? m_to->findData(device) : -1);
+    m_target = device && target == addressOf(device) ? QString() : target;
 }
 
 void TopologyPage::updateProblems()
@@ -822,12 +882,21 @@ void TopologyPage::sendPing()
 {
     if (m_view->tool() == TopologyView::Tool::Connect)
         useTool(TopologyView::Tool::Select);
-    const QString target = m_to->currentData().toString();
+    const int device = m_to->currentData().toInt();
+    const QString target = m_target.isEmpty() ? addressOf(device) : m_target;
+    if (target.isEmpty()) {
+        if (const Device *d = m_network.device(device)) {
+            m_view->selectDevice(device);
+            setMessage(QStringLiteral("%1 has no address yet, so it cannot be pinged. Give it one in the inspector.").arg(d->name), true);
+        }
+        return;
+    }
     m_result = m_simulator.ping(m_network, m_from->currentData().toInt(), target);
     m_panel->setResult(m_network, m_result, m_from->currentText(), target);
     setMessage(QStringLiteral("Simulated: %1").arg(m_result.summary), !m_result.ok);
     m_view->play(m_result.steps);
     updateTools();
+    arrange(); // the steps need room
     if (const Device *d = m_network.device(m_view->selectedDevice()); d && d->type == DeviceType::Switch)
         rebuildInspector(); // its MAC table may have grown
 }

@@ -110,6 +110,9 @@ private:
     void rebuildInspector();
     void updateTools();
     void useTool(Topo::TopologyView::Tool tool);
+    QString addressOf(int device) const;
+    void makeStartCard();
+    bool eventFilter(QObject *object, QEvent *event) override;
     void arrange();                 // sizes of the three areas for this window
     QString edit(const std::function<QString(Topo::Network &)> &change);
     void toggleLink(int link, bool on);
@@ -152,6 +155,8 @@ private:
     Topo::ExecutionPanel *m_panel = nullptr;
     QComboBox *m_from = nullptr;
     QComboBox *m_to = nullptr;
+    QString m_target;               // pinged instead of the usual address of the chosen device
+    QWidget *m_start = nullptr;     // only on an empty canvas
     QPushButton *m_showInspector = nullptr; // the strip that is left of a hidden inspector
     QSplitter *m_columns = nullptr;
     QSplitter *m_rows = nullptr;

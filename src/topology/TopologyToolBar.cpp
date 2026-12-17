@@ -23,8 +23,8 @@ namespace Topo {
 
 namespace {
 
-constexpr int kHeight = 54;
-constexpr int kStripWidth = 64;
+constexpr int kHeight = 68;
+constexpr int kStripWidth = 76; // also the free corner above the strip
 constexpr int kLeastWidth = 520;
 constexpr int kMostLevel = 4;
 
@@ -37,7 +37,7 @@ QPushButton *tool(const QString &name, const QString &icon, const QString &word,
     b->setProperty("word", word);
     b->setProperty("wordless", true);
     b->setIcon(Theme::editorIcon(icon, &Theme::Palette::ink2));
-    b->setIconSize({18, 18});
+    b->setIconSize({20, 20});
     b->setAccessibleName(word);
     b->setToolTip(tip);
     QObject::connect(b, &QPushButton::toggled, b, [b, icon](bool on) {
@@ -82,7 +82,7 @@ public:
         setObjectName(name);
         setAccessibleName(word);
         setToolTip(tip);
-        setFixedSize(kStripWidth - 10, 46);
+        setFixedSize(kStripWidth - 12, 54);
         setAttribute(Qt::WA_Hover);
     }
 
@@ -98,17 +98,18 @@ protected:
             p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
         }
         const QColor colour = !isEnabled() ? c.rule : isChecked() ? c.accent : underMouse() ? c.ink : c.ink2;
-        const bool worded = height() >= 40;
-        const int top = worded ? 6 : (height() - 18) / 2;
-        p.drawPixmap(QPoint((width() - 18) / 2, top), Theme::iconPixmap(m_icon, colour, 18, devicePixelRatioF()));
+        const bool worded = height() >= 46;
+        const int top = worded ? 7 : (height() - kIcon) / 2;
+        p.drawPixmap(QPoint((width() - kIcon) / 2, top), Theme::iconPixmap(m_icon, colour, kIcon, devicePixelRatioF()));
         if (!worded)
             return;
-        p.setFont(Theme::uiFont(11));
+        p.setFont(Theme::uiFont(12));
         p.setPen(colour);
-        p.drawText(QRectF(0, 26, width(), 15), Qt::AlignCenter, text());
+        p.drawText(QRectF(0, 32, width(), 16), Qt::AlignCenter, text());
     }
 
 private:
+    static constexpr int kIcon = 22;
     QString m_icon;
 };
 
@@ -131,7 +132,7 @@ protected:
     {
         QWidget::resizeEvent(event);
         for (StripButton *b : std::as_const(tools))
-            b->setFixedHeight(height() >= 350 ? 46 : 30);
+            b->setFixedHeight(height() >= 390 ? 54 : 34);
     }
 };
 
@@ -145,7 +146,7 @@ DeviceButton::DeviceButton(DeviceType type, QWidget *parent)
 {
     setObjectName(QStringLiteral("add%1").arg(typeName(type)));
     setAccessibleName(QStringLiteral("Add %1").arg(typeName(type)));
-    setFixedSize(52, 46);
+    setFixedSize(64, 58);
     setAttribute(Qt::WA_Hover);
     const QString name = type == DeviceType::Pc ? typeName(type) : typeName(type).toLower();
     setToolTip(QStringLiteral("Click to add a %1, or drag it onto the workspace").arg(name));
@@ -192,15 +193,15 @@ void DeviceButton::paintEvent(QPaintEvent *)
         p.drawRoundedRect(box, 4, 4);
     }
     // The name only where there is room for it.
-    const bool named = width() >= 48;
-    const QSizeF symbol(32, 24);
-    const double top = named ? 3 : (height() - symbol.height()) / 2.0;
+    const bool named = width() >= 56;
+    const QSizeF symbol = named ? QSizeF(44, 33) : QSizeF(36, 27);
+    const double top = named ? 4 : (height() - symbol.height()) / 2.0;
     paintDeviceSymbol(&p, m_type, QRectF(QPointF((width() - symbol.width()) / 2.0, top), symbol));
     if (!named)
         return;
-    p.setFont(Theme::uiFont(11));
+    p.setFont(Theme::uiFont(12));
     p.setPen(underMouse() ? c.ink : c.ink2);
-    p.drawText(QRectF(0, top + symbol.height() + 1, width(), 15), Qt::AlignCenter, text());
+    p.drawText(QRectF(0, top + symbol.height() + 2, width(), 16), Qt::AlignCenter, text());
 }
 
 // ---- Toolbar -------------------------------------------------------------------------------
@@ -235,7 +236,7 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
     m_fit = tool(QStringLiteral("topoFit"), QStringLiteral("topo-fit"), QStringLiteral("Fit view"), QStringLiteral("Show the whole network (F)"), strip);
 
     m_fromLabel = new QLabel(QStringLiteral("From"), this);
-    m_toLabel = new QLabel(QStringLiteral("to"), this);
+    m_toLabel = new QLabel(QStringLiteral("To"), this);
     for (QLabel *l : {m_fromLabel, m_toLabel})
         l->setObjectName(QStringLiteral("topoToolLabel"));
     m_from = new QComboBox(this);
@@ -243,7 +244,7 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
     m_from->setToolTip(QStringLiteral("The device that sends the simulated ping"));
     m_to = new QComboBox(this);
     m_to->setAccessibleName(QStringLiteral("Ping to device"));
-    m_to->setToolTip(QStringLiteral("The device that should answer. With a DNS server in the drawing it can also be asked for by name"));
+    m_to->setToolTip(QStringLiteral("The device that should answer"));
     m_to->view()->setTextElideMode(Qt::ElideRight);
     for (QComboBox *box : {m_from, m_to}) {
         box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -260,8 +261,15 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
     m_menuButton->setMenu(m_menu);
 
     auto *row = new QHBoxLayout(this);
-    row->setContentsMargins(8, 0, 8, 0);
+    row->setContentsMargins(0, 0, 10, 0);
     row->setSpacing(2);
+    // A free corner: the devices begin where the canvas begins.
+    auto *corner = new QWidget(this);
+    corner->setObjectName(QStringLiteral("topoCorner"));
+    corner->setAttribute(Qt::WA_StyledBackground);
+    corner->setFixedWidth(kStripWidth);
+    row->addWidget(corner);
+    row->addSpacing(8);
     const auto group = [&](std::initializer_list<QWidget *> widgets, bool line = true) {
         for (QWidget *w : widgets)
             row->addWidget(w, 0, Qt::AlignVCenter);
@@ -283,11 +291,11 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
     row->addSpacing(6);
     row->addWidget(m_fromLabel);
     row->addSpacing(2);
-    row->addWidget(m_from, 2);
+    row->addWidget(m_from, 1);
     row->addSpacing(2);
     row->addWidget(m_toLabel);
     row->addSpacing(2);
-    row->addWidget(m_to, 3);
+    row->addWidget(m_to, 1);
     row->addSpacing(4);
     row->addWidget(m_run);
     row->addWidget(m_replay);
@@ -298,7 +306,7 @@ TopologyToolBar::TopologyToolBar(QWidget *parent)
 
     // The strip: tools, then the view.
     auto *column = new QVBoxLayout(strip);
-    column->setContentsMargins(5, 6, 5, 6);
+    column->setContentsMargins(6, 8, 6, 8);
     column->setSpacing(2);
     for (QPushButton *b : {m_select, m_connect, m_move, m_delete}) {
         strip->tools << static_cast<StripButton *>(b);
@@ -389,7 +397,7 @@ void TopologyToolBar::setPlaying(bool playing)
 {
     m_playing = playing;
     m_run->setEnabled(m_canRun || m_playing);
-    applyLevel(qMax(0, m_level));
+    arrange();
 }
 
 QSize TopologyToolBar::minimumSizeHint() const { return {kLeastWidth, kHeight}; }
@@ -403,7 +411,8 @@ void TopologyToolBar::applyLevel(int level)
     m_fromLabel->setVisible(level < 4);
     m_toLabel->setVisible(level < 4);
     for (DeviceButton *b : std::as_const(m_devices))
-        b->setFixedWidth(level < 4 ? 52 : 40);
+        b->setFixedWidth(level < 4 ? (level < 3 ? 64 : 58) : 40);
+    m_replay->setVisible(level < 4); // F5 sends it again
     m_zoomLabel->setFixedWidth(kStripWidth - 10);
 
     const QString run = level < 2 ? QStringLiteral("Run simulation") : QStringLiteral("Run");
@@ -422,23 +431,24 @@ void TopologyToolBar::applyLevel(int level)
         m_run->setText(run);
     m_run->setFixedWidth(widest);
 
-    static constexpr int kFrom[] = {100, 88, 88, 76, 72};
-    static constexpr int kTo[] = {170, 165, 150, 104, 88};
-    m_from->setMinimumWidth(kFrom[level]);
-    m_to->setMinimumWidth(kTo[level]);
-    m_from->setMaximumWidth(150);
-    m_to->setMaximumWidth(230);
+    // Both lists are the same, so they also look the same.
+    static constexpr int kList[] = {140, 124, 110, 84, 66};
+    for (QComboBox *box : {m_from, m_to})
+        box->setFixedWidth(kList[level]);
 }
 
 void TopologyToolBar::arrange()
 {
     for (int level = 0; level <= kMostLevel; ++level) {
-        if (level != m_level)
-            applyLevel(level);
+        applyLevel(level); // also puts the lists back to their least width
         layout()->invalidate();
         if (layout()->minimumSize().width() <= width())
             break;
     }
+    // What is left over goes to both lists alike.
+    const int wider = qBound(0, (width() - layout()->minimumSize().width()) / 2, 180 - m_from->minimumWidth());
+    for (QComboBox *box : {m_from, m_to})
+        box->setFixedWidth(box->minimumWidth() + wider);
     layout()->activate();
 }
 

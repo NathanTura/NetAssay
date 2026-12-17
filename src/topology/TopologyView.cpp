@@ -1304,12 +1304,6 @@ void TopologyView::drawForeground(QPainter *painter, const QRectF &)
     painter->setPen(c.muted);
     painter->drawText(viewport()->rect().adjusted(10, 8, -10, -8), Qt::AlignLeft | Qt::AlignTop,
                       QStringLiteral("Simulated — not your real network"));
-    if (m_network && m_network->devices().isEmpty()) {
-        painter->setFont(Theme::uiFont(15));
-        painter->setPen(c.ink2);
-        painter->drawText(viewport()->rect().adjusted(30, 30, -30, -30), Qt::AlignCenter | Qt::TextWordWrap,
-                          QStringLiteral("Add a device with the buttons above, or drag one here.\nExamples are in the menu at the top right."));
-    }
     painter->restore();
 }
 
