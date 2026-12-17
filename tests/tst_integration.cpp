@@ -57,12 +57,19 @@ struct Peek : QObject
     static int count(const QObject *o, const char *signal) { return (static_cast<const Peek *>(o)->*&Peek::receivers)(signal); }
 };
 
+struct GroupPeek : QButtonGroup
+{
+    static int count(const QButtonGroup *g, const char *signal) { return static_cast<const GroupPeek *>(g)->receivers(signal); }
+};
+
 bool doesSomething(const QAbstractButton *b)
 {
     for (const char *signal : {SIGNAL(clicked()), SIGNAL(clicked(bool)), SIGNAL(toggled(bool)), SIGNAL(pressed()), SIGNAL(released())}) {
         if (Peek::count(b, signal) > 0)
             return true;
     }
+    if (b->group() && (GroupPeek::count(b->group(), SIGNAL(idClicked(int))) > 0 || GroupPeek::count(b->group(), SIGNAL(buttonClicked(QAbstractButton*))) > 0 || GroupPeek::count(b->group(), SIGNAL(idToggled(int,bool))) > 0))
+        return true;
     // Of buttons that exclude each other, the one that goes up does the work of the other.
     if (const QButtonGroup *group = b->group(); group && group->exclusive()) {
         for (const QAbstractButton *other : group->buttons()) {
