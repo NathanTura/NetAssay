@@ -1,11 +1,11 @@
-// The setup program of NetAssay, and its uninstaller (compiled with UNINSTALLER).
+// The setup program of MONNET, and its uninstaller (compiled with UNINSTALLER).
 // Written for the C# compiler that is part of Windows, so no installer tool is needed.
 //
 // It installs for the current user only: no administrator rights, nothing outside
 // the chosen folder except the shortcuts and the entry in Windows "Installed apps".
 //
-//   NetAssay-Setup.exe /S            install without a window
-//   NetAssay-Setup.exe /S /D=<dir>   ... into this folder (must be the last option)
+//   MONNET-Setup.exe /S            install without a window
+//   MONNET-Setup.exe /S /D=<dir>   ... into this folder (must be the last option)
 //   Uninstall.exe /S                 remove without a window
 using System;
 using System.Collections.Generic;
@@ -26,9 +26,12 @@ using Microsoft.Win32;
 
 static partial class App
 {
-    public const string Name = "NetAssay";
-    public const string Exe = "NetAssay.exe";
+    public const string Name = "MONNET";
+    public const string Exe = "MONNET.exe";
     public const string FileList = "installed-files.txt";
+    // The name until December 2026. The key keeps it, so that this setup finds and
+    // replaces an older installation instead of adding a second one.
+    public const string OldName = "NetAssay";
     public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\NetAssay";
 
     public static string StartMenu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Name); } }
@@ -37,10 +40,24 @@ static partial class App
     // True while the installed program runs: Windows then refuses to open it for writing.
     public static bool IsRunning(string dir)
     {
-        string exe = Path.Combine(dir, Exe);
+        return IsLocked(Path.Combine(dir, Exe)) || IsLocked(Path.Combine(dir, OldName + ".exe"));
+    }
+
+    static bool IsLocked(string exe)
+    {
         if (!File.Exists(exe)) return false;
         try { using (File.Open(exe, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return false; }
         catch (IOException) { return true; }
+    }
+
+    // The shortcuts of an installation made under the old name.
+    public static void RemoveOldLinks()
+    {
+        string programs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), OldName);
+        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        foreach (string link in new[] { Path.Combine(programs, OldName + ".lnk"), Path.Combine(programs, "Prepare Ubuntu for " + OldName + ".lnk"), Path.Combine(desktop, OldName + ".lnk") })
+            if (File.Exists(link)) File.Delete(link);
+        if (Directory.Exists(programs) && Directory.GetFileSystemEntries(programs).Length == 0) Directory.Delete(programs);
     }
 
     // Deletes only the files that the setup wrote, then the folders that are empty.
@@ -133,10 +150,11 @@ static class Installer
         App.RemoveFiles(dir, before);
         File.WriteAllLines(Path.Combine(dir, App.FileList), written, Encoding.UTF8);
 
+        App.RemoveOldLinks();
         string exe = Path.Combine(dir, App.Exe);
         Directory.CreateDirectory(App.StartMenu);
         Link(Path.Combine(App.StartMenu, App.Name + ".lnk"), exe, dir, "Network Utility Manager");
-        Link(Path.Combine(App.StartMenu, "Prepare Ubuntu for NetAssay.lnk"), Path.Combine(dir, "Prepare Ubuntu.cmd"), dir, "Installs the Unix tools that NetAssay uses");
+        Link(Path.Combine(App.StartMenu, "Prepare Ubuntu for MONNET.lnk"), Path.Combine(dir, "Prepare Ubuntu.cmd"), dir, "Installs the Unix tools that MONNET uses");
         if (desktopLink) Link(App.DesktopLink, exe, dir, "Network Utility Manager");
 
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(App.UninstallKey))
@@ -307,8 +325,8 @@ class Wizard : Form
         error.Text = "";
         title.Text = App.Name + " is installed";
         text.Text = ubuntu
-            ? "Ubuntu was found on this PC. If NetAssay has not been used here before, press Prepare Ubuntu once. It installs the Unix tools and asks for your Ubuntu password."
-            : "One step is missing: Ubuntu is not installed on this PC, and NetAssay measures with its tools. Press Prepare Ubuntu and follow the window that opens. Windows may have to restart.";
+            ? "Ubuntu was found on this PC. If MONNET has not been used here before, press Prepare Ubuntu once. It installs the Unix tools and asks for your Ubuntu password."
+            : "One step is missing: Ubuntu is not installed on this PC, and MONNET measures with its tools. Press Prepare Ubuntu and follow the window that opens. Windows may have to restart.";
         prepare.Visible = check.Visible = true;
         check.Text = "&Open " + App.Name + " now";
         check.Checked = ubuntu;
@@ -382,7 +400,7 @@ static class Program
                 return 2;
             }
             // A running program cannot delete itself: a copy in the temporary folder does it.
-            string copy = Path.Combine(Path.GetTempPath(), "NetAssay-Uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
+            string copy = Path.Combine(Path.GetTempPath(), "MONNET-Uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
             File.Copy(self, copy);
             Process.Start(new ProcessStartInfo(copy, (silent ? "/S " : "") + "/from \"" + here + "\" " + Process.GetCurrentProcess().Id) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
             return 0;
@@ -392,7 +410,7 @@ static class Program
         string[] files = App.ReadFileList(dir);
         if (files.Length == 0) throw new FileNotFoundException("The list of installed files is missing in " + dir + ". Nothing was removed.");
         App.RemoveFiles(dir, files);
-        foreach (string link in new[] { Path.Combine(App.StartMenu, App.Name + ".lnk"), Path.Combine(App.StartMenu, "Prepare Ubuntu for NetAssay.lnk"), App.DesktopLink })
+        foreach (string link in new[] { Path.Combine(App.StartMenu, App.Name + ".lnk"), Path.Combine(App.StartMenu, "Prepare Ubuntu for MONNET.lnk"), App.DesktopLink })
             if (File.Exists(link)) File.Delete(link);
         if (Directory.Exists(App.StartMenu) && Directory.GetFileSystemEntries(App.StartMenu).Length == 0) Directory.Delete(App.StartMenu);
         Registry.CurrentUser.DeleteSubKeyTree(App.UninstallKey, false);

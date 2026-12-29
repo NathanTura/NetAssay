@@ -1,4 +1,4 @@
-"""Builds NetAssay-Setup-<version>.exe, which installs NetAssay on a PC without Qt.
+"""Builds MONNET-Setup-<version>.exe, which installs MONNET on a PC without Qt.
 
     python packaging/package.py <output folder>
 
@@ -29,7 +29,7 @@ def run(*args):
 
 def csharp(out, *extra):
     run(CSC, '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/warnaserror+', '/out:%s' % out,
-        '/win32icon:%s' % (ROOT / 'resources/brand/netassay.ico'), '/win32manifest:%s' % (HERE / 'setup.manifest'),
+        '/win32icon:%s' % (ROOT / 'resources/brand/monnet.ico'), '/win32manifest:%s' % (HERE / 'setup.manifest'),
         '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', *extra, HERE / 'Setup.cs', work / 'Version.cs')
 
 
@@ -43,14 +43,14 @@ out_dir.mkdir(parents=True, exist_ok=True)
 
 # 1. The program, without any path of this PC in it.
 build = ROOT / 'build' / 'package-release'
-run('C:/Qt/Tools/CMake_64/bin/cmake.exe', '--preset', 'mingw-release', '-B', build, '-DNETASSAY_PACKAGE=ON')
+run('C:/Qt/Tools/CMake_64/bin/cmake.exe', '--preset', 'mingw-release', '-B', build, '-DMONNET_PACKAGE=ON')
 run('C:/Qt/Tools/CMake_64/bin/cmake.exe', '--build', build, '--target', 'netman')
-shutil.copy2(build / 'netman.exe', app / 'NetAssay.exe')
-run('C:/Qt/Tools/mingw1310_64/bin/strip.exe', app / 'NetAssay.exe')
+shutil.copy2(build / 'netman.exe', app / 'MONNET.exe')
+run('C:/Qt/Tools/mingw1310_64/bin/strip.exe', app / 'MONNET.exe')
 
 # 2. The parts of Qt that it uses.
 run(QT / 'bin/windeployqt.exe', '--release', '--no-translations', '--no-opengl-sw', '--no-system-d3d-compiler', '--no-system-dxc-compiler', '--skip-plugin-types', 'generic,networkinformation,tls',
-    '--compiler-runtime', app / 'NetAssay.exe')
+    '--compiler-runtime', app / 'MONNET.exe')
 
 # 3. The Bash scripts. Tests stay out; line ends must be LF.
 for f in subprocess.run(['git', 'ls-files', 'backend'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split():
@@ -65,7 +65,7 @@ shutil.copytree(HERE / 'licenses', app / 'licenses')
 
 # 4. No personal path may leave this PC.
 for f in app.rglob('*'):
-    if f.is_file() and (f.name == 'NetAssay.exe' or f.suffix in ('.sh', '.jq', '.cmd', '.txt')):
+    if f.is_file() and (f.name == 'MONNET.exe' or f.suffix in ('.sh', '.jq', '.cmd', '.txt')):
         data = f.read_bytes()
         for needle in (str(Path.home()), Path.home().as_posix()):
             if needle.encode() in data or needle.encode('utf-16-le') in data:
@@ -79,8 +79,8 @@ with zipfile.ZipFile(work / 'payload.zip', 'w', zipfile.ZIP_DEFLATED, compressle
         if f.is_file():
             z.write(f, f.relative_to(app).as_posix())
 from PIL import Image
-Image.open(ROOT / 'resources/brand/netassay.ico').save(work / 'logo.png')
-setup = out_dir / ('NetAssay-Setup-%s.exe' % VERSION)
+Image.open(ROOT / 'resources/brand/monnet.ico').save(work / 'logo.png')
+setup = out_dir / ('MONNET-Setup-%s.exe' % VERSION)
 csharp(setup, '/resource:%s,payload.zip' % (work / 'payload.zip'), '/resource:%s,logo.png' % (work / 'logo.png'))
 (out_dir / 'READ ME FIRST.txt').write_bytes((HERE / 'READ ME FIRST.txt').read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
 print('%s: %.1f MB' % (setup, setup.stat().st_size / 1e6))

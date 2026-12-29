@@ -351,9 +351,9 @@ std::optional<Network> Network::fromJson(const QJsonObject &json, QString *error
         return std::nullopt;
     };
     if (json.value(QStringLiteral("format")).toString() != QLatin1String("assay-topology"))
-        return fail(QStringLiteral("This is not a NetAssay topology file."));
+        return fail(QStringLiteral("This is not a MONNET topology file."));
     if (json.value(QStringLiteral("version")).toInt() != 1)
-        return fail(QStringLiteral("This file was made by a newer version of NetAssay."));
+        return fail(QStringLiteral("This file was made by a newer version of MONNET."));
 
     Network net;
     const QJsonArray devices = json.value(QStringLiteral("devices")).toArray();

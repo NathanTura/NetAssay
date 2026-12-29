@@ -171,7 +171,7 @@ Rail::Rail(QWidget *parent)
     auto *mark = new QLabel(this);
     mark->setPixmap(Theme::brandMark(24, devicePixelRatioF()));
     mark->setFixedSize(24, 24);
-    mark->setAccessibleName(QStringLiteral("NetAssay logo"));
+    mark->setAccessibleName(QStringLiteral("MONNET logo"));
     auto *name = new QLabel(AppInfo::displayName(), this);
     name->setObjectName(QStringLiteral("brandName"));
     name->setToolTip(AppInfo::descriptiveName());

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Installs the Unix tools that NetAssay uses. Started by "Prepare Ubuntu.cmd"
+# Installs the Unix tools that MONNET uses. Started by "Prepare Ubuntu.cmd"
 # in a visible window, because sudo asks for the password of the Ubuntu user.
 #
-# The only script of NetAssay that needs sudo: it installs software, and it lets
+# The only script of MONNET that needs sudo: it installs software, and it lets
 # this user capture packets (member of the group wireshark).
 set -o nounset -o pipefail
 

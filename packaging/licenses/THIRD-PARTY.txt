@@ -1,4 +1,4 @@
-NetAssay uses these parts made by others.
+MONNET uses these parts made by others.
 
 Qt 6.12 (Core, Gui, Widgets, Svg and plugins)
   Copyright The Qt Company Ltd. and other contributors. Used unchanged under the

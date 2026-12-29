@@ -1,7 +1,7 @@
 @echo off
 setlocal
 set WSL_UTF8=1
-title Prepare Ubuntu for NetAssay
+title Prepare Ubuntu for MONNET
 cd /d "%~dp0"
 
 rem Windows keeps the names of the installed Linux systems here.
@@ -9,7 +9,7 @@ set "distro="
 for /f "tokens=2,*" %%a in ('reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss" /s /v DistributionName 2^>nul ^| findstr /c:"REG_SZ"') do call :found "%%b"
 if defined distro goto tools
 
-echo NetAssay measures with Unix tools that run in Ubuntu. Ubuntu is not installed yet.
+echo MONNET measures with Unix tools that run in Ubuntu. Ubuntu is not installed yet.
 echo.
 echo This will run:   wsl --install -d Ubuntu
 echo Windows asks for permission, downloads Ubuntu and may have to restart.
@@ -20,7 +20,7 @@ if not "%errorlevel%"=="1" exit /b 1
 wsl.exe --install -d Ubuntu
 echo.
 echo When Ubuntu is ready (restart Windows if you are asked to), open
-echo "Prepare Ubuntu for NetAssay" in the Start menu once more.
+echo "Prepare Ubuntu for MONNET" in the Start menu once more.
 pause
 exit /b 0
 
@@ -41,8 +41,8 @@ echo This closes Ubuntu windows that are open.
 choice /c YN /m "Restart Ubuntu now"
 if "%errorlevel%"=="1" wsl.exe --terminate %distro%
 echo.
-if /i not "%distro%"=="Ubuntu" echo Enter the name %distro% in the settings of NetAssay.
-echo Finished. You can open NetAssay now.
+if /i not "%distro%"=="Ubuntu" echo Enter the name %distro% in the settings of MONNET.
+echo Finished. You can open MONNET now.
 pause
 exit /b 0
 

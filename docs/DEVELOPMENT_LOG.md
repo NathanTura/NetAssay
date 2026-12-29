@@ -1,11 +1,11 @@
 # Development log
 
-How NetAssay was built, step by step, and the faults found on the way. The numbers
+How MONNET was built, step by step, and the faults found on the way. The numbers
 are those of the day; current results are in the README.
 
 ## Use of AI
 
-NetAssay was built with the help of an AI assistant (Claude). The author chose the
+MONNET was built with the help of an AI assistant (Claude). The author chose the
 features, tested the program and directed the design.
 
 ## 1. Checking the environment

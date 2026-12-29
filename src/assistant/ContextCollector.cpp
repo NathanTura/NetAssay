@@ -244,7 +244,7 @@ void connections(PageContext &c, const ConnectionsPage *page)
     noteStatePanel(c, page->statePanel(), page);
     if (page->stamp()->state() == State::Stale)
         c.errors << page->statusText();
-    c.limits << kOnlyUbuntu << QStringLiteral("Linux shows the program behind a socket only to its owner or root, and NetAssay never uses sudo.");
+    c.limits << kOnlyUbuntu << QStringLiteral("Linux shows the program behind a socket only to its owner or root, and MONNET never uses sudo.");
     if (!page->snapshot()) {
         c.add(QStringLiteral("total"), QStringLiteral("Sockets"), notTested());
         return;
@@ -664,7 +664,7 @@ void reports(PageContext &c, const ReportsPage *page)
 {
     const Report &report = page->report();
     c.readAt = report.createdAt;
-    c.limits << QStringLiteral("The report contains only what was measured since NetAssay was started, and the last speed test.");
+    c.limits << QStringLiteral("The report contains only what was measured since MONNET was started, and the last speed test.");
     ContextTable values{QStringLiteral("values"), QStringLiteral("Values"), {QStringLiteral("Section"), QStringLiteral("Name"), QStringLiteral("Value")}, {}, 0, true};
     for (const ReportSection &s : report.sections) {
         Measurement m;

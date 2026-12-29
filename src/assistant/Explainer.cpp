@@ -592,8 +592,8 @@ QString recent(const PageContext &c)
     if (!down->known() && !c.knows(QStringLiteral("upload")))
         return QStringLiteral("There is no current result: the last test, %1, gave no figure. Run it again; it uses internet data.").arg(timeAgo(c.readAt, c.takenAt));
     return c.readAt.secsTo(c.takenAt) > 3600
-               ? QStringLiteral("No. It was measured %1. The speed of a line changes during the day, so NetAssay marks a result as old after one hour. Run the test again for a current figure; it uses internet data.").arg(timeAgo(c.readAt, c.takenAt))
-               : QStringLiteral("Yes. It was measured %1. NetAssay treats a speed test as current for one hour.").arg(timeAgo(c.readAt, c.takenAt));
+               ? QStringLiteral("No. It was measured %1. The speed of a line changes during the day, so MONNET marks a result as old after one hour. Run the test again for a current figure; it uses internet data.").arg(timeAgo(c.readAt, c.takenAt))
+               : QStringLiteral("Yes. It was measured %1. MONNET treats a speed test as current for one hour.").arg(timeAgo(c.readAt, c.takenAt));
 }
 
 QString speedPage(const PageContext &c)
@@ -1102,7 +1102,7 @@ QString Explainer::explainError(const QString &message)
         {"timed? ?out|timeout|no answer within",
          "It took too long, so the test was stopped. The other side may be off or slow, or a firewall drops the packets without a word."},
         {"permission denied|operation not permitted|not permitted|don't have permission",
-         "Ubuntu did not allow this. The user account lacks a right, for example for capturing packets. NetAssay never uses sudo, so it cannot give itself that right."},
+         "Ubuntu did not allow this. The user account lacks a right, for example for capturing packets. MONNET never uses sudo, so it cannot give itself that right."},
         {"not installed|command not found|missing (tool|utility|command)",
          "A program this test needs is missing in Ubuntu. The message names it; after it is installed, the test works."},
         {"no distribution|distribution.*not|wsl_e_|there is no distribution|wsl\\.exe failed|could not start .*wsl|wsl\\.exe crashed",

@@ -1,4 +1,4 @@
-# NetAssay
+# MONNET
 
 A network utility manager for Windows 11, written in C++ with Qt 6. The measuring is done by standard Unix tools running in Ubuntu on WSL 2, and every result is shown with the command that produced it.
 
@@ -117,7 +117,7 @@ Only capture traffic on networks you own or are allowed to analyse.
 python packaging/package.py "<output folder>"
 ```
 
-This builds `NetAssay-Setup-<version>.exe`. It contains Qt, installs for the current
+This builds `MONNET-Setup-<version>.exe`. It contains Qt, installs for the current
 user without administrator rights, and adds an uninstaller. Ubuntu in WSL 2 is still
 needed for measuring: **Prepare Ubuntu**, offered at the end of the setup and in the
 Start menu, installs Ubuntu if it is missing, and the tools. The script needs Python
@@ -125,6 +125,6 @@ with Pillow, the Qt kit from `CMakePresets.json` and the C# compiler that is par
 
 ## Use of AI
 
-NetAssay was built with the help of an AI assistant (Claude). The author chose the
+MONNET was built with the help of an AI assistant (Claude). The author chose the
 features, tested the program and directed the design. How it was built is described in
 [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md).

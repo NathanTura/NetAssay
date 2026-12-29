@@ -42,7 +42,7 @@ using namespace Topo;
 namespace {
 
 constexpr int kUndoLimit = 100;
-const QString kFileFilter = QStringLiteral("NetAssay topology (*.assay.json);;All files (*)");
+const QString kFileFilter = QStringLiteral("MONNET topology (*.assay.json);;All files (*)");
 
 QPushButton *compact(const QString &text, QWidget *parent)
 {
@@ -934,7 +934,7 @@ QString TopologyPage::loadFrom(const QString &file)
     if (!in.open(QIODevice::ReadOnly))
         return QStringLiteral("The file could not be opened: %1").arg(in.errorString());
     if (in.size() > 5 * 1024 * 1024)
-        return QStringLiteral("The file is too large to be a NetAssay topology.");
+        return QStringLiteral("The file is too large to be a MONNET topology.");
     QString error;
     const auto net = Network::fromJson(QJsonDocument::fromJson(in.readAll()).object(), &error);
     if (!net)
